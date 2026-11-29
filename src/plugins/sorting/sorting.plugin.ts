@@ -294,7 +294,7 @@ export class SortingPlugin extends BasePlugin {
     const newItemsOrder = groupingOrder
       ? [...groupingOrder]
       : Array.from({ length: source.length }, (_, i) => i);
-    this.providers.dimension.updateSizesPositionByNewDataIndexes(type, newItemsOrder, proxyItems);
+    if (!groupingOrder) this.providers.dimension.updateSizesPositionByNewDataIndexes(type, newItemsOrder, proxyItems);
     storeService.setData({ proxyItems: newItemsOrder });
     if (groupingOrder) this.providers.data.syncRowProjectionDimensions(type, this.revogrid.disableVirtualY);
   }
