@@ -110,7 +110,8 @@
     "test:e2e:ui": "playwright test --ui",
     "dev": "stencil build --dev --watch --serve",
     "release": "npm run build && npm publish --public --tag pre-release && npm run package:update",
-    "package:update": "node scripts/package-version.mjs"
+    "package:update": "node scripts/package-version.mjs",
+    "check:format": "node scripts/check-formatting.mjs"
   },
   "devDependencies": {
     "@angular/core": "^20.3.0",
