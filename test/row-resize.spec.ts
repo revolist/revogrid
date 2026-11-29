@@ -28,7 +28,7 @@ describe('row resize utilities', () => {
   }
 
   it('keeps the core plugin dormant until configured subclasses are registered', () => {
-    class ConfiguredRowResizePlugin extends RowResizePlugin {}
+    class ConfiguredRowResizePlugin extends RowResizePlugin { readonly name: string = 'ConfiguredRowResizePlugin'; }
     const { grid, pluginService, providers } = createPluginHarness(true);
 
     const corePlugin = new RowResizePlugin(grid, providers);
@@ -52,6 +52,7 @@ describe('row resize utilities', () => {
 
   it('preserves subclass constructor config when it becomes the row-resize lookup result', () => {
     class ConfiguredRowResizePlugin extends RowResizePlugin {
+      readonly name: string = 'ConfiguredRowResizePlugin';
       constructor(grid: HTMLRevoGridElement, providers: PluginProviders) {
         super(grid, providers, { minHeight: 50, maxHeight: 80 });
       }
@@ -83,7 +84,7 @@ describe('row resize utilities', () => {
   });
 
   it('syncs config from host properties', () => {
-    class ConfiguredRowResizePlugin extends RowResizePlugin {}
+    class ConfiguredRowResizePlugin extends RowResizePlugin { readonly name: string = 'ConfiguredRowResizePlugin'; }
     const grid = {
       resizeRow: false,
       plugins: [],

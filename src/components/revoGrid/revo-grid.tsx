@@ -983,7 +983,7 @@ export class RevoGridComponent {
     return this.pluginService.get();
   }
 
-  /** Get the first active plugin matching a constructor or its stable name. */
+  /** Get an active plugin by constructor or case-insensitive stable name. */
   @Method() async getPlugin<T extends PluginBaseComponent>(
     plugin: string | (new (...args: any[]) => T),
   ): Promise<T | undefined> {

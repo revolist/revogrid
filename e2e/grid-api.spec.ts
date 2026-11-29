@@ -10,7 +10,7 @@ test('looks up plugins and updates cells across grid regions', async ({ page }) 
   });
   const result = await page.evaluate(async () => {
     const grid = document.querySelector('revo-grid')!;
-    const sorting = await grid.getPlugin('SortingPlugin');
+    const sorting = await grid.getPlugin('sortingplugin');
     const byClass = sorting && await grid.getPlugin(sorting.constructor as new (...args: any[]) => typeof sorting);
     const missing = await grid.getPlugin('missing');
     await grid.setDataAtCells([

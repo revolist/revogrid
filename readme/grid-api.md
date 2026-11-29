@@ -2,7 +2,7 @@
 
 ## Find an active plugin
 
-`getPlugin` returns the first active plugin matching a constructor or its stable, case-sensitive name. It returns `undefined` when the plugin is not active. Constructor lookup preserves the plugin type and also matches subclasses:
+`getPlugin` returns an active plugin matching a constructor or its stable, case-insensitive name. It returns `undefined` when the plugin is not active. Constructor lookup preserves the plugin type and also matches subclasses:
 
 ```ts
 import { ExportFilePlugin } from '@revolist/revogrid';
@@ -13,7 +13,7 @@ await exporter?.exportFile();
 const sorting = await grid.getPlugin('SortingPlugin');
 ```
 
-Core names are their class names: `SortingPlugin`, `FilterPlugin`, `ExportFilePlugin`, `GroupingRowPlugin`, `RowResizePlugin`, `ColumnMovePlugin`, `AutoSizeColumnPlugin`, `StretchColumn`, `RTLPlugin`, `WCAGPlugin`, and `AutoAddRowsPlugin`. Only active plugins can be found. Custom plugins can expose a stable `readonly name: string` instance property; names should be unique. If names collide, lookup returns the first active instance.
+Core names are their class names: `SortingPlugin`, `FilterPlugin`, `ExportFilePlugin`, `GroupingRowPlugin`, `RowResizePlugin`, `ColumnMovePlugin`, `AutoSizeColumnPlugin`, `StretchColumn`, `RTLPlugin`, `WCAGPlugin`, and `AutoAddRowsPlugin`. Only active plugins can be found. Custom plugins can expose a stable `readonly name: string` instance property; names must be unique ignoring case. Registration throws if a name is already in use. Subclasses inherit their parent’s name and must override it when both are active.
 
 ## Update sparse cells
 
