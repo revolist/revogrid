@@ -1,8 +1,8 @@
 /**
  * Resolve a physical slot without depending on its position in the view.
  *
- * The optional synthetic map is for projection planning; negative IDs must not
- * be installed in a live DataStore until its consumers support them.
+ * The optional synthetic map resolves generated rows without adding them to
+ * the data array. Negative IDs are local to the current projection.
  * The no-map overload preserves existing array-indexing semantics and types.
  */
 export function resolvePhysicalItem<T>(
