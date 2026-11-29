@@ -39,6 +39,10 @@ export type DSourceState<
   T1 extends GDataType,
   T2 extends GDimension,
 > = DataSourceState<T1, T2> & {
+  /** Synthetic group models keyed by negative, projection-local row IDs. */
+  syntheticRows?: Map<number, T1>;
+  /** Unsorted grouped order; absent when the store has no local row projection. */
+  groupingOrder?: number[];
   groupingCustomRenderer?: GroupLabelTemplateFunc | null;
   groupingCellRenderer?: GroupCellTemplateFunc | null;
 };
@@ -63,6 +67,8 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
       proxyItems: [],
       source: [],
       groupingDepth: 0,
+      syntheticRows: undefined,
+      groupingOrder: undefined,
       groups: {},
       type,
       trimmed: {},
@@ -108,6 +114,16 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     this.store.set('items', []);
     const items = range(0, source?.length || 0);
 
+    // A full replacement invalidates every synthetic row ID.
+    if (this.store.get('groupingOrder')) {
+      setStore(this.store, {
+        syntheticRows: undefined,
+        groupingOrder: undefined,
+        groupingDepth: 0,
+        groupingCustomRenderer: undefined,
+        groupingCellRenderer: undefined,
+      });
+    }
     // set proxy first
     setStore(this.store, {
       source,
@@ -129,6 +145,35 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
         groupingCellRenderer: grouping.cellRenderer,
       });
     }
+  }
+
+  /**
+   * Publish a local row projection without replacing its source on regroup.
+   * Publish visible indexes last so every index resolves to the new model.
+   */
+  setRowProjection(
+    order: number[],
+    syntheticRows: Map<number, T> | undefined,
+    trimmed: Trimmed,
+    depth: number,
+    customRenderer?: GroupLabelTemplateFunc,
+    cellRenderer?: GroupCellTemplateFunc,
+    replacementSource?: T[],
+  ) {
+    this.store.set('items', []);
+    if (replacementSource !== undefined) {
+      this.store.set('source', replacementSource);
+    }
+    setStore(this.store, {
+      syntheticRows,
+      groupingOrder: syntheticRows ? [...order] : undefined,
+      groupingDepth: depth,
+      groupingCustomRenderer: customRenderer,
+      groupingCellRenderer: cellRenderer,
+      proxyItems: [...order],
+      trimmed,
+    });
+    this.store.set('items', getVisibleItems(order, trimmed));
   }
 
   addTrimmed(some: Partial<Trimmed>) {
@@ -197,7 +242,10 @@ export function getVisibleSourceItem(
   store: Observable<DSourceState<any, any>>,
 ) {
   const source = store.get('source');
-  return store.get('items').map(v => resolvePhysicalItem(source, v));
+  const synthetic = store.get('syntheticRows');
+  return store.get('items').map(v =>
+    synthetic ? resolvePhysicalItem(source, v, synthetic) : resolvePhysicalItem(source, v),
+  );
 }
 
 /**
@@ -208,7 +256,13 @@ export function getSourceItemByPhysicalIndex<
   T1 extends GDataType,
   T2 extends GDimension,
 >(store: Observable<DSourceState<T1, T2>>, physicalIndex: number): T1 {
-  return resolvePhysicalItem(store.get('source'), physicalIndex);
+  const source = store.get('source');
+  const synthetic = store.get('syntheticRows');
+  // Keep the existing resolver return type; unknown slots resolve to undefined
+  // at runtime, as they did for ordinary array indexes.
+  return (synthetic
+    ? resolvePhysicalItem(source, physicalIndex, synthetic)
+    : resolvePhysicalItem(source, physicalIndex)) as T1;
 }
 
 /**
@@ -249,6 +303,16 @@ export function setSourceByVirtualIndex<T extends GDataType>(
 ) {
   const items = store.get('items');
   const source = store.get('source');
+  if (store.get('groupingOrder')) {
+    const updates: Record<number, T> = {};
+    for (const virtualIndex in modelByIndex) {
+      const index = items[virtualIndex];
+      const model = modelByIndex[virtualIndex];
+      if (index !== undefined && model !== undefined) updates[index] = model;
+    }
+    setSourceByPhysicalIndex(store, updates, mutate);
+    return;
+  }
 
   for (let virtualIndex in modelByIndex) {
     const realIndex = items[virtualIndex];
@@ -272,6 +336,25 @@ export function setSourceByPhysicalIndex<T extends GDataType>(
   mutate = true,
 ) {
   const source = store.get('source');
+  const synthetic = store.get('syntheticRows');
+  if (store.get('groupingOrder')) {
+    let changedSource = false;
+    let changedSynthetic = false;
+    for (const key in modelByIndex) {
+      const index = Number(key);
+      if (!Number.isSafeInteger(index)) continue;
+      if (index >= 0 && index < source.length) {
+        source[index] = modelByIndex[index];
+        changedSource = true;
+      } else if (synthetic?.has(index)) {
+        synthetic.set(index, modelByIndex[index]);
+        changedSynthetic = true;
+      }
+    }
+    if (mutate && changedSource) store.set('source', [...source]);
+    if (mutate && changedSynthetic && synthetic) store.set('syntheticRows', new Map(synthetic));
+    return;
+  }
   for (let index in modelByIndex) {
     source[index] = modelByIndex[index];
   }
