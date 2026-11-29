@@ -8,7 +8,6 @@ import {
   PSEUDO_GROUP_ITEM_VALUE,
 } from './grouping.const';
 import type { ExpandedOptions } from './grouping.row.types';
-import { isGrouping } from './grouping.service';
 
 type GroupTree = Map<unknown, GroupTree | number[]>;
 
@@ -28,8 +27,8 @@ export interface GroupingProjection {
 
 /**
  * Build a grouping projection over an explicit, untrimmed order of source
- * occurrences. Repeated object references in different source slots are valid.
- * Repeated indexes (e.g. master/detail placeholders) are not leaf occurrences.
+ * occurrences. The caller supplies unique, valid physical data indexes;
+ * synthetic headers are not input. Distinct slots may share an object.
  *
  * The caller owns source lifetime/revision validation and publication. Custom
  * callbacks are invoked as in legacy grouping and may themselves change state.
@@ -50,24 +49,11 @@ export function gatherGroupingProjection(
   const proxyItems: number[] = [];
   const syntheticRows = new Map<number, DataType>();
   const trimmed: Record<number, boolean> = {};
-  const seen = new Set<number>();
   const depth = columnProps.length;
 
   for (const index of dataIndexes) {
-    if (
-      !Number.isSafeInteger(index) ||
-      index < 0 ||
-      index >= source.length ||
-      seen.has(index)
-    ) {
-      throw new RangeError('Invalid or repeated grouping source index');
-    }
-    seen.add(index);
     const model = source[index];
     if (model == null) continue;
-    if (isGrouping(model)) {
-      throw new Error('Grouping projection expects data rows, not group headers');
-    }
     if (!depth) {
       proxyItems.push(index);
       continue;
