@@ -91,7 +91,7 @@ export function observeScopedGrid(
       publish();
     }
   };
-  const observer = new win.MutationObserver((records) => {
+  const observer = new win.MutationObserver(records => {
     for (const record of records) {
       // Grid rendering and virtualization produce frequent internal mutations.
       // A directly inserted/removed grid or scope still triggers discovery.
@@ -102,16 +102,17 @@ export function observeScopedGrid(
       const controlHost = target?.closest(controlHostSelector);
       if (controlHost && host.contains(controlHost)) continue;
       const insideGrid = !!target?.closest(gridSelector);
-      const relevant = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(
-        (node) => {
-          if (!(node instanceof win.Element)) return false;
-          if (node.matches(`${gridSelector},${scopeSelector}`)) return true;
-          return (
-            !insideGrid &&
-            !!node.querySelector(`${gridSelector},${scopeSelector}`)
-          );
-        },
-      );
+      const relevant = [
+        ...Array.from(record.addedNodes),
+        ...Array.from(record.removedNodes),
+      ].some(node => {
+        if (!(node instanceof win.Element)) return false;
+        if (node.matches(`${gridSelector},${scopeSelector}`)) return true;
+        return (
+          !insideGrid &&
+          !!node.querySelector(`${gridSelector},${scopeSelector}`)
+        );
+      });
       if (relevant) {
         scan();
         return;
@@ -145,10 +146,18 @@ export type GridControlMount = (
   host: HTMLElement,
   grid: HTMLRevoGridElement,
   signal: AbortSignal,
-) => void | (() => void) | { destroy(): void } | Promise<void | (() => void) | { destroy(): void }>;
+) =>
+  | void
+  | (() => void)
+  | { destroy(): void }
+  | Promise<void | (() => void) | { destroy(): void }>;
 
 /** Mount a control and release it, including results that arrive after teardown. */
-export function mountGridControl(host: HTMLElement, grid: HTMLRevoGridElement, mount: GridControlMount): () => void {
+export function mountGridControl(
+  host: HTMLElement,
+  grid: HTMLRevoGridElement,
+  mount: GridControlMount,
+): () => void {
   host.setAttribute('data-rv-grid-control-host', '');
   const target = host.ownerDocument.createElement('div');
   target.setAttribute('data-rv-grid-control-host', '');
@@ -158,7 +167,12 @@ export function mountGridControl(host: HTMLElement, grid: HTMLRevoGridElement, m
   let dispose: (() => void) | undefined;
   void (async () => {
     const result = await mount(target, grid, abort.signal);
-    const release = typeof result === 'function' ? result : result ? () => result.destroy() : undefined;
+    const release =
+      typeof result === 'function'
+        ? result
+        : result
+          ? () => result.destroy()
+          : undefined;
     if (active) dispose = release;
     else release?.();
   })().catch((error: unknown) => {

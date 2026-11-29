@@ -1,4 +1,7 @@
-import { mountGridControl, observeScopedGrid } from '../src/utils/grid-controls-scope';
+import {
+  mountGridControl,
+  observeScopedGrid,
+} from '../src/utils/grid-controls-scope';
 
 describe('custom grid control lifecycle', () => {
   it('aborts a pending mount and releases its late result without removing a newer control', async () => {
@@ -7,10 +10,16 @@ describe('custom grid control lifecycle', () => {
     let resolve!: (release: () => void) => void;
     let signal!: AbortSignal;
     const lateRelease = jest.fn();
-    const dispose = mountGridControl(host, grid, (_target, _grid, currentSignal) => {
-      signal = currentSignal;
-      return new Promise<() => void>(done => { resolve = done; });
-    });
+    const dispose = mountGridControl(
+      host,
+      grid,
+      (_target, _grid, currentSignal) => {
+        signal = currentSignal;
+        return new Promise<() => void>(done => {
+          resolve = done;
+        });
+      },
+    );
     dispose();
     expect(signal.aborted).toBe(true);
     const newerRelease = jest.fn();
@@ -26,7 +35,6 @@ describe('custom grid control lifecycle', () => {
   });
 });
 
-
 describe('scoped grid discovery', () => {
   it('connects the owning grid and ignores a nested scope', async () => {
     const host = document.createElement('div');
@@ -41,7 +49,10 @@ describe('scoped grid discovery', () => {
     const changed = jest.fn();
     const win = host.ownerDocument.defaultView!;
     const original = win.MutationObserver;
-    win.MutationObserver = class { observe() {} disconnect() {} } as unknown as typeof MutationObserver;
+    win.MutationObserver = class {
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof MutationObserver;
     const dispose = observeScopedGrid(host, changed);
     await Promise.resolve();
     expect(changed).toHaveBeenLastCalledWith(grid);
