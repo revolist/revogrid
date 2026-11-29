@@ -290,9 +290,13 @@ export class SortingPlugin extends BasePlugin {
     // row indexes
     const proxyItems = storeService.store.get('proxyItems');
     // row indexes
-    const newItemsOrder = Array.from({ length: source.length }, (_, i) => i); // recover indexes range(0, source.length)
+    const groupingOrder = storeService.store.get('groupingOrder');
+    const newItemsOrder = groupingOrder
+      ? [...groupingOrder]
+      : Array.from({ length: source.length }, (_, i) => i);
     this.providers.dimension.updateSizesPositionByNewDataIndexes(type, newItemsOrder, proxyItems);
     storeService.setData({ proxyItems: newItemsOrder });
+    if (groupingOrder) this.providers.data.syncRowProjectionDimensions(type, this.revogrid.disableVirtualY);
   }
 
   private applySortingForStore(
@@ -308,7 +312,11 @@ export class SortingPlugin extends BasePlugin {
     const source = storeService.store.get('source');
     // row indexes
     const proxyItems = storeService.store.get('proxyItems');
-    const sortItems = getSortableRowIndexes(proxyItems, source);
+    const groupingOrder = storeService.store.get('groupingOrder');
+    const syntheticRows = storeService.store.get('syntheticRows');
+    const sortItems = groupingOrder
+      ? proxyItems.filter(index => index >= 0)
+      : getSortableRowIndexes(proxyItems, source);
 
     const sortedItems = sortIndexByItems(
       [...sortItems],
@@ -320,7 +328,7 @@ export class SortingPlugin extends BasePlugin {
     );
     const hasGroupingRows = sortedItems.length !== proxyItems.length;
     const newItemsOrder = hasGroupingRows
-      ? gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems
+      ? gatherGroupedRowIndexes(source, sortedItems, groupingOrder, syntheticRows) ?? proxyItems
       : sortedItems;
 
     // take row indexes before trim applied and proxy items
@@ -331,8 +339,12 @@ export class SortingPlugin extends BasePlugin {
     // take currently visible row indexes
     const newItems = storeService.store.get('items');
     if (!ignoreViewportUpdate) {
-      this.providers.dimension
-        .updateSizesPositionByNewDataIndexes(type, newItems, prevItems);
+      if (groupingOrder) {
+        this.providers.data.syncRowProjectionDimensions(type, this.revogrid.disableVirtualY);
+      } else {
+        this.providers.dimension
+          .updateSizesPositionByNewDataIndexes(type, newItems, prevItems);
+      }
     }
   }
 
