@@ -95,7 +95,7 @@ export class StretchColumn extends BasePlugin {
     });
     if (this.revogrid.rowHeaders) {
       const itemsLength =
-        this.providers.data.stores.rgRow.store.get('source').length;
+        this.providers.data.stores.rgRow.store.get('items').length;
       const header = this.revogrid.rowHeaders;
       const rowHeaderSize = calculateRowHeaderSize(
         itemsLength,
