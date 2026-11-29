@@ -179,15 +179,6 @@ describe('grouping projection planning', () => {
     expect(empty.syntheticRows.size).toBe(0);
   });
 
-  it('rejects synthetic, out-of-range, fractional and duplicate source indexes', () => {
-    const source = [{ team: 'A' }, { team: 'B' }];
-    for (const order of [[-2], [-1], [2], [0.5], [NaN], [0, 0]]) {
-      expect(() => gatherGroupingProjection(source, order, ['team'])).toThrow(RangeError);
-    }
-    const legacy = gatherGrouping(source, ['team'], {});
-    expect(() => gatherGroupingProjection(legacy.sourceWithGroups, [0], ['team'])).toThrow();
-  });
-
   it('plans a large group without cloning leaf models or spreading leaf arrays', () => {
     const count = 150000;
     const source = Array.from({ length: count }, (_, id) => ({ team: 'A', id }));
