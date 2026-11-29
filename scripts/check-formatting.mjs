@@ -27,7 +27,10 @@ const files = git(
 let failed = false;
 for (const file of files) {
   const current = await readFile(file, 'utf8');
-  const config = { ...(await prettier.resolveConfig(file)), filepath: file };
+  const config = {
+    ...(await prettier.resolveConfig(file, { editorconfig: true })),
+    filepath: file,
+  };
   let previous;
   try {
     previous = git('show', `${base}:${file}`);
