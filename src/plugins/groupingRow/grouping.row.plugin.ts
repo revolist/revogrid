@@ -55,6 +55,7 @@ export * from './grouping.service';
 export * from './grouping.row.renderer';
 
 export class GroupingRowPlugin extends BasePlugin {
+  readonly name: string = 'GroupingRowPlugin';
   private options: GroupingOptions | undefined;
 
   getStore(

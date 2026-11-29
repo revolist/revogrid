@@ -167,6 +167,10 @@ export namespace Components {
          */
         "getFocused": () => Promise<FocusedData | null>;
         /**
+          * Get the first active plugin matching a constructor or its stable name.
+         */
+        "getPlugin": <T extends PluginBaseComponent>(plugin: string | (new (...args: any[]) => T)) => Promise<T | undefined>;
+        /**
           * Get all active plugins instances
          */
         "getPlugins": () => Promise<PluginBaseComponent[]>;
@@ -315,6 +319,10 @@ export namespace Components {
           * @example const grid = document.querySelector('revo-grid'); grid.setDataAt({ row: 0, col: 0, val: 'test' }); // refresh
          */
         "setDataAt": ({ row, col, colType, rowType, val, skipDataUpdate }: { row: number; col: number; val?: any; skipDataUpdate?: boolean; } & AllDimensionType) => Promise<void | undefined>;
+        /**
+          * Update sparse cells using virtual row and column indexes. All values are written before visible cells are redrawn. Like setDataAt, this bypasses editing events, validation, sorting and filtering.
+         */
+        "setDataAtCells": (cells: Array<{ row: number; col: number; val?: any; rowType?: DimensionRows; colType?: DimensionCols; }>) => Promise<void>;
         /**
           * Alternative way to set sorting. `{columns: [{prop: 'name', order: 'asc'}]}` Use SortingPlugin to get current sorting state
          */

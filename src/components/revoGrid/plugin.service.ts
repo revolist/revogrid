@@ -11,6 +11,7 @@ export class PluginService implements PluginServiceBase {
    * Define plugins collection
    */
   internalPlugins: PluginBaseComponent[] = [];
+  private readonly pluginsByName = new Map<string, PluginBaseComponent>();
 
   /**
    * Get all plugins
@@ -24,6 +25,9 @@ export class PluginService implements PluginServiceBase {
    */
   add(plugin: PluginBaseComponent) {
     this.internalPlugins.push(plugin);
+    if (plugin.name && !this.pluginsByName.has(plugin.name)) {
+      this.pluginsByName.set(plugin.name, plugin);
+    }
   }
 
   /**
@@ -51,8 +55,7 @@ export class PluginService implements PluginServiceBase {
         createdPlugin => createdPlugin instanceof plugin,
       );
       if (index !== -1) {
-        this.internalPlugins[index].destroy?.();
-        this.internalPlugins.splice(index, 1); // Remove the plugin
+        this.remove(this.internalPlugins[index]);
       }
     });
 
@@ -67,6 +70,10 @@ export class PluginService implements PluginServiceBase {
       }
       this.add(new userPlugin(element, pluginData));
     });
+  }
+
+  getByName(name: string): PluginBaseComponent | undefined {
+    return this.pluginsByName.get(name);
   }
 
   /**
@@ -88,6 +95,11 @@ export class PluginService implements PluginServiceBase {
     if (index > -1) {
       this.internalPlugins[index].destroy?.();
       this.internalPlugins.splice(index, 1);
+      if (plugin.name && this.pluginsByName.get(plugin.name) === plugin) {
+        const next = this.internalPlugins.find(candidate => candidate.name === plugin.name);
+        if (next) this.pluginsByName.set(plugin.name, next);
+        else this.pluginsByName.delete(plugin.name);
+      }
     }
   }
 
@@ -98,5 +110,6 @@ export class PluginService implements PluginServiceBase {
   destroy() {
     this.internalPlugins.forEach(p => p.destroy?.());
     this.internalPlugins = [];
+    this.pluginsByName.clear();
   }
 }

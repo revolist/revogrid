@@ -727,6 +727,36 @@ export class RevoGridComponent {
   }
 
   /**
+   * Update sparse cells using virtual row and column indexes. All values are
+   * written before visible cells are redrawn. Like setDataAt, this bypasses
+   * editing events, validation, sorting and filtering.
+   */
+  @Method() async setDataAtCells(cells: Array<{
+    row: number;
+    col: number;
+    val?: any;
+    rowType?: DimensionRows;
+    colType?: DimensionCols;
+  }>): Promise<void> {
+    if (!this.dataProvider || !this.columnProvider) throw new Error('Not connected');
+    const redraw = new Map<string, { row: number; col: number; rowType: DimensionRows; colType: DimensionCols }>();
+    for (const { row, col, val, rowType = 'rgRow', colType = 'rgCol' } of cells) {
+      const prop = this.columnProvider.getColumn(col, colType)?.prop;
+      if (prop === undefined || !this.dataProvider.getModel(row, rowType)) continue;
+      this.dataProvider.setCellData({ type: rowType, rowIndex: row, prop, val }, false);
+      redraw.set(`${rowType}:${colType}:${row}:${col}`, { row, col, rowType, colType });
+    }
+    const elements = new Map<string, HTMLRevogrDataElement | null>();
+    await Promise.all([...redraw.values()].map(({ row, col, rowType, colType }) => {
+      const key = `${rowType}:${colType}`;
+      if (!elements.has(key)) {
+        elements.set(key, this.element.querySelector(`revogr-data[type="${rowType}"][col-type="${colType}"]`));
+      }
+      return elements.get(key)?.updateCell({ row, col });
+    }));
+  }
+
+  /**
    * Scrolls viewport to specified row by index.
    */
   @Method() async scrollToRow(coordinate = 0) {
@@ -951,6 +981,15 @@ export class RevoGridComponent {
    */
   @Method() async getPlugins(): Promise<PluginBaseComponent[]> {
     return this.pluginService.get();
+  }
+
+  /** Get the first active plugin matching a constructor or its stable name. */
+  @Method() async getPlugin<T extends PluginBaseComponent>(
+    plugin: string | (new (...args: any[]) => T),
+  ): Promise<T | undefined> {
+    return (typeof plugin === 'string'
+      ? this.pluginService.getByName(plugin)
+      : this.pluginService.getByClass(plugin)) as T | undefined;
   }
 
   /**

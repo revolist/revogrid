@@ -6,6 +6,7 @@ import { BasePlugin } from './base.plugin';
  * @event newRows - is triggered when new rows are added. Data of new rows can be filled with default values. If the event is prevented, no rows will be added
  */
 export class AutoAddRowsPlugin extends BasePlugin {
+  readonly name: string = 'AutoAddRowsPlugin';
   constructor(revogrid: HTMLRevoGridElement, providers: PluginProviders) {
     super(revogrid, providers);
     this.addEventListener('beforepasteapply', evt =>

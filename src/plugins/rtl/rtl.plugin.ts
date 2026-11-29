@@ -9,6 +9,7 @@ import { type ColumnCollection } from '../../utils/column.utils';
  * and applying column order reversal when RTL mode is enabled.
  */
 export class RTLPlugin extends BasePlugin {
+  readonly name: string = 'RTLPlugin';
   private isRTLEnabled = false;
 
   constructor(

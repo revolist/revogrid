@@ -21,6 +21,7 @@ type StretchedData = {
 };
 
 export class StretchColumn extends BasePlugin {
+  readonly name: string = 'StretchColumn';
   private stretchedColumn: StretchedData | null = null;
   private readonly scrollSize;
   constructor(

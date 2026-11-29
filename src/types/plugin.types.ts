@@ -12,6 +12,7 @@ export interface PluginServiceBase {
   getByClass<T extends PluginBaseComponent>(
     pluginClass: new (...args: any[]) => T,
   ): T | undefined;
+  getByName(name: string): PluginBaseComponent | undefined;
 }
 
 /**

@@ -27,6 +27,7 @@ const toAriaIndex = (index: number) => `${index + 1}`;
  * default behavior and may conflict with other plugins if added earlier.
  */
 export class WCAGPlugin extends BasePlugin {
+  readonly name: string = 'WCAGPlugin';
   private readonly unsubscribeRowSources: Array<() => void> = [];
   private readonly rowLengths = createStore({
     rowPinStart: 0,
