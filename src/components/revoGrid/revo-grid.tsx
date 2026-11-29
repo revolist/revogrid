@@ -1078,6 +1078,10 @@ export class RevoGridComponent {
   @Listen('celleditapply') async onCellEdit(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
+    const originalStore = this.dataProvider?.stores[e.detail.type]?.store;
+    const originalSource = originalStore?.get('source');
+    const originalGroups = originalStore?.get('syntheticRows');
+    const originalPhysical = originalStore?.get('items')[e.detail.rowIndex];
     const { defaultPrevented, detail } = this.beforeedit.emit(e.detail);
     await timeout();
     // apply data
@@ -1086,7 +1090,16 @@ export class RevoGridComponent {
       const rowStore = provider?.stores[detail.type]?.store;
       const current = provider?.getModel(detail.rowIndex, detail.type);
       // A delayed edit must not target a different occurrence after regrouping.
-      if (rowStore?.get('groupingOrder') && current !== detail.model) return;
+      if (originalGroups || rowStore?.get('groupingOrder')) {
+        if (
+          rowStore !== originalStore ||
+          rowStore?.get('source') !== originalSource ||
+          rowStore?.get('items')[detail.rowIndex] !== originalPhysical ||
+          (originalPhysical !== undefined && originalPhysical < 0 &&
+            rowStore?.get('syntheticRows') !== originalGroups) ||
+          current !== detail.model
+        ) return;
+      }
       provider?.setCellData(detail);
       if (rowStore?.get('groupingOrder') && provider) {
         detail.model = provider.getModel(detail.rowIndex, detail.type);
@@ -1110,12 +1123,27 @@ export class RevoGridComponent {
     if (!this.dataProvider) {
       throw new Error('Not connected');
     }
+    const originalStore = this.dataProvider.stores[e.detail.type].store;
+    const originalSource = originalStore.get('source');
+    const originalItems = originalStore.get('items');
+    const originalGroups = originalStore.get('syntheticRows');
     const { defaultPrevented, detail } = this.beforerangeedit.emit(e.detail);
     if (defaultPrevented) {
       e.preventDefault();
       return;
     }
     const store = this.dataProvider.stores[detail.type].store;
+    if (originalGroups || store.get('groupingOrder')) {
+      if (
+        store !== originalStore ||
+        store.get('source') !== originalSource ||
+        store.get('items') !== originalItems ||
+        store.get('syntheticRows') !== originalGroups
+      ) {
+        e.preventDefault();
+        return;
+      }
+    }
     this.dataProvider.setRangeData(detail.data, detail.type);
     if (store.get('groupingOrder')) {
       for (const key of Object.keys(detail.models)) {
