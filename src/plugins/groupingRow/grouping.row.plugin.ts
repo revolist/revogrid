@@ -158,11 +158,11 @@ export class GroupingRowPlugin extends BasePlugin {
       : sorted
         ? currentOrder ?? source.map((_, index) => index)
         : store.get('proxyItems');
-    // A data slot occurs once in a grouping input, even if another view
-    // consumer has repeated it in its proxy order.
+    // Normalize the view order once before planning: only data occurrences.
     const seen = new Set<number>();
     const dataIndexes = ordered.filter(id => {
-      if (id < 0 || id >= source.length || seen.has(id) || isGrouping(source[id])) return false;
+      if (!Number.isSafeInteger(id) || id < 0 || id >= source.length ||
+        seen.has(id) || isGrouping(source[id])) return false;
       seen.add(id);
       return true;
     });
