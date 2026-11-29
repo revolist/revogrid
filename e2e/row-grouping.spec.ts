@@ -640,12 +640,15 @@ test.describe('row grouping', () => {
     ).toEqual(['false', '(empty)']);
   });
 
-  test('keeps custom null group values separate from the default empty label', async ({ page }) => {
+  test('keeps custom null and undefined group values through sorting', async ({ page }) => {
     await mountGrid(page, {
-      columns: buildColumns([{ prop: 'name' }]),
+      columns: buildColumns([{
+        prop: 'name', sortable: true, ...withHeaderTestId('custom-group-name'),
+      }]),
       source: [
         { name: 'Null key', team: null },
         { name: 'Empty key', team: '' },
+        { name: 'Undefined key' },
       ],
     });
     await page.evaluate(() => {
@@ -659,10 +662,12 @@ test.describe('row grouping', () => {
     await page.waitForChanges();
 
     const groups = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
-    await expect(groups).toHaveCount(2);
-    expect((await groups.allTextContents()).map(text => text.trim())).toEqual(['null', '']);
-    await groups.first().locator(SELECTORS.groupExpandButton).click();
-    await expectVisibleColumnValues(page, 0, ['Empty key']);
+    await expect(groups).toHaveCount(3);
+    expect((await groups.allTextContents()).map(text => text.trim())).toEqual(['null', '', 'undefined']);
+    await page.getByTestId('custom-group-name').click();
+    await expectVisibleColumnValues(page, 0, ['Empty key', 'Null key', 'Undefined key']);
+    await groups.filter({ hasText: 'undefined' }).locator(SELECTORS.groupExpandButton).click();
+    await expectVisibleColumnValues(page, 0, ['Empty key', 'Null key']);
   });
 
   test('keeps the legacy full-row group label template unchanged', async ({ page }) => {

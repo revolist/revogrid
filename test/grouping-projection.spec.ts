@@ -5,6 +5,7 @@ import { getVisibleItems } from '../src/store/dataSource/trimmed.plugin';
 import { GROUP_ORIGINAL_INDEX } from '../src/plugins/groupingRow/grouping.const';
 import { gatherGroupingProjection } from '../src/plugins/groupingRow/grouping.projection';
 import { gatherGrouping, isGrouping } from '../src/plugins/groupingRow/grouping.service';
+import { gatherGroupedRowIndexes } from '../src/plugins/groupingRow/grouping.sorting.service';
 import type { ExpandedOptions } from '../src/plugins/groupingRow/grouping.row.types';
 
 describe('physical model resolution', () => {
@@ -34,6 +35,21 @@ describe('physical model resolution', () => {
 });
 
 describe('grouping projection planning', () => {
+  it('recognizes and sorts headers whose custom group value is undefined', () => {
+    const source = [{ name: 'Alice' }, { name: 'Ben', team: 'B' }];
+    const projection = gatherGroupingProjection(source, [0, 1], ['team'], {
+      expandedAll: true,
+      getGroupValue: (model, prop) => model[prop],
+    });
+
+    expect(isGrouping(projection.syntheticRows.get(-2))).toBe(true);
+    expect(isGrouping(source[0])).toBe(false);
+    expect(isGrouping()).toBe(false);
+    expect(gatherGroupedRowIndexes(
+      source, [1, 0], projection.proxyItems, projection.syntheticRows,
+    )).toEqual([-3, 1, -2, 0]);
+  });
+
   it('retains source slots and repeated references without writing metadata', () => {
     const duplicate = Object.freeze({ team: 'A', value: 1 });
     const source = Object.freeze<DataType[]>([duplicate, { team: 'B', value: 1 }, duplicate]);
