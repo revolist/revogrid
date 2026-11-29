@@ -59,7 +59,6 @@ function getSortableRowIndexes(
  */
 
 export class SortingPlugin extends BasePlugin {
-  readonly name: string = 'SortingPlugin';
   /**
    * Current sorting order per column property.
    */

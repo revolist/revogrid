@@ -64,7 +64,6 @@ export const FILTE_PANEL = 'revogr-filter-panel';
  */
 
 export class FilterPlugin extends BasePlugin {
-  readonly name: string = 'FilterPlugin';
   pop?: HTMLRevogrFilterPanelElement;
   filterCollection: Record<ColumnProp, FilterCollectionItem> = {};
   multiFilterItems: MultiFilterItem = {};

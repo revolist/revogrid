@@ -17,7 +17,6 @@ enum ExportTypes {
 export type ExportFormat = Partial<CSVFormat>;
 
 export class ExportFilePlugin extends BasePlugin {
-  readonly name: string = 'ExportFilePlugin';
   /** Exports string */
   async exportString(options: ExportFormat = {}, t: ExportTypes = ExportTypes.csv) {
     const data = await this.beforeexport();

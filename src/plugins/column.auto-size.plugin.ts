@@ -62,7 +62,6 @@ export enum ColumnAutoSizeMode {
 }
 
 export class AutoSizeColumnPlugin extends BasePlugin {
-  readonly name: string = 'AutoSizeColumnPlugin';
   autoSizeColumns: Partial<AutoSizeColumns> | null = null;
   private columnsSet = false;
   readonly letterBlockSize: number;

@@ -81,7 +81,6 @@ declare global {
 }
 
 export class ColumnMovePlugin extends BasePlugin {
-  readonly name: string = 'ColumnMovePlugin';
   protected moveFunc = debounce((e: MouseEvent) => this.doMove(e), 5);
   protected preventHeaderClickAfterDrag = (event: Event) => {
     if (!this.preventNextHeaderClick) {

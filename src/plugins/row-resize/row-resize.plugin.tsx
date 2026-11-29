@@ -47,7 +47,6 @@ type ActiveResize = {
 };
 
 export class RowResizePlugin extends BasePlugin {
-  readonly name: string = 'RowResizePlugin';
   private config: ResolvedRowResizeConfig;
   private enabled = false;
 

@@ -10,8 +10,8 @@ test('looks up plugins and updates cells across grid regions', async ({ page }) 
   });
   const result = await page.evaluate(async () => {
     const grid = document.querySelector('revo-grid')!;
-    const sorting = await grid.getPlugin('sortingplugin');
-    const byClass = sorting && await grid.getPlugin(sorting.constructor as new (...args: any[]) => typeof sorting);
+    const plugin = (await grid.getPlugins())[0];
+    const byClass = plugin && await grid.getPlugin(plugin.constructor as new (...args: any[]) => typeof plugin);
     const missing = await grid.getPlugin('missing');
     await grid.setDataAtCells([
       { row: 0, col: 0, val: 'changed' },
@@ -21,7 +21,7 @@ test('looks up plugins and updates cells across grid regions', async ({ page }) 
       { row: 1, col: 0, val: 'second changed' },
       { row: 999, col: 0, val: 'ignored' },
     ]);
-    return { found: !!sorting, same: sorting === byClass, missing: missing === undefined, source: await grid.getSource(), top: await grid.getSource('rowPinStart') };
+    return { found: !!plugin, same: plugin === byClass, missing: missing === undefined, source: await grid.getSource(), top: await grid.getSource('rowPinStart') };
   });
   expect(result.found).toBe(true);
   expect(result.same).toBe(true);

@@ -10,10 +10,11 @@ import { ExportFilePlugin } from '@revolist/revogrid';
 const exporter = await grid.getPlugin(ExportFilePlugin);
 await exporter?.exportFile();
 
-const sorting = await grid.getPlugin('SortingPlugin');
+// A custom plugin can opt into lookup by assigning a unique name.
+const custom = await grid.getPlugin('myplugin');
 ```
 
-Core names are their class names: `SortingPlugin`, `FilterPlugin`, `ExportFilePlugin`, `GroupingRowPlugin`, `RowResizePlugin`, `ColumnMovePlugin`, `AutoSizeColumnPlugin`, `StretchColumn`, `RTLPlugin`, `WCAGPlugin`, and `AutoAddRowsPlugin`. Only active plugins can be found. Custom plugins can expose a stable `readonly name: string` instance property; names must be unique ignoring case. Registration throws if a name is already in use. Subclasses inherit their parent’s name and must override it when both are active.
+Core plugins do not currently define lookup names; use their constructors. Custom plugins can expose a stable `readonly name: string` instance property. Names must be unique ignoring case. Registration throws if a name is already in use. A subclass inherits its parent’s name and must override it when both are active.
 
 ## Update sparse cells
 
