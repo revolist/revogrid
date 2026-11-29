@@ -835,6 +835,23 @@ describe('row grouping', () => {
   });
 
   describe('sorting integration', () => {
+    it('normalizes projected indexes once before grouping, without dropping distinct source occurrences', () => {
+      const shared = { name: 'Alice', team: 'North' };
+      const { plugin, state } = createGroupingPlugin([
+        shared,
+        { name: 'Ben', team: 'South' },
+        shared,
+      ]);
+      state.proxyItems = [-1, -2, 2, 2, 0.5, NaN, 99, 1, 0];
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(state.proxyItems.filter(index => index >= 0)).toEqual([2, 0, 1]);
+      expect(state.source[0]).toBe(state.source[2]);
+      expect(state.source).toHaveLength(3);
+      expect(state.syntheticRows?.size).toBe(2);
+    });
+
     it('remaps group-header and child row definitions by their identities', () => {
       const { plugin, state } = createGroupingPlugin([
         { name: 'Alice', team: 'North' },
