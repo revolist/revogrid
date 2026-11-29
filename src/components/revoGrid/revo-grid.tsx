@@ -1082,7 +1082,15 @@ export class RevoGridComponent {
     await timeout();
     // apply data
     if (!defaultPrevented) {
-      this.dataProvider?.setCellData(detail);
+      const provider = this.dataProvider;
+      const rowStore = provider?.stores[detail.type]?.store;
+      const current = provider?.getModel(detail.rowIndex, detail.type);
+      // A delayed edit must not target a different occurrence after regrouping.
+      if (rowStore?.get('groupingOrder') && current !== detail.model) return;
+      provider?.setCellData(detail);
+      if (rowStore?.get('groupingOrder') && provider) {
+        detail.model = provider.getModel(detail.rowIndex, detail.type);
+      }
 
       // @feature: incrimental update for cells
       // this.dataProvider.setCellData(detail, false);
@@ -1107,7 +1115,13 @@ export class RevoGridComponent {
       e.preventDefault();
       return;
     }
+    const store = this.dataProvider.stores[detail.type].store;
     this.dataProvider.setRangeData(detail.data, detail.type);
+    if (store.get('groupingOrder')) {
+      for (const key of Object.keys(detail.models)) {
+        detail.models[Number(key)] = this.dataProvider.getModel(Number(key), detail.type);
+      }
+    }
     this.afteredit.emit(detail);
   }
 
@@ -1457,7 +1471,9 @@ export class RevoGridComponent {
       source: newVal,
     });
     const newSource = [...beforesourceset.detail.source];
-    this.dataProvider.setData(newSource, type, this.disableVirtualY);
+    const grouped = type === 'rgRow' &&
+      this.pluginService.getByClass(GroupingRowPlugin)?.applySource(newSource);
+    if (!grouped) this.dataProvider.setData(newSource, type, this.disableVirtualY);
 
     /** 
      * Applied for source only for cross compatability between plugins
