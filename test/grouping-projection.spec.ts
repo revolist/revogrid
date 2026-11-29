@@ -93,6 +93,69 @@ describe('grouping projection planning', () => {
       .toEqual([0, 1, 2, 3, 4]);
   });
 
+  it('matches legacy grouping across deterministic randomized source orders', () => {
+    let seed = 0xa3c7c28b;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    const pick = <T>(values: readonly T[]): T =>
+      values[Math.floor(random() * values.length)];
+    const keys = ['A', 'B', 'C', null, '', 0, 1, false, 'A,B'];
+
+    for (let iteration = 0; iteration < 200; iteration++) {
+      const source: DataType[] = Array.from(
+        { length: Math.floor(random() * 80) },
+        (_, id) => ({
+          id,
+          team: pick(keys),
+          role: pick(keys),
+          bucket: pick(keys),
+        }),
+      );
+      if (source.length > 3) source[3] = source[0];
+      source.forEach(row => Object.freeze(row));
+      Object.freeze(source);
+      const order = source.map((_, index) => index);
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      const props = pick<ColumnProp[]>([
+        ['team'],
+        ['team', 'role'],
+        ['team', 'role', 'bucket'],
+      ]);
+      const options: ExpandedOptions = {
+        expandedAll: random() > 0.5,
+        prevExpanded: { A: true, 'A,B': true, 'B,C': true },
+        emptyGroupValue: 'Missing',
+      };
+      if (iteration % 3 === 0) {
+        options.getGroupValue = (row, prop) =>
+          String(row[prop] ?? '').toUpperCase();
+      }
+
+      const legacy = gatherGrouping(order.map(index => source[index]), props, options);
+      const projection = gatherGroupingProjection(source, order, props, options);
+      const legacyModels = legacy.sourceWithGroups.map(row => {
+        const copy = { ...row };
+        delete copy[GROUP_ORIGINAL_INDEX];
+        return copy;
+      });
+
+      expect(projection.proxyItems.map(index =>
+        resolvePhysicalItem(source, index, projection.syntheticRows),
+      )).toEqual(legacyModels);
+      expect(projection.proxyItems.map(index => !!projection.trimmed[index]))
+        .toEqual(legacy.sourceWithGroups.map((_, index) => !!legacy.trimmed[index]));
+      expect(projection.proxyItems.filter(index => index >= 0).sort((a, b) => a - b))
+        .toEqual(source.map((_, index) => index));
+      expect(new Set(projection.proxyItems).size).toBe(projection.proxyItems.length);
+      expect(projection.proxyItems).not.toContain(-1);
+    }
+  });
+
   it('combines group and custom trim layers without changing physical source indexes', () => {
     const source = [{ team: 'A' }, { team: 'B' }, { team: 'A' }];
     const projection = gatherGroupingProjection(source, [0, 1, 2], ['team'], {
