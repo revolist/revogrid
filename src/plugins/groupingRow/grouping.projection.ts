@@ -16,9 +16,8 @@ type GroupTree = Map<unknown, GroupTree | number[]>;
  * A candidate grouping view. Source rows retain their original array slots;
  * group headers are separate models addressed by projection-local IDs.
  *
- * This is a planning primitive, not a live-store update. In particular, callers
- * must not publish negative IDs through existing store APIs yet. The IDs only
- * identify headers within this projection and -1 is reserved for not-found.
+ * IDs identify headers only within this projection; -1 is reserved for
+ * not-found. Data slots are non-negative indexes in the original source.
  */
 export interface GroupingProjection {
   proxyItems: number[];
@@ -75,7 +74,7 @@ export function gatherGroupingProjection(
     }
 
     const keys = columnProps.map(prop =>
-      getGroupValue ? getGroupValue(model, prop) : model[prop] ?? emptyGroupValue,
+      getGroupValue ? (getGroupValue(model, prop) ?? emptyGroupValue) : model[prop] ?? emptyGroupValue,
     );
     let groups = groupedItems;
     for (let level = 0; level < keys.length; level++) {
@@ -124,4 +123,97 @@ export function gatherGroupingProjection(
 
   append(groupedItems, [], true);
   return { proxyItems, syntheticRows, trimmed, depth };
+}
+
+/** Group expansion is stored on synthetic models, independently of row data. */
+export function getProjectedExpansion(
+  rows?: ReadonlyMap<number, DataType>,
+): Record<string, boolean> {
+  const expanded: Record<string, boolean> = Object.create(null);
+  rows?.forEach(row => {
+    if (row[GROUP_EXPANDED]) expanded[row[PSEUDO_GROUP_ITEM_VALUE]] = true;
+  });
+  return expanded;
+}
+
+/** Recalculate grouping-only trims by traversing the untrimmed grouped order. */
+export function getProjectedGroupingTrim(
+  order: readonly number[],
+  rows: ReadonlyMap<number, DataType>,
+): Record<number, boolean> {
+  const trimmed: Record<number, boolean> = {};
+  const expanded: boolean[] = [];
+  for (const id of order) {
+    const group = rows.get(id);
+    if (group) {
+      const depth = Number(group[GROUP_DEPTH]);
+      expanded.length = depth;
+      const parentExpanded = depth === 0 || expanded[depth - 1];
+      if (!parentExpanded) trimmed[id] = true;
+      expanded.push(!!parentExpanded && !!group[GROUP_EXPANDED]);
+    } else if (expanded.length && !expanded[expanded.length - 1]) {
+      trimmed[id] = true;
+    }
+  }
+  return trimmed;
+}
+
+/** Toggle a header; collapse also closes its descendant groups. */
+export function toggleProjectedGroup(
+  order: readonly number[],
+  rows: ReadonlyMap<number, DataType>,
+  id: number,
+): Map<number, DataType> | undefined {
+  const model = rows.get(id);
+  if (!model) return;
+  const start = order.indexOf(id);
+  if (start < 0) return;
+  const next = new Map(rows);
+  const expanded = !model[GROUP_EXPANDED];
+  const depth = Number(model[GROUP_DEPTH]);
+  next.set(id, { ...model, [GROUP_EXPANDED]: expanded });
+  if (!expanded) {
+    for (let i = start + 1; i < order.length; i++) {
+      const child = rows.get(order[i]);
+      if (!child) continue;
+      if (Number(child[GROUP_DEPTH]) <= depth) break;
+      next.set(order[i], { ...child, [GROUP_EXPANDED]: false });
+    }
+  }
+  return next;
+}
+
+/**
+ * Hide headers with no matching data descendants. Scan once from the end
+ * rather than rescanning every subtree for every group header.
+ */
+export function filterProjectedGroups(
+  order: readonly number[],
+  rows: ReadonlyMap<number, DataType>,
+  filter: Record<number, boolean>,
+): Record<number, boolean> {
+  const trimmed: Record<number, boolean> = {};
+  for (const key in filter) {
+    const id = Number(key);
+    if (id >= 0 && filter[id]) trimmed[id] = true;
+  }
+  // A stack of open groups with a matching data descendant.
+  const stack: { id: number; visible: boolean }[] = [];
+  function close() {
+    const group = stack.pop()!;
+    if (!group.visible) trimmed[group.id] = true;
+    else if (stack.length) stack[stack.length - 1].visible = true;
+  }
+  for (const id of order) {
+    const group = rows.get(id);
+    if (group) {
+      const depth = Number(group[GROUP_DEPTH]);
+      while (stack.length > depth) close();
+      stack.push({ id, visible: false });
+    } else if (!trimmed[id] && stack.length) {
+      stack[stack.length - 1].visible = true;
+    }
+  }
+  while (stack.length) close();
+  return trimmed;
 }
