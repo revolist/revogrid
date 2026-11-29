@@ -5,10 +5,12 @@ import {
   rowTypes,
   DataStore,
   getSourceItem,
+  getSourcePhysicalIndex,
   Groups,
   Trimmed,
 } from '@store';
 import DimensionProvider from './dimension.provider';
+import type { GroupingProjection } from '../plugins/groupingRow/grouping.projection';
 import type {
   GroupCellTemplateFunc,
   GroupLabelTemplateFunc,
@@ -80,6 +82,51 @@ export class DataProvider {
     return data;
   }
 
+  /** Install a grouping projection on rgRow; data slots never move. */
+  setRowProjection(
+    projection: GroupingProjection,
+    trimmed: Trimmed,
+    grouping: {
+      customRenderer?: GroupLabelTemplateFunc;
+      cellRenderer?: GroupCellTemplateFunc;
+    } = {},
+    disableVirtualRows = false,
+    replacementSource?: DataType[],
+  ) {
+    const data = this.stores.rgRow;
+    data.setRowProjection(
+      projection.proxyItems,
+      projection.depth ? new Map(projection.syntheticRows) : undefined,
+      trimmed,
+      projection.depth,
+      grouping.customRenderer,
+      grouping.cellRenderer,
+      replacementSource,
+    );
+    this.syncRowProjectionDimensions('rgRow', disableVirtualRows);
+  }
+
+  /**
+   * Grouping trim keys are physical IDs, not positions in the flattened view.
+   * Rebuild custom sizes from source-indexed row definitions in visible order.
+   */
+  syncRowProjectionDimensions(type: DimensionRows = 'rgRow', noVirtual = false) {
+    const store = this.stores[type].store;
+    const sizes: Record<number, number> = {};
+    const definitions = new Map(
+      this.dimensionProvider.getRowDefinitions()
+        .filter(definition => definition.type === type)
+        .map(definition => [definition.index, definition.size]),
+    );
+    store.get('items').forEach((physical, virtual) => {
+      const size = definitions.get(physical);
+      if (size !== undefined) sizes[virtual] = size;
+    });
+    this.dimensionProvider.setTrimmed({}, type);
+    this.dimensionProvider.setCustomSizes(type, sizes);
+    this.dimensionProvider.setData(store.get('items').length, type, noVirtual || type !== 'rgRow');
+  }
+
   getModel(virtualIndex: number, type: DimensionRows = 'rgRow') {
     const store = this.stores[type].store;
     return getSourceItem(store, virtualIndex);
@@ -109,6 +156,9 @@ export class DataProvider {
     );
     storeService.setData({
       proxyItems: newItemsOrder,
+      ...(storeService.store.get('groupingOrder')
+        ? { groupingOrder: [...newItemsOrder] }
+        : {}),
     });
 
     // take currently visible row indexes
@@ -124,24 +174,33 @@ export class DataProvider {
     { type, rowIndex, prop, val }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>, 
     mutate = true,
   ) {
-    const model = this.getModel(rowIndex, type);
-    model[prop] = val;
+    const store = this.stores[type].store;
+    const current = this.getModel(rowIndex, type);
+    if (!current) return;
+    // Grouped leaf occurrences may share an authored object. Replace only the
+    // edited slot instead of mutating every occurrence through that reference.
+    const physical = getSourcePhysicalIndex(store, rowIndex);
+    const model = store.get('groupingOrder') && physical >= 0
+      ? { ...current, [prop]: val }
+      : current;
+    if (model === current) model[prop] = val;
     this.stores[type].setSourceData({ [rowIndex]: model }, mutate);
   }
 
   setRangeData(data: DataLookup, type: DimensionRows) {
     const items: Record<number, DataType> = {};
+    const store = this.stores[type].store;
+    const grouped = !!store.get('groupingOrder');
     for (let rowIndex in data) {
-      const oldModel = (items[rowIndex] = getSourceItem(
-        this.stores[type].store,
-        parseInt(rowIndex, 10),
-      ));
-      if (!oldModel) {
-        continue;
-      }
+      const virtual = parseInt(rowIndex, 10);
+      const current = getSourceItem(store, virtual);
+      if (!current) continue;
+      const physical = getSourcePhysicalIndex(store, virtual);
+      const model = grouped && physical >= 0 ? { ...current } : current;
       for (let prop in data[rowIndex]) {
-        oldModel[prop] = data[rowIndex][prop];
+        model[prop] = data[rowIndex][prop];
       }
+      items[rowIndex] = model;
     }
     this.stores[type].setSourceData(items);
   }
@@ -181,6 +240,10 @@ export class DataProvider {
   setTrimmed(trimmed: Trimmed, type: DimensionRows = 'rgRow') {
     const store = this.stores[type];
     store.addTrimmed(trimmed);
+    if (store.store.get('groupingOrder')) {
+      this.syncRowProjectionDimensions(type);
+      return;
+    }
     this.dimensionProvider.setTrimmed(trimmed, type);
     if (type === 'rgRow') {
       this.dimensionProvider.setData(
@@ -194,6 +257,10 @@ export class DataProvider {
   setItemsPending(pending: boolean, type: DimensionRows = 'rgRow') {
     const store = this.stores[type];
     store.setItemsPending(pending);
+    if (store.store.get('groupingOrder')) {
+      this.syncRowProjectionDimensions(type);
+      return;
+    }
     this.dimensionProvider.setData(
       store.store.get('items').length,
       type,
