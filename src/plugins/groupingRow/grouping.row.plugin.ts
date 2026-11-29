@@ -27,6 +27,7 @@ import {
   PSEUDO_GROUP_ITEM_ID,
 } from './grouping.const';
 import { doExpand, doCollapse } from './grouping.row.expand.service';
+import { GroupingSourceIdentity } from './grouping.source-identity';
 import type {
   BeforeSourceSetEvent,
   ExpandedOptions,
@@ -53,8 +54,59 @@ export * from './grouping.row.types';
 export * from './grouping.service';
 export * from './grouping.row.renderer';
 
+/** Only a plain, unfiltered array proves the incoming physical order. */
+function incomingSourceIndexes(
+  input: DataType[],
+  rows: DataType[],
+): number[] | undefined {
+  if (Object.getPrototypeOf(input) !== Array.prototype) return;
+  if (input.constructor !== Array || Object.hasOwn(input, 'filter')) return;
+  if (input.filter !== Array.prototype.filter) return;
+  if (input.length !== rows.length) return;
+  return rows.map((_, index) => index);
+}
+
+function safelyCaptureIncomingSourceIndexes(
+  input: DataType[],
+  rows: DataType[],
+): number[] | undefined {
+  try {
+    return incomingSourceIndexes(input, rows);
+  } catch {
+    // Provenance cannot change how grouping handles unusual source objects.
+    return undefined;
+  }
+}
+
 export class GroupingRowPlugin extends BasePlugin {
   private options: GroupingOptions | undefined;
+  private readonly sourceIdentity = new GroupingSourceIdentity();
+  private sourceEpoch: object = {};
+
+  private readonly clearInactiveOrEmptySourceIdentity = (event: CustomEvent<BeforeSourceSetEvent>) => {
+    if (this.options?.props?.length && event.detail.source.length) return;
+    this.sourceEpoch = {};
+    this.sourceIdentity.clear();
+  };
+
+  private isCurrentSource(origin: readonly DataType[], epoch: object): boolean {
+    return this.revogrid.source === origin && this.sourceEpoch === epoch;
+  }
+
+  /**
+   * Resolve a current grouped model to its original source array index.
+   * `physicalIndex` is the row's current physical store index, not its
+   * visible index. Returns undefined if no source mapping exists. A null
+   * result means a mapping existed but failed validation; callers must not
+   * infer that row's identity from its values.
+   */
+  getGroupedSourceIndex(
+    row: DataType,
+    physicalIndex: number,
+  ): number | null | undefined {
+    if (this.getStore().get('source')[physicalIndex] !== row) return null;
+    return this.sourceIdentity.get(this.revogrid.source, row, physicalIndex);
+  }
 
   getStore(
     type: DimensionRows = GROUPING_ROW_TYPE,
@@ -67,6 +119,14 @@ export class GroupingRowPlugin extends BasePlugin {
     providers: PluginProviders,
   ) {
     super(revogrid, providers);
+    // This listener remains active while grouping subscriptions are cleared.
+    revogrid.addEventListener('beforesourceset', this.clearInactiveOrEmptySourceIdentity);
+  }
+
+  destroy(): void {
+    this.revogrid.removeEventListener('beforesourceset', this.clearInactiveOrEmptySourceIdentity);
+    this.sourceIdentity.clear();
+    super.destroy();
   }
 
   // expand event triggered
@@ -198,13 +258,18 @@ export class GroupingRowPlugin extends BasePlugin {
     const store = this.getStore();
     const sortingPlugin = this.providers.plugins.getByClass(SortingPlugin);
     const currentSource = store.get('source');
+    const origin = this.revogrid.source;
+    const epoch = this.sourceEpoch;
+    if (!this.sourceIdentity.hasOrigin(origin) && !store.get('groupingDepth'))
+      this.sourceIdentity.begin(origin, currentSource);
     const sourceItems = this.isSortingActiveOrPending(sortingPlugin)
       ? currentSource.map((_, index) => index)
       : store.get('proxyItems');
-    const { source, prevExpanded, oldNewIndexes } = getSource(
+    const { source, prevExpanded, oldNewIndexes, sourceIndexes } = getSource(
       currentSource,
       sourceItems,
       true,
+      (row, physical) => this.sourceIdentity.resolve(origin, row, physical),
     );
     const expanded: ExpandedOptions = {
       prevExpanded,
@@ -219,7 +284,15 @@ export class GroupingRowPlugin extends BasePlugin {
       depth,
       trimmed,
       oldNewIndexMap,
-    } = gatherGrouping(source, this.options?.props ?? [], expanded);
+      sourceOccurrences,
+    } = gatherGrouping(
+      source, this.options?.props ?? [], expanded, sourceIndexes,
+    );
+    if (this.isCurrentSource(origin, epoch))
+      this.sourceIdentity.recordGrouped(
+        origin, sourceWithGroups, sourceOccurrences,
+      );
+    else this.sourceIdentity.clear();
 
     const customRenderer = options?.groupLabelTemplate;
     const cellRenderer = options?.groupCellTemplate;
@@ -256,6 +329,8 @@ export class GroupingRowPlugin extends BasePlugin {
    * If source came from other plugin
    */
   private onDataSet(data: BeforeSourceSetEvent) {
+    this.sourceEpoch = {};
+    const epoch = this.sourceEpoch;
     const currentSource = this.getStore().get('source');
     const sortingPlugin = this.providers.plugins.getByClass(SortingPlugin);
     const currentItems = this.isSortingActiveOrPending(sortingPlugin)
@@ -270,17 +345,33 @@ export class GroupingRowPlugin extends BasePlugin {
     if (this.options?.preserveGroupingOnUpdate !== false) {
       preservedExpanded = prevExpanded;
     }
-    const source = data.source.filter(s => !isGrouping(s));
+    const incoming = data.source;
+    const source = incoming.filter(s => !isGrouping(s));
     const options: ExpandedOptions = {
       ...this.options,
       prevExpanded: preservedExpanded,
     };
+    const indexes = safelyCaptureIncomingSourceIndexes(incoming, source);
+    const trustedIndexes =
+      incoming === this.revogrid.source ? indexes : undefined;
+    if (trustedIndexes) {
+      this.sourceIdentity.begin(incoming, source);
+      this.sourceIdentity.seed(incoming, source);
+    } else this.sourceIdentity.clear();
     const {
       sourceWithGroups,
       depth,
       trimmed,
       oldNewIndexMap,
-    } = gatherGrouping(source, this.options?.props ?? [], options);
+      sourceOccurrences,
+    } = gatherGrouping(
+      source, this.options?.props ?? [], options, trustedIndexes,
+    );
+    if (trustedIndexes && this.isCurrentSource(incoming, epoch))
+      this.sourceIdentity.recordGrouped(
+        incoming, sourceWithGroups, sourceOccurrences,
+      );
+    else this.sourceIdentity.clear();
     data.source = sourceWithGroups;
     this.providers.data.setGrouping({
       depth,
@@ -399,14 +490,20 @@ export class GroupingRowPlugin extends BasePlugin {
     const store = this.getStore();
     const sortingPlugin = this.providers.plugins.getByClass(SortingPlugin);
     const currentSource = store.get('source');
+    const origin = this.revogrid.source;
+    const epoch = this.sourceEpoch;
     const sourceItems = this.isSortingActiveOrPending(sortingPlugin)
       ? currentSource.map((_, index) => index)
       : store.get('proxyItems');
-    const { source, oldNewIndexes } = getSource(
+    const { source, oldNewIndexes, sourceIndexes } = getSource(
       currentSource,
       sourceItems,
       true,
+      (row, physical) => this.sourceIdentity.resolve(origin, row, physical),
     );
+    if (this.isCurrentSource(origin, epoch))
+      this.sourceIdentity.recordFlat(origin, source, sourceIndexes!);
+    else this.sourceIdentity.clear();
     this.revogrid.dispatchEvent(new CustomEvent(BEFORE_GROUPING_APPLY_EVENT));
     this.providers.data.setData(
       source,

@@ -10,12 +10,14 @@ import {
   GROUP_COLUMN_PROP,
 } from './grouping.const';
 import type { ExpandedOptions } from './grouping.row.types';
+import { UNKNOWN_GROUP_SOURCE_OCCURRENCE } from './grouping.source-identity.constants';
 
 type GroupedData = Map<string, GroupedData | DataType[]>;
 type SourceGather = {
   source: DataType[];
   prevExpanded: Record<string, boolean>;
   oldNewIndexes?: Record<number, number>;
+  sourceIndexes?: Array<number | undefined>;
 };
 
 function getGroupValueDefault(
@@ -35,13 +37,18 @@ export function getSource(
   source: DataType[],
   items: number[],
   withoutGrouping = false,
+  resolveSourceIndex?: (
+    row: DataType,
+    physicalIndex: number,
+  ) => number | undefined,
 ) {
   let index = 0;
-  const result: Required<SourceGather> = {
+  const result: SourceGather & { oldNewIndexes: Record<number, number> } = {
     source: [],
     prevExpanded: {},
     oldNewIndexes: {},
   };
+  if (resolveSourceIndex) result.sourceIndexes = [];
   // order important here, expected parent is first, then others
   items.forEach(i => {
     const model = source[i];
@@ -60,6 +67,8 @@ export function getSource(
     } else {
       result.source.push(model);
       result.oldNewIndexes[i] = index;
+      if (result.sourceIndexes)
+        result.sourceIndexes.push(resolveSourceIndex!(model, i));
       index++;
     }
   });
@@ -75,10 +84,14 @@ function flattenGroupMaps(
   columnProps: ColumnProp[],
   expandedAll: boolean,
   prevExpanded: Record<string, boolean>,
+  inputOccurrences?: readonly (number | undefined)[],
 ) {
   // One accumulator across all levels: each row and index is appended once.
   // Passing large child arrays as arguments exceeds the engine's call limit.
   const source: DataType[] = [];
+  const sourceOccurrences: number[] | undefined = inputOccurrences
+    ? []
+    : undefined;
   const trimmed: Record<number, boolean> = {};
   const oldNewIndexMap: Record<number, number> = {};
   function append(groups: GroupedData, parentIds: string[], isExpanded: boolean) {
@@ -97,6 +110,7 @@ function flattenGroupMaps(
         [GROUP_COLUMN_PROP]: columnProps[depth],
         [columnProps[depth]]: groupId,
       });
+      sourceOccurrences?.push(UNKNOWN_GROUP_SOURCE_OCCURRENCE);
       if (!isExpanded && depth) trimmed[groupIndex] = true;
       if (Array.isArray(children)) {
         for (const row of children) {
@@ -104,6 +118,10 @@ function flattenGroupMaps(
           if (!groupExpanded) trimmed[index] = true;
           oldNewIndexMap[row[GROUP_ORIGINAL_INDEX]] = index;
           source.push(row);
+          sourceOccurrences?.push(
+            inputOccurrences![row[GROUP_ORIGINAL_INDEX]] ??
+              UNKNOWN_GROUP_SOURCE_OCCURRENCE,
+          );
         }
       } else {
         append(children, levelIds, groupExpanded);
@@ -111,7 +129,7 @@ function flattenGroupMaps(
     });
   }
   append(groupedValues, [], true);
-  return { source, trimmed, oldNewIndexMap };
+  return { source, trimmed, oldNewIndexMap, sourceOccurrences };
 }
 
 /**
@@ -129,6 +147,7 @@ export function gatherGrouping(
     getGroupValue,
     emptyGroupValue = '',
   }: ExpandedOptions,
+  inputOccurrences?: readonly (number | undefined)[],
 ) {
   const groupedItems: GroupedData = new Map();
   
@@ -163,8 +182,13 @@ export function gatherGrouping(
 
   const groupingDepth = columnProps.length;
 
-  const { source: sourceWithGroups, trimmed, oldNewIndexMap } = flattenGroupMaps(
-    groupedItems, columnProps, expandedAll, prevExpanded,
+  const {
+    source: sourceWithGroups,
+    trimmed,
+    oldNewIndexMap,
+    sourceOccurrences,
+  } = flattenGroupMaps(
+    groupedItems, columnProps, expandedAll, prevExpanded, inputOccurrences,
   );
 
   return {
@@ -172,6 +196,7 @@ export function gatherGrouping(
     depth: groupingDepth, // largest depth for grouping
     trimmed, // used for expand/collapse grouping values
     oldNewIndexMap, // used for mapping old values to new
+    ...(sourceOccurrences ? { sourceOccurrences } : {}),
   };
 }
 

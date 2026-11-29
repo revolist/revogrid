@@ -15,6 +15,49 @@ import {
   withHeaderTestId,
 } from './helpers';
 
+test('grouped rows retain their original source occurrence through regrouping', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: buildColumns([
+      { prop: 'team' },
+      { prop: 'bucket' },
+      { prop: 'value' },
+    ]),
+    source: [
+      { team: 'A', bucket: 'all', value: 1 },
+      { team: 'B', bucket: 'all', value: 1 },
+      { team: 'A', bucket: 'all', value: 1 },
+    ],
+    grouping: { props: ['team'], expandedAll: true },
+  });
+  await page.evaluate(() => {
+    document.querySelector<HTMLRevoGridElement>('revo-grid')!.grouping = {
+      props: ['bucket'],
+      expandedAll: true,
+    };
+  });
+  await page.waitForChanges();
+  const indexes = await page.evaluate(async () => {
+    const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+    const plugin = (await grid.getPlugins()).find(
+      p => 'getGroupedSourceIndex' in p,
+    ) as unknown as {
+      getGroupedSourceIndex(
+        row: Record<string, unknown>,
+        physicalIndex: number,
+        ): number | null | undefined;
+    };
+    const provider = (await grid.getProviders())!.data;
+    const models = provider.stores.rgRow.store.get('source');
+    return models.flatMap((row, index) => {
+      if (row.team !== 'A') return [];
+      return [plugin.getGroupedSourceIndex(row, index)];
+    });
+  });
+  expect(indexes).toEqual([0, 2]);
+});
+
 test('bulk expansion renders a large group and its final row', async ({ page }) => {
   await mountGrid(page, {
     columns: buildColumns([{ prop: 'id', name: 'ID' }]),

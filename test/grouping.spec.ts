@@ -67,6 +67,7 @@ describe('row grouping', () => {
     };
     const revogrid = Object.assign(document.createElement('revo-grid'), {
       disableVirtualY: false,
+      source,
       grouping: {
         props: ['team'],
         expandedAll: true,
@@ -130,6 +131,174 @@ describe('row grouping', () => {
       state,
     };
   }
+
+  describe('original source occurrences', () => {
+    it('preserves physical indexes through reordered duplicate rows and regrouping', () => {
+      const duplicate = { team: 'A', bucket: 'all' };
+      const source = [duplicate, { team: 'B', bucket: 'all' }, duplicate];
+      const { plugin, state, revogrid } = createGroupingPlugin(source);
+      state.proxyItems = [2, 1, 0];
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      plugin.setGrouping({ props: ['bucket'], expandedAll: true });
+      const rows = state.source.flatMap((row, index) =>
+        isGrouping(row) ? [] : [{ row, index }],
+      );
+      expect(
+        rows.map(({ row, index }) => plugin.getGroupedSourceIndex(row, index)),
+      ).toEqual([2, 0, 1]);
+      Object.assign(rows[0].row, rows[2].row);
+      expect(plugin.getGroupedSourceIndex(rows[0].row, rows[0].index)).toBe(2);
+      expect(
+        source.every(row => Object.getOwnPropertySymbols(row).length === 0),
+      ).toBe(true);
+      plugin.setGrouping({ props: [] });
+      expect(
+        state.source.map((row, index) =>
+          plugin.getGroupedSourceIndex(row, index),
+        ),
+      ).toEqual([2, 0, 1]);
+      revogrid.source = [...source];
+      expect(plugin.getGroupedSourceIndex(state.source[0], 0)).toBeUndefined();
+      revogrid.dispatchEvent(
+        new CustomEvent('beforesourceset', {
+          detail: { type: 'rgRow', source: revogrid.source },
+        }),
+      );
+      expect((plugin as any).sourceIdentity.hasOrigin(source)).toBe(false);
+    });
+
+    it('withholds identity for a source with custom filter ordering', () => {
+      const source = [{ team: 'A' }, { team: 'B' }];
+      const { plugin, state, revogrid } = createGroupingPlugin(source);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const replacement = [{ team: 'A' }, { team: 'B' }];
+      Object.defineProperty(replacement, 'filter', {
+        value: () => [...replacement].reverse(),
+      });
+      revogrid.source = replacement;
+      const event = { source: replacement };
+      (plugin as any).onDataSet(event);
+      state.source = event.source;
+      const index = state.source.findIndex(row => !isGrouping(row));
+      expect(
+        plugin.getGroupedSourceIndex(state.source[index], index),
+      ).toBeUndefined();
+    });
+
+    it('does not invoke a source slot getter while resolving provenance', () => {
+      const record = { team: 'A' };
+      const source = [record];
+      let reads = 0;
+      Object.defineProperty(source, 0, {
+        configurable: true,
+        get: () => {
+          reads++;
+          return record;
+        },
+      });
+      const { plugin, state } = createGroupingPlugin(source);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const index = state.source.findIndex(row => !isGrouping(row));
+      const before = reads;
+      expect(
+        plugin.getGroupedSourceIndex(state.source[index], index),
+      ).toBeNull();
+      expect(reads).toBe(before);
+    });
+
+    it('does not trust mutated original and previously retained store arrays', () => {
+      const source = [{ team: 'A' }, { team: 'B' }];
+      const { plugin, state } = createGroupingPlugin(source);
+      state.source = [...source];
+      const retained = state.source;
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const position = state.source.findIndex(
+        row => !isGrouping(row) && row.team === 'A',
+      );
+      const replacement = { team: 'C' };
+      source[0] = replacement;
+      retained[0] = replacement;
+      expect(
+        plugin.getGroupedSourceIndex(state.source[position], position),
+      ).toBeNull();
+    });
+
+    it('releases prior provenance when grouped source becomes empty', () => {
+      const source = [{ team: 'A' }];
+      const { plugin, revogrid } = createGroupingPlugin(source);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      expect((plugin as any).sourceIdentity.hasOrigin(source)).toBe(true);
+      revogrid.source = [];
+      revogrid.dispatchEvent(
+        new CustomEvent('beforesourceset', {
+          detail: { type: 'rgRow', source: [] },
+        }),
+      );
+      expect((plugin as any).sourceIdentity.hasOrigin(source)).toBe(false);
+    });
+
+    it('does not associate old rows with a source replaced by a grouping callback', () => {
+      const source = [{ team: 'A' }, { team: 'B' }];
+      const { plugin, state, revogrid } = createGroupingPlugin(source);
+      const replacement = [{ team: 'C' }, { team: 'D' }];
+      plugin.setGrouping({
+        props: ['team'],
+        expandedAll: true,
+        getGroupValue: (row, prop) => {
+          revogrid.source = replacement;
+          return row[prop];
+        },
+      });
+      const index = state.source.findIndex(row => !isGrouping(row));
+      expect(
+        plugin.getGroupedSourceIndex(state.source[index], index),
+      ).toBeUndefined();
+    });
+
+    it('restarts identity when a grouped clone is supplied as a new source', () => {
+      const source = [{ team: 'A' }, { team: 'B' }];
+      const { plugin, state, revogrid } = createGroupingPlugin(source);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const oldClone = state.source.find(
+        row => !isGrouping(row) && row.team === 'B',
+      )!;
+      const replacement = [oldClone, { team: 'C' }];
+      revogrid.source = replacement;
+      const event = { source: replacement };
+      (plugin as any).onDataSet(event);
+      state.source = event.source;
+      const cloneIndex = state.source.findIndex(
+        row => !isGrouping(row) && row.team === 'B',
+      );
+      expect(
+        plugin.getGroupedSourceIndex(state.source[cloneIndex], cloneIndex),
+      ).toBe(0);
+    });
+
+    it('withholds identity if a later source event handler rearranges grouped models', () => {
+      const source = [{ team: 'A' }, { team: 'B' }];
+      const { plugin, state, revogrid } = createGroupingPlugin(source);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const replacement = [{ team: 'A' }, { team: 'B' }];
+      revogrid.source = replacement;
+      const event = { source: replacement };
+      (plugin as any).onDataSet(event);
+      const indexes = event.source.flatMap((row, index) =>
+        isGrouping(row) ? [] : [index],
+      );
+      [event.source[indexes[0]], event.source[indexes[1]]] = [
+        event.source[indexes[1]],
+        event.source[indexes[0]],
+      ];
+      state.source = event.source;
+      expect(
+        plugin.getGroupedSourceIndex(state.source[indexes[0]], indexes[0]),
+      ).toBeNull();
+      expect(
+        plugin.getGroupedSourceIndex(state.source[indexes[1]], indexes[1]),
+      ).toBeNull();
+    });
+  });
 
   describe('large groups and bulk expansion', () => {
     const count = 220000;
