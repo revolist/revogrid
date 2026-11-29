@@ -163,6 +163,78 @@ describe('scoped grid readiness and teardown', () => {
     outer.remove();
   });
 
+
+  it('waits for lazy component readiness even after the initialization event', async () => {
+    const host = document.createElement('div');
+    host.setAttribute('data-rv-grid-controls-scope', '');
+    const grid = document.createElement('revo-grid') as HTMLRevoGridElement;
+    let resolve!: (value: HTMLRevoGridElement) => void;
+    grid.componentOnReady = jest.fn(
+      () => new Promise<HTMLRevoGridElement>(done => (resolve = done)),
+    );
+    host.append(grid);
+    document.body.append(host);
+    const changed = jest.fn();
+    const dispose = observeScopedGrid(host, changed);
+    grid.dispatchEvent(new Event('aftergridinit', { bubbles: true }));
+    expect(changed).not.toHaveBeenCalled();
+    resolve(grid);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(changed).toHaveBeenLastCalledWith(grid);
+    expect(grid.componentOnReady).toHaveBeenCalledTimes(1);
+    dispose();
+    host.remove();
+  });
+
+  it('keeps the scope discoverable when mounting directly into it', async () => {
+    const host = document.createElement('div');
+    host.setAttribute('data-rv-grid-controls-scope', '');
+    const grid = document.createElement('revo-grid') as HTMLRevoGridElement;
+    grid.componentOnReady = jest.fn().mockResolvedValue(grid);
+    host.append(grid);
+    document.body.append(host);
+    const changed = jest.fn();
+    const dispose = observeScopedGrid(host, changed);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const unmount = mountGridControl(host, grid, target => {
+      target.append(document.createElement('revo-grid'));
+    });
+    const target = host.lastElementChild!;
+    const mutate = (addedNodes: Node[], removedNodes: Node[]) =>
+      mutation(
+        [{ target: host, addedNodes, removedNodes } as unknown as MutationRecord],
+        {} as MutationObserver,
+      );
+    mutate([target], []);
+    expect(host.hasAttribute('data-rv-grid-control-host')).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenLastCalledWith(grid);
+    expect(grid.componentOnReady).toHaveBeenCalledTimes(1);
+
+    grid.remove();
+    mutate([], [grid]);
+    expect(changed).toHaveBeenLastCalledWith(null);
+
+    const replacement = document.createElement(
+      'revo-grid',
+    ) as HTMLRevoGridElement;
+    replacement.componentOnReady = jest.fn().mockResolvedValue(replacement);
+    host.append(replacement);
+    mutate([replacement], []);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(changed).toHaveBeenLastCalledWith(replacement);
+
+    unmount();
+    expect(host.children).toHaveLength(1);
+    expect(host.firstElementChild).toBe(replacement);
+    dispose();
+    host.remove();
+  });
+
   it('removes its host and calls cleanup once when cleanup throws', async () => {
     const host = document.createElement('div');
     const grid = document.createElement('revo-grid') as HTMLRevoGridElement;

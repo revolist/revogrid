@@ -45,7 +45,7 @@ export function observeScopedGrid(
     }
   };
   const trackReady = (grid: HTMLRevoGridElement) => {
-    if (waiting.has(grid)) {
+    if (ready.has(grid) || waiting.has(grid)) {
       return;
     }
     waiting.add(grid);
@@ -100,9 +100,16 @@ export function observeScopedGrid(
       return;
     }
     scan();
-    if (candidates.includes(grid as HTMLRevoGridElement)) {
-      ready.add(grid as HTMLRevoGridElement);
-      publish();
+    const candidate = grid as HTMLRevoGridElement;
+    // Lazy elements must finish their first render before connecting controls.
+    if (typeof candidate.componentOnReady !== 'function') {
+      // aftergridinit is emitted just before the standalone initialization flag.
+      void Promise.resolve().then(() => {
+        if (active && candidates.includes(candidate) && owns(candidate)) {
+          ready.add(candidate);
+          publish();
+        }
+      });
     }
   };
   const observer = new win.MutationObserver(records => {
@@ -179,12 +186,10 @@ export function mountGridControl(
   grid: HTMLRevoGridElement,
   mount: GridControlMount,
 ): () => void {
-  host.dataset.rvGridControlHost = '';
   const target = host.ownerDocument.createElement('div');
   target.dataset.rvGridControlHost = '';
   host.appendChild(target);
   const abort = new AbortController();
-  let active = true;
   let dispose: (() => void) | undefined;
   void (async () => {
     const result = await mount(target, grid, abort.signal);
@@ -194,18 +199,20 @@ export function mountGridControl(
     } else if (result) {
       release = () => result.destroy();
     }
-    if (active) {
+    if (!abort.signal.aborted) {
       dispose = release;
     } else {
       release?.();
     }
   })().catch((error: unknown) => {
-    if (active) {
+    if (!abort.signal.aborted) {
       console.error('Could not connect grid control:', error);
     }
   });
   return () => {
-    active = false;
+    if (abort.signal.aborted) {
+      return;
+    }
     abort.abort();
     const release = dispose;
     dispose = undefined;
