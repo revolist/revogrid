@@ -334,8 +334,6 @@ In `<revo-grid />` we have developed a sophisticated Continuous Delivery (CD) sy
 
 ## Basic Usage
 
-For plugin lookup and targeted cell updates, see [Programmatic grid APIs](readme/grid-api.md).
-
 RevoGrid functions as a web component. Simply place the component on your page and access its properties as you would with any other HTML element. It also offers multiple ways to integrate our grid into your project:
 
 - [Import the grid into your project](https://rv-grid.com/guide/installation)
