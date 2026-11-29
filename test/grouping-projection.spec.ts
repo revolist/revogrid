@@ -64,6 +64,14 @@ describe('grouping projection planning', () => {
         getGroupValue: (model, prop) => String(model[prop] ?? '').toUpperCase(),
       },
     },
+    {
+      props: ['team', 'role'],
+      options: {
+        expandedAll: true,
+        emptyGroupValue: 'Default resolver only',
+        getGroupValue: (model, prop) => model[prop],
+      },
+    },
   ];
 
   it.each(cases)('matches legacy group models, ordering and expansion: %j', ({ props, options }) => {

@@ -6,6 +6,7 @@ import {
   DataStore,
   getSourceItem,
   getSourcePhysicalIndex,
+  gatherTrimmedItems,
   Groups,
   Trimmed,
 } from '@store';
@@ -123,8 +124,8 @@ export class DataProvider {
   }
 
   /**
-   * Grouping trim keys are physical IDs, not positions in the flattened view.
-   * Rebuild custom sizes from source-indexed row definitions in visible order.
+   * Rebuild source-indexed row definitions in the untrimmed view order.
+   * Dimension trimming then projects those sizes onto the visible rows.
    */
   syncRowProjectionDimensions(type: DimensionRows = 'rgRow', noVirtual = this.projectionNoVirtual) {
     const store = this.stores[type].store;
@@ -135,14 +136,25 @@ export class DataProvider {
         .map(definition => [definition.index, definition.size]),
     );
     if (definitions.size) {
-      store.get('items').forEach((physical, virtual) => {
+      store.get('proxyItems').forEach((physical, virtual) => {
         const size = definitions.get(physical);
         if (size !== undefined) sizes[virtual] = size;
       });
     }
-    this.dimensionProvider.setTrimmed({}, type);
     this.dimensionProvider.setCustomSizes(type, sizes);
+    this.dimensionProvider.setTrimmed(this.getDimensionTrimmed(type), type);
     this.dimensionProvider.setData(store.get('items').length, type, noVirtual || type !== 'rgRow');
+  }
+
+  /** Dimension trim keys are view positions; data trim keys are physical IDs. */
+  private getDimensionTrimmed(type: DimensionRows): Trimmed {
+    const store = this.stores[type].store;
+    const hidden = gatherTrimmedItems(store.get('trimmed'));
+    const positions: Record<number, boolean> = {};
+    store.get('proxyItems').forEach((physical, position) => {
+      if (hidden[physical]) positions[position] = true;
+    });
+    return { rows: positions };
   }
 
   getModel(virtualIndex: number, type: DimensionRows = 'rgRow') {
@@ -208,21 +220,29 @@ export class DataProvider {
     };
   }
 
-  private isEditTargetCurrent(store: RowStore, target?: EditTarget, cell?: CellEdit): boolean {
+  private isEditTargetCurrent(
+    store: RowStore,
+    target: EditTarget | undefined,
+    detail: CellEdit | RangeEdit,
+  ): boolean {
     // Preserve the existing ungrouped edit path.
     if (!target?.syntheticRows && !store.get('groupingOrder')) return true;
     if (!target || store !== target.store || store.get('source') !== target.source) {
       return false;
     }
-    if (!cell) {
-      return store.get('items') === target.items &&
-        store.get('syntheticRows') === target.syntheticRows;
+    if ('rowIndex' in detail) {
+      const physical = getSourcePhysicalIndex(store, detail.rowIndex);
+      return physical !== undefined &&
+        physical === target.physicalIndex &&
+        (physical >= 0 || store.get('syntheticRows') === target.syntheticRows) &&
+        getSourceItem(store, detail.rowIndex) === detail.model;
     }
-    const physical = getSourcePhysicalIndex(store, cell.rowIndex);
-    return physical !== undefined &&
-      physical === target.physicalIndex &&
-      (physical >= 0 || store.get('syntheticRows') === target.syntheticRows) &&
-      getSourceItem(store, cell.rowIndex) === cell.model;
+    // Silent row replacement can leave the source and index arrays unchanged.
+    return store.get('items') === target.items &&
+      store.get('syntheticRows') === target.syntheticRows &&
+      Object.entries(detail.models).every(([index, model]) =>
+        getSourceItem(store, Number(index)) === model,
+      );
   }
 
   /** Commit a cell edit only if its captured row occurrence is still current. */
@@ -239,7 +259,7 @@ export class DataProvider {
   /** Reject stale ranges as a whole rather than writing to different rows. */
   applyRangeEdit(detail: RangeEdit, target: EditTarget): boolean {
     const store = this.stores[detail.type].store;
-    if (!this.isEditTargetCurrent(store, target)) return false;
+    if (!this.isEditTargetCurrent(store, target, detail)) return false;
     this.setRangeData(detail.data, detail.type);
     if (store.get('groupingOrder')) {
       for (const key of Object.keys(detail.models)) {
@@ -254,37 +274,34 @@ export class DataProvider {
     { type, rowIndex, prop, val }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>, 
     mutate = true,
   ) {
-    const store = this.stores[type].store;
-    const current = this.getModel(rowIndex, type);
-    if (!current) return;
-    // Grouped leaf occurrences may share an authored object. Replace only the
-    // edited slot instead of mutating every occurrence through that reference.
-    const physical = getSourcePhysicalIndex(store, rowIndex);
-    const model: DataType = store.get('groupingOrder') && physical >= 0
-      ? Array.isArray(current) ? [...current] : { ...current }
-      : current;
+    const model = this.getEditableModel(rowIndex, type);
+    if (!model) return;
     model[prop] = val;
     this.stores[type].setSourceData({ [rowIndex]: model }, mutate);
   }
 
   setRangeData(data: DataLookup, type: DimensionRows) {
     const items: Record<number, DataType> = {};
-    const store = this.stores[type].store;
-    const grouped = !!store.get('groupingOrder');
     for (let rowIndex in data) {
-      const virtual = parseInt(rowIndex, 10);
-      const current = getSourceItem(store, virtual);
-      if (!current) continue;
-      const physical = getSourcePhysicalIndex(store, virtual);
-      const model: DataType = grouped && physical >= 0
-        ? Array.isArray(current) ? [...current] : { ...current }
-        : current;
+      const model = this.getEditableModel(Number(rowIndex), type);
+      if (!model) continue;
       for (let prop in data[rowIndex]) {
         model[prop] = data[rowIndex][prop];
       }
       items[rowIndex] = model;
     }
     this.stores[type].setSourceData(items);
+  }
+
+  /** Copy grouped leaf occurrences so editing one cannot change shared rows. */
+  private getEditableModel(rowIndex: number, type: DimensionRows): DataType {
+    const store = this.stores[type].store;
+    const model = getSourceItem(store, rowIndex);
+    if (!model || !store.get('groupingOrder') || getSourcePhysicalIndex(store, rowIndex) < 0) {
+      return model;
+    }
+    // Preserve sparse array slots and named fields, including grouping keys.
+    return Array.isArray(model) ? Object.assign(model.slice(), model) : { ...model };
   }
 
   refresh(type: DimensionRows | 'all' = 'all') {
@@ -326,7 +343,7 @@ export class DataProvider {
       this.syncRowProjectionDimensions(type);
       return;
     }
-    this.dimensionProvider.setTrimmed(trimmed, type);
+    this.dimensionProvider.setTrimmed(this.getDimensionTrimmed(type), type);
     if (type === 'rgRow') {
       this.dimensionProvider.setData(
         store.store.get('items').length,

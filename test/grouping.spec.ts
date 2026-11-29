@@ -1,5 +1,6 @@
 import type { DataType } from '../src';
 import {
+  BEFORE_GROUPING_APPLY_EVENT,
   GROUP_EXPAND_EVENT,
   GROUP_DEPTH,
   GROUP_EXPANDED,
@@ -144,6 +145,269 @@ describe('row grouping', () => {
       state,
     };
   }
+
+  describe('grouping lifecycle', () => {
+    it('allows a callback to clear grouping before the first projection is published', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+      ]);
+      revogrid.addEventListener(BEFORE_GROUPING_APPLY_EVENT, () => plugin.clearGrouping());
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(state.syntheticRows).toBeUndefined();
+      expect(state.groupingOrder).toBeUndefined();
+      expect(state.items).toEqual([0]);
+      expect(Object.keys(plugin.subscriptions)).toEqual([]);
+    });
+
+    it('replaces subscriptions when a callback changes grouping during a rebuild', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North', role: 'Developer' },
+        { name: 'Ben', team: 'South', role: 'Reviewer' },
+      ]);
+      const regroup = () => {
+        revogrid.removeEventListener(BEFORE_GROUPING_APPLY_EVENT, regroup);
+        plugin.setGrouping({ props: ['role'], expandedAll: true });
+      };
+      revogrid.addEventListener(BEFORE_GROUPING_APPLY_EVENT, regroup);
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      revogrid.dispatchEvent(new CustomEvent(GROUP_EXPAND_EVENT, {
+        detail: { virtualIndex: 0 },
+      }));
+
+      expect(state.syntheticRows?.get(-2)?.[PSEUDO_GROUP_ITEM]).toBe('Developer');
+      expect(state.syntheticRows?.get(-2)?.[GROUP_EXPANDED]).toBe(false);
+      expect(revogrid.addTrimmed).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an incoming source when a callback clears grouping', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Old', team: 'North' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const incoming = [{ name: 'New', team: 'South' }];
+      const clear = () => {
+        revogrid.removeEventListener(BEFORE_GROUPING_APPLY_EVENT, clear);
+        plugin.clearGrouping();
+      };
+      revogrid.addEventListener(BEFORE_GROUPING_APPLY_EVENT, clear);
+
+      expect(plugin.applySource(incoming)).toBe(true);
+
+      expect(state.source).toBe(incoming);
+      expect(state.syntheticRows).toBeUndefined();
+      expect(state.groupingOrder).toBeUndefined();
+      expect(state.items).toEqual([0]);
+    });
+
+    it('groups an incoming source with options selected by a callback', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Old', team: 'North', role: 'Old role' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const incoming = [{ name: 'New', team: 'South', role: 'New role' }];
+      const regroup = () => {
+        revogrid.removeEventListener(BEFORE_GROUPING_APPLY_EVENT, regroup);
+        plugin.setGrouping({ props: ['role'], expandedAll: true });
+      };
+      revogrid.addEventListener(BEFORE_GROUPING_APPLY_EVENT, regroup);
+
+      plugin.applySource(incoming);
+
+      expect(state.source).toBe(incoming);
+      expect(state.syntheticRows?.get(-2)?.[PSEUDO_GROUP_ITEM]).toBe('New role');
+      expect(state.items).toEqual([-2, 0]);
+    });
+
+    it.each(['clearGrouping', 'setGrouping'])(
+      'does not restart clearing through %s in a callback',
+      method => {
+        const { plugin, revogrid, state } = createGroupingPlugin([
+          { name: 'Old', team: 'North' },
+        ]);
+        plugin.setGrouping({ props: ['team'], expandedAll: true });
+        const incoming = [{ name: 'New', team: 'South' }];
+        const clear = () => method === 'clearGrouping'
+          ? plugin.clearGrouping()
+          : plugin.setGrouping({});
+        const onApply = jest.fn().mockImplementationOnce(clear).mockImplementationOnce(clear);
+        revogrid.addEventListener(BEFORE_GROUPING_APPLY_EVENT, onApply);
+
+        plugin.applySource(incoming);
+
+        expect(onApply).toHaveBeenCalledTimes(2);
+        expect(state.source).toBe(incoming);
+        expect(state.groupingOrder).toBeUndefined();
+        expect(state.items).toEqual([0]);
+      },
+    );
+
+    it('lets a nested source assignment supersede the in-flight source', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Old', team: 'North' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const latest = [{ name: 'Latest', team: 'West' }];
+      const replace = () => {
+        revogrid.removeEventListener(BEFORE_GROUPING_APPLY_EVENT, replace);
+        plugin.applySource(latest);
+      };
+      revogrid.addEventListener(BEFORE_GROUPING_APPLY_EVENT, replace);
+
+      plugin.applySource([{ name: 'Intermediate', team: 'South' }]);
+
+      expect(state.source).toBe(latest);
+      expect(state.syntheticRows?.get(-2)?.[PSEUDO_GROUP_ITEM]).toBe('West');
+      expect(state.items).toEqual([-2, 0]);
+    });
+  });
+
+  describe('expansion across source updates', () => {
+    it.each([true, false])('applies an explicitly changed expandedAll=%s default', expandedAll => {
+      const { plugin, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: !expandedAll });
+
+      plugin.setGrouping({ props: ['team'], expandedAll });
+
+      expect([...state.syntheticRows!.values()].map(row => row[GROUP_EXPANDED]))
+        .toEqual([expandedAll, expandedAll]);
+      expect(state.items).toEqual(expandedAll ? [-2, 0, -3, 1] : [-2, -3]);
+    });
+
+    it('retains explicit group expansion when the default changes', () => {
+      const { plugin, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: false });
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true, prevExpanded: { North: false } });
+
+      expect([...state.syntheticRows!.values()].map(row => row[GROUP_EXPANDED]))
+        .toEqual([false, true]);
+      expect(state.items).toEqual([-2, -3, 1]);
+    });
+
+    it('preserves collapsed groups when regrouping with an unchanged default', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      revogrid.dispatchEvent(new CustomEvent(GROUP_EXPAND_EVENT, {
+        detail: { virtualIndex: 0 },
+      }));
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect([...state.syntheticRows!.values()].map(row => row[GROUP_EXPANDED]))
+        .toEqual([false, true]);
+      expect(state.items).toEqual([-2, -3, 1]);
+    });
+
+    it('preserves collapsed groups while new groups use the expansion default', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      revogrid.dispatchEvent(new CustomEvent(GROUP_EXPAND_EVENT, {
+        detail: { virtualIndex: 0 },
+      }));
+
+      plugin.applySource([
+        { name: 'New South', team: 'South' },
+        { name: 'New North', team: 'North' },
+        { name: 'New East', team: 'East' },
+      ]);
+
+      expect([...state.syntheticRows!.values()].map(row => [
+        row[PSEUDO_GROUP_ITEM], row[GROUP_EXPANDED],
+      ])).toEqual([
+        ['South', true],
+        ['North', false],
+        ['East', true],
+      ]);
+      expect(state.items).toEqual([-2, 0, -3, -4, 2]);
+    });
+
+    it.each([true, false])(
+      'resets existing and new groups to expandedAll=%s when preservation is disabled',
+      expandedAll => {
+        const { plugin, revogrid, state } = createGroupingPlugin([
+          { name: 'Alice', team: 'North' },
+        ]);
+        plugin.setGrouping({ props: ['team'], expandedAll, preserveGroupingOnUpdate: false });
+        revogrid.dispatchEvent(new CustomEvent(GROUP_EXPAND_EVENT, {
+          detail: { virtualIndex: 0 },
+        }));
+
+        plugin.applySource([
+          { name: 'New North', team: 'North' },
+          { name: 'New East', team: 'East' },
+        ]);
+
+        expect([...state.syntheticRows!.values()].map(row => row[GROUP_EXPANDED]))
+          .toEqual([expandedAll, expandedAll]);
+        expect(state.items).toEqual(expandedAll ? [-2, 0, -3, 1] : [-2, -3]);
+      },
+    );
+  });
+
+  describe('dragging grouped rows', () => {
+    function groupedRows() {
+      const context = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'North' },
+        { name: 'Cara', team: 'South' },
+      ]);
+      context.plugin.setGrouping({ props: ['team'], expandedAll: true });
+      return context;
+    }
+
+    it.each([
+      { from: 2, to: 3 },
+      { from: 3, to: 2 },
+    ])('prevents dragging across a header at either end: %o', detail => {
+      const { revogrid } = groupedRows();
+      const event = new CustomEvent('roworderchanged', { detail, cancelable: true });
+
+      revogrid.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('prevents crossing a group boundary whose header is hidden', () => {
+      const { revogrid, state } = groupedRows();
+      state.items = [-2, 0, 1, 2];
+      const event = new CustomEvent('roworderchanged', {
+        detail: { from: 2, to: 3 },
+        cancelable: true,
+      });
+
+      revogrid.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each([
+      { from: 1, to: 2 },
+      { from: 2, to: 1 },
+      { from: 0, to: 1, rowType: 'rowPinStart' },
+    ])('allows moves within a group and unrelated pinned rows: %o', detail => {
+      const { revogrid } = groupedRows();
+      const event = new CustomEvent('roworderchanged', { detail, cancelable: true });
+
+      revogrid.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
 
   describe('large groups and bulk expansion', () => {
     const count = 220000;

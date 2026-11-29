@@ -1,6 +1,5 @@
 import {
   getPhysical,
-  getSourceItemByPhysicalIndex,
   columnTypes,
   type DSourceState,
   type Trimmed,
@@ -40,6 +39,8 @@ export * from './grouping.row.renderer';
 export class GroupingRowPlugin extends BasePlugin {
   private options?: GroupingOptions;
   private epoch = 0;
+  /** In-flight input, so callbacks that change grouping use the incoming rows. */
+  private pendingSource?: DataType[];
 
   getStore(
     type: DimensionRows = GROUPING_ROW_TYPE,
@@ -96,12 +97,18 @@ export class GroupingRowPlugin extends BasePlugin {
     }
   }
 
-  private onDrag(e: CustomEvent<{ from: number; to: number }>) {
-    const { from, to } = e.detail;
+  private onDrag(e: CustomEvent<{ from: number; to: number; rowType?: DimensionRows }>) {
+    const { from, to, rowType = GROUPING_ROW_TYPE } = e.detail;
+    if (rowType !== GROUPING_ROW_TYPE) return;
     const store = this.getStore();
     const items = store.get('items');
-    for (let i = Math.min(from, to); i < Math.max(from, to); i++) {
-      if (isGrouping(getSourceItemByPhysicalIndex(store, items[i]))) {
+    const order = store.get('proxyItems');
+    const rows = store.get('syntheticRows');
+    const start = order.indexOf(items[from]);
+    const end = order.indexOf(items[to]);
+    // Include both endpoints and hidden headers: a move cannot cross groups.
+    for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
+      if (rows?.has(order[i])) {
         e.preventDefault();
         return;
       }
@@ -144,9 +151,11 @@ export class GroupingRowPlugin extends BasePlugin {
    * Install the view over the current physical source, or replace that source
    * as part of a grid source assignment. A regroup never installs new records.
    */
-  private rebuild(replacement?: DataType[], sourceUpdate = false) {
+  private rebuild(resetExpansion = false) {
     const epoch = ++this.epoch;
     const store = this.getStore();
+    const replacement = this.pendingSource;
+    const sourceUpdate = replacement !== undefined;
     const source = replacement ?? store.get('source');
     const previousRows = store.get('syntheticRows');
     const options = this.options ?? {};
@@ -166,12 +175,14 @@ export class GroupingRowPlugin extends BasePlugin {
       seen.add(id);
       return true;
     });
-    const expanded = options.preserveGroupingOnUpdate === false && sourceUpdate
+    const expanded = resetExpansion || (options.preserveGroupingOnUpdate === false && sourceUpdate)
       ? {}
       : getProjectedExpansion(previousRows);
     const projection = gatherGroupingProjection(source, dataIndexes, options.props ?? [], {
       ...options,
-      prevExpanded: sourceUpdate ? expanded : { ...expanded, ...options.prevExpanded },
+      prevExpanded: sourceUpdate && !resetExpansion
+        ? expanded
+        : { ...expanded, ...options.prevExpanded },
     });
     if (epoch !== this.epoch) return;
 
@@ -203,18 +214,24 @@ export class GroupingRowPlugin extends BasePlugin {
   /** Called after source event overrides, before the grid publishes its rows. */
   applySource(source: DataType[]): boolean {
     if (!this.options?.props?.length) return false;
-    this.rebuild(source, true);
+    this.pendingSource = source;
+    try {
+      this.rebuild();
+    } finally {
+      this.pendingSource = undefined;
+    }
     return true;
   }
 
   setGrouping(options: GroupingOptions) {
-    this.clearSubscriptions();
-    this.options = options;
     if (!options.props?.length) {
       this.clearGrouping();
       return;
     }
-    this.rebuild();
+    // An explicit default change also resets the existing groups.
+    const resetExpansion = !!options.expandedAll !== !!this.options?.expandedAll;
+    this.clearSubscriptions();
+    this.options = options;
     for (const type of columnTypes) {
       if (this.setColumnGrouping(this.providers.column.getColumns(type))) {
         this.providers.column.refreshByType(type);
@@ -236,9 +253,13 @@ export class GroupingRowPlugin extends BasePlugin {
     });
     this.addEventListener('roworderchanged', e => this.onDrag(e));
     this.addEventListener(GROUP_EXPAND_EVENT, e => this.onExpand(e.detail));
+    // Rebuilding invokes user callbacks; a nested update must replace these listeners.
+    this.rebuild(resetExpansion);
   }
 
   clearGrouping() {
+    if (!this.options) return;
+    this.epoch++;
     this.options = undefined;
     this.clearSubscriptions();
     for (const type of columnTypes) {
@@ -252,7 +273,7 @@ export class GroupingRowPlugin extends BasePlugin {
       });
       if (changed) this.providers.column.refreshByType(type);
     }
-    if (this.getStore().get('groupingOrder')) this.rebuild();
+    if (this.pendingSource !== undefined || this.getStore().get('groupingOrder')) this.rebuild();
   }
 
   destroy(): void {

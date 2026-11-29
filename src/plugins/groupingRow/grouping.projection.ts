@@ -60,7 +60,7 @@ export function gatherGroupingProjection(
     }
 
     const keys = columnProps.map(prop =>
-      getGroupValue ? (getGroupValue(model, prop) ?? emptyGroupValue) : model[prop] ?? emptyGroupValue,
+      getGroupValue ? getGroupValue(model, prop) : model[prop] ?? emptyGroupValue,
     );
     let groups = groupedItems;
     for (let level = 0; level < keys.length; level++) {
@@ -80,7 +80,9 @@ export function gatherGroupingProjection(
     groups.forEach((children, groupId) => {
       const levelIds = [...parentIds, groupId];
       const mergedIds = levelIds.join(',');
-      const expanded = parentExpanded && (expandedAll || (Object.hasOwn(prevExpanded, mergedIds) && !!prevExpanded[mergedIds]));
+      const expanded = parentExpanded && (Object.hasOwn(prevExpanded, mergedIds)
+        ? !!prevExpanded[mergedIds]
+        : expandedAll);
       const groupIndex = -2 - syntheticRows.size;
 
       syntheticRows.set(groupIndex, {
@@ -117,7 +119,7 @@ export function getProjectedExpansion(
 ): Record<string, boolean> {
   const expanded: Record<string, boolean> = Object.create(null);
   rows?.forEach(row => {
-    if (row[GROUP_EXPANDED]) expanded[row[PSEUDO_GROUP_ITEM_VALUE]] = true;
+    expanded[row[PSEUDO_GROUP_ITEM_VALUE]] = !!row[GROUP_EXPANDED];
   });
   return expanded;
 }
