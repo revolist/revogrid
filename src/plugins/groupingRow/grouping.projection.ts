@@ -13,7 +13,7 @@ import { isGrouping } from './grouping.service';
 type GroupTree = Map<unknown, GroupTree | number[]>;
 
 /**
- * A candidate grouping view. Source rows retain their original array slots;
+ * A grouping view. Source rows retain their original array slots;
  * group headers are separate models addressed by projection-local IDs.
  *
  * IDs identify headers only within this projection; -1 is reserved for
@@ -94,7 +94,7 @@ export function gatherGroupingProjection(
     groups.forEach((children, groupId) => {
       const levelIds = [...parentIds, groupId];
       const mergedIds = levelIds.join(',');
-      const expanded = parentExpanded && (expandedAll || !!prevExpanded[mergedIds]);
+      const expanded = parentExpanded && (expandedAll || (Object.hasOwn(prevExpanded, mergedIds) && !!prevExpanded[mergedIds]));
       const groupIndex = -2 - syntheticRows.size;
 
       syntheticRows.set(groupIndex, {
@@ -184,7 +184,7 @@ export function toggleProjectedGroup(
 }
 
 /**
- * Hide headers with no matching data descendants. Scan once from the end
+ * Hide headers with no matching data descendants. Scan the grouped order once
  * rather than rescanning every subtree for every group header.
  */
 export function filterProjectedGroups(
