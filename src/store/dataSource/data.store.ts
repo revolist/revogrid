@@ -10,6 +10,7 @@ import {
 import { setStore, Observable } from '../../utils';
 import { proxyPlugin } from './data.proxy';
 import { pendingItemsPlugin } from './data.pending.plugin';
+import { resolvePhysicalItem } from './physical-row-resolver';
 import type {
   GroupCellTemplateFunc,
   GroupLabelTemplateFunc,
@@ -196,7 +197,18 @@ export function getVisibleSourceItem(
   store: Observable<DSourceState<any, any>>,
 ) {
   const source = store.get('source');
-  return store.get('items').map(v => source[v]);
+  return store.get('items').map(v => resolvePhysicalItem(source, v));
+}
+
+/**
+ * Resolve a model from the physical index in the current store.
+ * This is not a virtual index or an original index from a grouped source.
+ */
+export function getSourceItemByPhysicalIndex<
+  T1 extends GDataType,
+  T2 extends GDimension,
+>(store: Observable<DSourceState<T1, T2>>, physicalIndex: number): T1 {
+  return resolvePhysicalItem(store.get('source'), physicalIndex);
 }
 
 /**
@@ -208,8 +220,10 @@ export const getSourceItem = <T1 extends GDataType, T2 extends GDimension>(
   store: Observable<DSourceState<T1, T2>>,
   virtualIndex: number,
 ) => {
-  const source = store.get('source');
-  return source[getSourcePhysicalIndex(store, virtualIndex)];
+  return getSourceItemByPhysicalIndex(
+    store,
+    getSourcePhysicalIndex(store, virtualIndex),
+  );
 };
 /**
  * Get physical index from virtual index
