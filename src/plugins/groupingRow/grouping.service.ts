@@ -116,12 +116,20 @@ function flattenGroupMaps(
         for (const row of children) {
           const index = source.length;
           if (!groupExpanded) trimmed[index] = true;
-          oldNewIndexMap[row[GROUP_ORIGINAL_INDEX]] = index;
+          // Remapping trims and row definitions uses the current grouping
+          // input order, not the application source order.
+          const inputIndex = row[GROUP_ORIGINAL_INDEX];
+          oldNewIndexMap[inputIndex] = index;
+          if (sourceOccurrences) {
+            const occurrence =
+              inputOccurrences![inputIndex] ?? UNKNOWN_GROUP_SOURCE_OCCURRENCE;
+            sourceOccurrences.push(occurrence);
+            // Publish the authored occurrence only after consuming the local
+            // input index. Existing consumers expect this marker to survive
+            // regrouping. The private provenance resolver remains authoritative.
+            if (occurrence >= 0) row[GROUP_ORIGINAL_INDEX] = occurrence;
+          }
           source.push(row);
-          sourceOccurrences?.push(
-            inputOccurrences![row[GROUP_ORIGINAL_INDEX]] ??
-              UNKNOWN_GROUP_SOURCE_OCCURRENCE,
-          );
         }
       } else {
         append(children, levelIds, groupExpanded);

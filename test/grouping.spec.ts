@@ -3,6 +3,7 @@ import {
   GROUP_EXPAND_EVENT,
   GROUP_DEPTH,
   GROUP_EXPANDED,
+  GROUP_ORIGINAL_INDEX,
   PSEUDO_GROUP_ITEM_ID,
   PSEUDO_GROUP_ITEM,
   PSEUDO_GROUP_ITEM_VALUE,
@@ -146,6 +147,9 @@ describe('row grouping', () => {
       expect(
         rows.map(({ row, index }) => plugin.getGroupedSourceIndex(row, index)),
       ).toEqual([2, 0, 1]);
+      expect(rows.map(({ row }) => row[GROUP_ORIGINAL_INDEX])).toEqual([
+        2, 0, 1,
+      ]);
       Object.assign(rows[0].row, rows[2].row);
       expect(plugin.getGroupedSourceIndex(rows[0].row, rows[0].index)).toBe(2);
       expect(
@@ -165,6 +169,25 @@ describe('row grouping', () => {
         }),
       );
       expect((plugin as any).sourceIdentity.hasOrigin(source)).toBe(false);
+    });
+
+    it('keeps regrouping remaps local while publishing stable authored indexes', () => {
+      const rows = [
+        { team: 'A', bucket: 'all' },
+        { team: 'A', bucket: 'all' },
+        { team: 'B', bucket: 'all' },
+      ];
+      const grouped = gatherGrouping(
+        rows,
+        ['bucket'],
+        { expandedAll: true },
+        [0, 2, 1],
+      );
+      expect(grouped.oldNewIndexMap).toEqual({ 0: 1, 1: 2, 2: 3 });
+      expect(grouped.sourceWithGroups.slice(1).map(
+        row => row[GROUP_ORIGINAL_INDEX],
+      )).toEqual([0, 2, 1]);
+      expect(grouped.sourceOccurrences).toEqual([-1, 0, 2, 1]);
     });
 
     it('withholds identity for a source with custom filter ordering', () => {
