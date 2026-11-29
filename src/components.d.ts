@@ -206,6 +206,10 @@ export namespace Components {
          */
         "hideAttribution": boolean;
         /**
+          * Whether this grid has completed its initial provider and plugin setup.
+         */
+        "isGridReady": () => Promise<boolean>;
+        /**
           * Prevent rendering until job is done. Can be used for initial rendering performance improvement. When several plugins require initial rendering this will prevent double initial rendering.
           * @default []
          */

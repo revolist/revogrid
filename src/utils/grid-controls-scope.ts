@@ -54,14 +54,18 @@ export function observeScopedGrid(
         waiting.delete(grid);
         return;
       }
-      if (typeof grid.componentOnReady !== 'function') {
+      const readiness =
+        typeof grid.componentOnReady === 'function'
+          ? grid.componentOnReady().then(() => true)
+          : grid.isGridReady?.();
+      if (!readiness) {
         waiting.delete(grid);
         return;
       }
-      void grid.componentOnReady().then(
-        () => {
+      void readiness.then(
+        isReady => {
           waiting.delete(grid);
-          if (active && candidates.includes(grid) && owns(grid)) {
+          if (isReady && active && candidates.includes(grid) && owns(grid)) {
             ready.add(grid);
             publish();
           }
@@ -113,7 +117,8 @@ export function observeScopedGrid(
       if (controlHost && host.contains(controlHost)) {
         continue;
       }
-      const insideGrid = !!target?.closest(gridSelector);
+      const enclosingGrid = target?.closest(gridSelector);
+      const insideGrid = !!enclosingGrid && host.contains(enclosingGrid);
       const relevant = [
         ...Array.from(record.addedNodes),
         ...Array.from(record.removedNodes),
@@ -202,8 +207,12 @@ export function mountGridControl(
   return () => {
     active = false;
     abort.abort();
-    dispose?.();
+    const release = dispose;
     dispose = undefined;
-    target.remove();
+    try {
+      release?.();
+    } finally {
+      target.remove();
+    }
   };
 }
