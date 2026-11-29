@@ -1,0 +1,174 @@
+const scopeSelector =
+  '[data-rv-grid-controls-scope],revo-grid-controls-provider';
+const gridSelector = 'revo-grid';
+const controlHostSelector = '[data-rv-grid-control-host]';
+
+/** Connect a framework scope to grid elements without depending on a framework VNode. */
+export function observeScopedGrid(
+  host: HTMLElement,
+  change: (grid: HTMLRevoGridElement | null) => void,
+): () => void {
+  const win = host.ownerDocument.defaultView;
+  if (!win) return () => {};
+
+  let current: HTMLRevoGridElement | null = null;
+  let candidates: HTMLRevoGridElement[] = [];
+  let active = true;
+  const ready = new WeakSet<HTMLRevoGridElement>();
+  const waiting = new WeakSet<HTMLRevoGridElement>();
+  const owns = (grid: Element) => {
+    const enclosingGrid = grid.parentElement?.closest(gridSelector);
+    const controlHost = grid.closest(controlHostSelector);
+    return (
+      grid.closest(scopeSelector) === host &&
+      (!controlHost || !host.contains(controlHost)) &&
+      (!enclosingGrid || !host.contains(enclosingGrid))
+    );
+  };
+  const publish = () => {
+    if (candidates.length > 1) {
+      if (current) {
+        current = null;
+        change(null);
+      }
+      throw new Error(
+        'A grid controls scope supports only one grid; use a separate provider for each grid.',
+      );
+    }
+    const next =
+      candidates[0] && ready.has(candidates[0]) ? candidates[0] : null;
+    if (current !== next) {
+      current = next;
+      change(next);
+    }
+  };
+  const trackReady = (grid: HTMLRevoGridElement) => {
+    if (waiting.has(grid)) return;
+    waiting.add(grid);
+    const wait = () => {
+      if (!active || !candidates.includes(grid) || !owns(grid)) {
+        waiting.delete(grid);
+        return;
+      }
+      if (typeof grid.componentOnReady !== 'function') {
+        waiting.delete(grid);
+        return;
+      }
+      void grid.componentOnReady().then(
+        () => {
+          waiting.delete(grid);
+          if (active && candidates.includes(grid) && owns(grid)) {
+            ready.add(grid);
+            publish();
+          }
+        },
+        () => {
+          waiting.delete(grid);
+        },
+      );
+    };
+    if (typeof grid.componentOnReady === 'function') wait();
+    else void win.customElements.whenDefined(gridSelector).then(wait);
+  };
+  const scan = () => {
+    candidates = Array.from(
+      host.querySelectorAll<HTMLRevoGridElement>(gridSelector),
+    ).filter(owns);
+    publish();
+    for (const grid of candidates) trackReady(grid);
+  };
+  const onReady = (event: Event) => {
+    const grid = event.target;
+    if (
+      !(grid instanceof win.HTMLElement) ||
+      grid.localName !== gridSelector ||
+      !owns(grid)
+    )
+      return;
+    scan();
+    if (candidates.includes(grid as HTMLRevoGridElement)) {
+      ready.add(grid as HTMLRevoGridElement);
+      publish();
+    }
+  };
+  const observer = new win.MutationObserver((records) => {
+    for (const record of records) {
+      // Grid rendering and virtualization produce frequent internal mutations.
+      // A directly inserted/removed grid or scope still triggers discovery.
+      const target =
+        record.target instanceof win.Element
+          ? record.target
+          : record.target.parentElement;
+      const controlHost = target?.closest(controlHostSelector);
+      if (controlHost && host.contains(controlHost)) continue;
+      const insideGrid = !!target?.closest(gridSelector);
+      const relevant = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(
+        (node) => {
+          if (!(node instanceof win.Element)) return false;
+          if (node.matches(`${gridSelector},${scopeSelector}`)) return true;
+          return (
+            !insideGrid &&
+            !!node.querySelector(`${gridSelector},${scopeSelector}`)
+          );
+        },
+      );
+      if (relevant) {
+        scan();
+        return;
+      }
+    }
+  });
+  host.addEventListener('aftergridinit', onReady, true);
+  observer.observe(host, { childList: true, subtree: true });
+  try {
+    scan();
+  } catch (error) {
+    active = false;
+    observer.disconnect();
+    host.removeEventListener('aftergridinit', onReady, true);
+    throw error;
+  }
+  return () => {
+    active = false;
+    observer.disconnect();
+    host.removeEventListener('aftergridinit', onReady, true);
+    candidates = [];
+    if (current) {
+      current = null;
+      change(null);
+    }
+  };
+}
+
+/** Mount an application-owned control for a scoped grid. */
+export type GridControlMount = (
+  host: HTMLElement,
+  grid: HTMLRevoGridElement,
+  signal: AbortSignal,
+) => void | (() => void) | { destroy(): void } | Promise<void | (() => void) | { destroy(): void }>;
+
+/** Mount a control and release it, including results that arrive after teardown. */
+export function mountGridControl(host: HTMLElement, grid: HTMLRevoGridElement, mount: GridControlMount): () => void {
+  host.setAttribute('data-rv-grid-control-host', '');
+  const target = host.ownerDocument.createElement('div');
+  target.setAttribute('data-rv-grid-control-host', '');
+  host.appendChild(target);
+  const abort = new AbortController();
+  let active = true;
+  let dispose: (() => void) | undefined;
+  void (async () => {
+    const result = await mount(target, grid, abort.signal);
+    const release = typeof result === 'function' ? result : result ? () => result.destroy() : undefined;
+    if (active) dispose = release;
+    else release?.();
+  })().catch((error: unknown) => {
+    if (active) console.error('Could not connect grid control:', error);
+  });
+  return () => {
+    active = false;
+    abort.abort();
+    dispose?.();
+    dispose = undefined;
+    target.remove();
+  };
+}
