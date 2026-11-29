@@ -16,11 +16,15 @@ type GroupedIndexNode = {
 export function gatherGroupedRowIndexes(
   source: DataType[],
   sortedDataIndexes: number[],
+  groupingOrder?: readonly number[],
+  syntheticRows?: ReadonlyMap<number, DataType>,
 ): number[] | undefined {
   const groupPathByDataIndex = new Map<number, number[]>();
   const currentGroupPath: number[] = [];
 
-  source.forEach((model, physicalIndex) => {
+  const order = groupingOrder ?? source.map((_, index) => index);
+  order.forEach(physicalIndex => {
+    const model = physicalIndex < 0 ? syntheticRows?.get(physicalIndex) : source[physicalIndex];
     if (isGrouping(model)) {
       const depth = model[GROUP_DEPTH];
       if (typeof depth !== 'number') {
