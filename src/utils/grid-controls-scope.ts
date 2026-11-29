@@ -179,21 +179,21 @@ export function mountGridControl(
   grid: HTMLRevoGridElement,
   mount: GridControlMount,
 ): () => void {
-  host.setAttribute('data-rv-grid-control-host', '');
+  host.dataset.rvGridControlHost = '';
   const target = host.ownerDocument.createElement('div');
-  target.setAttribute('data-rv-grid-control-host', '');
+  target.dataset.rvGridControlHost = '';
   host.appendChild(target);
   const abort = new AbortController();
   let active = true;
   let dispose: (() => void) | undefined;
   void (async () => {
     const result = await mount(target, grid, abort.signal);
-    const release =
-      typeof result === 'function'
-        ? result
-        : result
-          ? () => result.destroy()
-          : undefined;
+    let release: (() => void) | undefined;
+    if (typeof result === 'function') {
+      release = result;
+    } else if (result) {
+      release = () => result.destroy();
+    }
     if (active) {
       dispose = release;
     } else {

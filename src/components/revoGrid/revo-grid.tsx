@@ -948,8 +948,8 @@ export class RevoGridComponent {
   }
 
   /** Whether this grid has completed its initial provider and plugin setup. */
-  @Method() async isGridReady(): Promise<boolean> {
-    return this.isInited;
+  @Method() isGridReady(): Promise<boolean> {
+    return Promise.resolve(this.isInited);
   }
 
   /**
