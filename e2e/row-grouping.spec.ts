@@ -676,18 +676,16 @@ test.describe('row grouping', () => {
         throw new Error('Grid was not found');
       }
       const store = await grid.getSourceStore();
-      const groupedSource = store.get('source').map((row: Record<string, any>) => {
+      const syntheticRows = new Map(store.get('syntheticRows'));
+      syntheticRows.forEach((row, id) => {
         const groupName = row['__rvgr-name'];
-        if (typeof groupName === 'undefined') {
-          return row;
-        }
         const groupRow = { ...row };
         for (let index = 0; index < 40; index++) {
           groupRow[`metric${index}`] = `${groupName}-${index}`;
         }
-        return groupRow;
+        syntheticRows.set(id, groupRow);
       });
-      store.set('source', groupedSource);
+      store.set('syntheticRows', syntheticRows);
     });
     await page.waitForChanges();
 
@@ -863,6 +861,48 @@ test.describe('row grouping', () => {
     await mainGroupRows.locator(SELECTORS.groupExpandButton).click();
     await expectVisibleColumnValues(page, 1, ['Eve']);
     await expect(mainDataRows(page)).toHaveCount(2);
+  });
+
+  test('keeps source slots and references stable through grouping, regrouping and clearing', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }, { prop: 'value' }]),
+      source: [],
+    });
+    const result = await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      const shared = { name: 'A', value: 1, bucket: 'all' };
+      grid.source = [shared, { name: 'B', value: 2, bucket: 'all' }, shared];
+      const store = await grid.getSourceStore();
+      const source = store.get('source');
+      grid.grouping = { props: ['name'], expandedAll: true };
+      const grouped = {
+        sameSource: source === store.get('source'),
+        sameModels: store.get('source')[0] === shared && store.get('source')[2] === shared,
+        order: [...store.get('proxyItems')],
+      };
+      grid.grouping = { props: ['bucket'], expandedAll: true };
+      const regrouped = {
+        sameSource: source === store.get('source'),
+        order: [...store.get('proxyItems')],
+      };
+      const row = store.get('items').indexOf(2);
+      await grid.setDataAt({ row, col: 1, val: 9 });
+      const edited = store.get('source').map(model => model.value);
+      grid.grouping = { props: [] };
+      return {
+        grouped,
+        regrouped,
+        edited,
+        cleared: store.get('source').map(model => model.value),
+        hasSynthetic: !!store.get('syntheticRows'),
+      };
+    });
+    expect(result.grouped).toEqual({ sameSource: true, sameModels: true, order: [-2, 0, 2, -3, 1] });
+    expect(result.regrouped.sameSource).toBe(true);
+    expect(result.regrouped.order.filter(id => id >= 0).sort()).toEqual([0, 1, 2]);
+    expect(result.edited).toEqual([1, 2, 9]);
+    expect(result.cleared).toEqual([1, 2, 9]);
+    expect(result.hasSynthetic).toBe(false);
   });
 
   test('keeps filter trims mapped when grouping is cleared', async ({ page }) => {
