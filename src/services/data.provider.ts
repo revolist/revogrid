@@ -20,10 +20,24 @@ import type {
   DimensionRows,
   DataType,
   BeforeSaveDataDetails,
+  BeforeRangeSaveDataDetails,
 } from '@type';
 
 export type RowDataSources = {
   [T in DimensionRows]: DataStore<DataType, DimensionRows>;
+};
+
+type RowStore = RowDataSources[DimensionRows]['store'];
+type CellEdit = Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val' | 'model'>;
+type RangeEdit = Pick<BeforeRangeSaveDataDetails, 'type' | 'data' | 'models'>;
+
+/** The row mapping at the start of an edit, before cancellable events. */
+type EditTarget = {
+  store: RowStore;
+  source: DataType[];
+  items: number[];
+  syntheticRows?: Map<number, DataType>;
+  physicalIndex?: number;
 };
 
 /**
@@ -176,6 +190,64 @@ export class DataProvider {
         prevItems,
       );
     }
+  }
+
+  /**
+   * Capture the target before an edit event can change the source or view.
+   * A cell remembers its physical slot; a range remembers the whole mapping.
+   */
+  captureEditTarget(type: DimensionRows, rowIndex?: number): EditTarget {
+    const store = this.stores[type].store;
+    const items = store.get('items');
+    return {
+      store,
+      source: store.get('source'),
+      items,
+      syntheticRows: store.get('syntheticRows'),
+      physicalIndex: rowIndex === undefined ? undefined : items[rowIndex],
+    };
+  }
+
+  private isEditTargetCurrent(store: RowStore, target?: EditTarget, cell?: CellEdit): boolean {
+    // Preserve the existing ungrouped edit path.
+    if (!target?.syntheticRows && !store.get('groupingOrder')) return true;
+    if (!target || store !== target.store || store.get('source') !== target.source) {
+      return false;
+    }
+    if (!cell) {
+      return store.get('items') === target.items &&
+        store.get('syntheticRows') === target.syntheticRows;
+    }
+    const physical = getSourcePhysicalIndex(store, cell.rowIndex);
+    return physical !== undefined &&
+      physical === target.physicalIndex &&
+      (physical >= 0 || store.get('syntheticRows') === target.syntheticRows) &&
+      getSourceItem(store, cell.rowIndex) === cell.model;
+  }
+
+  /** Commit a cell edit only if its captured row occurrence is still current. */
+  applyCellEdit(detail: CellEdit, target?: EditTarget): boolean {
+    const store = this.stores[detail.type].store;
+    if (!this.isEditTargetCurrent(store, target, detail)) return false;
+    this.setCellData(detail);
+    if (store.get('groupingOrder')) {
+      detail.model = this.getModel(detail.rowIndex, detail.type);
+    }
+    return true;
+  }
+
+  /** Reject stale ranges as a whole rather than writing to different rows. */
+  applyRangeEdit(detail: RangeEdit, target: EditTarget): boolean {
+    const store = this.stores[detail.type].store;
+    if (!this.isEditTargetCurrent(store, target)) return false;
+    this.setRangeData(detail.data, detail.type);
+    if (store.get('groupingOrder')) {
+      for (const key of Object.keys(detail.models)) {
+        const rowIndex = Number(key);
+        detail.models[rowIndex] = this.getModel(rowIndex, detail.type);
+      }
+    }
+    return true;
   }
 
   setCellData(
