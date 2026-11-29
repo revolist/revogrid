@@ -9,7 +9,9 @@ export function observeScopedGrid(
   change: (grid: HTMLRevoGridElement | null) => void,
 ): () => void {
   const win = host.ownerDocument.defaultView;
-  if (!win) return () => {};
+  if (!win) {
+    return () => {};
+  }
 
   let current: HTMLRevoGridElement | null = null;
   let candidates: HTMLRevoGridElement[] = [];
@@ -43,7 +45,9 @@ export function observeScopedGrid(
     }
   };
   const trackReady = (grid: HTMLRevoGridElement) => {
-    if (waiting.has(grid)) return;
+    if (waiting.has(grid)) {
+      return;
+    }
     waiting.add(grid);
     const wait = () => {
       if (!active || !candidates.includes(grid) || !owns(grid)) {
@@ -67,15 +71,20 @@ export function observeScopedGrid(
         },
       );
     };
-    if (typeof grid.componentOnReady === 'function') wait();
-    else void win.customElements.whenDefined(gridSelector).then(wait);
+    if (typeof grid.componentOnReady === 'function') {
+      wait();
+    } else {
+      void win.customElements.whenDefined(gridSelector).then(wait);
+    }
   };
   const scan = () => {
     candidates = Array.from(
       host.querySelectorAll<HTMLRevoGridElement>(gridSelector),
     ).filter(owns);
     publish();
-    for (const grid of candidates) trackReady(grid);
+    for (const grid of candidates) {
+      trackReady(grid);
+    }
   };
   const onReady = (event: Event) => {
     const grid = event.target;
@@ -83,8 +92,9 @@ export function observeScopedGrid(
       !(grid instanceof win.HTMLElement) ||
       grid.localName !== gridSelector ||
       !owns(grid)
-    )
+    ) {
       return;
+    }
     scan();
     if (candidates.includes(grid as HTMLRevoGridElement)) {
       ready.add(grid as HTMLRevoGridElement);
@@ -100,14 +110,20 @@ export function observeScopedGrid(
           ? record.target
           : record.target.parentElement;
       const controlHost = target?.closest(controlHostSelector);
-      if (controlHost && host.contains(controlHost)) continue;
+      if (controlHost && host.contains(controlHost)) {
+        continue;
+      }
       const insideGrid = !!target?.closest(gridSelector);
       const relevant = [
         ...Array.from(record.addedNodes),
         ...Array.from(record.removedNodes),
       ].some(node => {
-        if (!(node instanceof win.Element)) return false;
-        if (node.matches(`${gridSelector},${scopeSelector}`)) return true;
+        if (!(node instanceof win.Element)) {
+          return false;
+        }
+        if (node.matches(`${gridSelector},${scopeSelector}`)) {
+          return true;
+        }
         return (
           !insideGrid &&
           !!node.querySelector(`${gridSelector},${scopeSelector}`)
@@ -173,10 +189,15 @@ export function mountGridControl(
         : result
           ? () => result.destroy()
           : undefined;
-    if (active) dispose = release;
-    else release?.();
+    if (active) {
+      dispose = release;
+    } else {
+      release?.();
+    }
   })().catch((error: unknown) => {
-    if (active) console.error('Could not connect grid control:', error);
+    if (active) {
+      console.error('Could not connect grid control:', error);
+    }
   });
   return () => {
     active = false;
