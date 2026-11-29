@@ -45,15 +45,15 @@ export class AutoAddRowsPlugin extends BasePlugin {
         data: {},
       }));
 
-      const event = this.emit('newRows', { newRows: newRows });
+      const rowsEvent = this.emit('newRows', { newRows: newRows });
 
-      if (event.defaultPrevented) {
+      if (rowsEvent.defaultPrevented) {
         return;
       }
 
       const items = [
         ...this.providers.data.stores.rgRow.store.get('source'),
-        ...event.detail.newRows.map(j => j.data),
+        ...rowsEvent.detail.newRows.map(j => j.data),
       ];
 
       this.providers.data.setData(items);
