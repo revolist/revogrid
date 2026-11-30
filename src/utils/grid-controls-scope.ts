@@ -4,6 +4,10 @@ const scopeSelector = `[${scopeAttribute}],${scopeTag}`;
 const gridSelector = 'revo-grid';
 const controlHostSelector = '[data-rv-grid-control-host]';
 
+// Node identity works for custom elements adopted from another document.
+const isElement = (node: EventTarget | null): node is Element =>
+  (node as Node | null)?.nodeType === 1;
+
 /** Connect a framework scope to grid elements without depending on a framework VNode. */
 export function observeScopedGrid(
   host: HTMLElement,
@@ -94,7 +98,7 @@ export function observeScopedGrid(
   const onReady = (event: Event) => {
     const grid = event.target;
     if (
-      !(grid instanceof win.HTMLElement) ||
+      !isElement(grid) ||
       grid.localName !== gridSelector ||
       !owns(grid)
     ) {
@@ -118,7 +122,7 @@ export function observeScopedGrid(
       // Grid rendering and virtualization produce frequent internal mutations.
       // A directly inserted/removed grid or scope still triggers discovery.
       const target =
-        record.target instanceof win.Element
+        isElement(record.target)
           ? record.target
           : record.target.parentElement;
       const controlHost = target?.closest(controlHostSelector);
@@ -131,7 +135,7 @@ export function observeScopedGrid(
         ...Array.from(record.addedNodes),
         ...Array.from(record.removedNodes),
       ].some(node => {
-        if (!(node instanceof win.Element)) {
+        if (!isElement(node)) {
           return false;
         }
         if (
