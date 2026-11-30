@@ -59,6 +59,19 @@ test('packed Core, loader and hydrate support CommonJS and ESM without browser g
     '-C',
     packageDirectory,
   ]);
+  writeFileSync(
+    join(directory, 'consumer.ts'),
+    "import { FilterPlugin } from '@revolist/revogrid';\nexport const plugins = [FilterPlugin];\n",
+  );
+  execFileSync(
+    process.execPath,
+    [
+      join(root, 'node_modules/typescript/bin/tsc'),
+      '--noEmit', '--strict', '--module', 'esnext', '--moduleResolution', 'bundler',
+      '--target', 'esnext', 'consumer.ts',
+    ],
+    { cwd: directory, stdio: 'pipe' },
+  );
   const checks = `
     const assert = require('node:assert/strict');
     const grid = require('@revolist/revogrid');
