@@ -63,9 +63,7 @@ for (const file of files) {
     const count = match[2] === undefined ? 1 : Number(match[2]);
     // A deletion-only hunk describes a gap between two remaining lines.
     // Include it only when that gap lies inside the checked statement.
-    changedLines.push(
-      count ? [start, start + count - 1] : [start + 1, start],
-    );
+    changedLines.push(count ? [start, start + count - 1] : [start + 1, start]);
   }
   const source = ts.createSourceFile(
     file,

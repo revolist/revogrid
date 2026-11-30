@@ -22,3 +22,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test scripts/check-formatting.test.mjs
       - run: npm run check:format
+      - name: Show formatting-check source differences
+        if: failure()
+        run: |
+          for file in scripts/check-formatting*.mjs; do
+            npx --no-install prettier "$file" > /tmp/rv-format-result
+            diff -u "$file" /tmp/rv-format-result || true
+          done

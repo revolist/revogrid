@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const script = fileURLToPath(new URL('./check-formatting.mjs', import.meta.url));
+const script = fileURLToPath(
+  new URL('./check-formatting.mjs', import.meta.url),
+);
 
 function fixture(t, original) {
   const cwd = mkdtempSync(join(tmpdir(), 'rv-format-'));
@@ -45,7 +47,10 @@ test('uses the merge base rather than the diverged main tip', t => {
 });
 
 test('checks a multiline header when braces are removed', t => {
-  const repo = fixture(t, 'const ready=true;\nif (\n  ready\n) {\n  run();\n}\n');
+  const repo = fixture(
+    t,
+    'const ready=true;\nif (\n  ready\n) {\n  run();\n}\n',
+  );
   repo.git('checkout', '-q', 'feature');
   repo.commit('const ready=true;\nif (\n  ready\n)\n  run();\n');
   const result = repo.run();
@@ -63,15 +68,21 @@ test('checks deletion-only changes inside a statement', t => {
 });
 
 test('does not report unchanged legacy bodies outside changed spans', t => {
-  const repo = fixture(t, 'const ready=true;\nif (ready)\n  run();\nconst count=1;\n');
+  const repo = fixture(
+    t,
+    'const ready=true;\nif (ready)\n  run();\nconst count=1;\n',
+  );
   repo.git('checkout', '-q', 'feature');
   repo.commit('const ready=true;\nif (ready)\n  run();\nconst count=2;\n');
   const result = repo.run();
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('checks an edited else body without reporting the unchanged then body', t => {
-  const repo = fixture(t, 'const ready=true;\nif (ready)\n  run();\nelse {\n  stop();\n}\n');
+test('checks the edited else body without reporting the then body', t => {
+  const repo = fixture(
+    t,
+    'const ready=true;\nif (ready)\n  run();\nelse {\n  stop();\n}\n',
+  );
   repo.git('checkout', '-q', 'feature');
   repo.commit('const ready=true;\nif (ready)\n  run();\nelse\n  stop();\n');
   const result = repo.run();
