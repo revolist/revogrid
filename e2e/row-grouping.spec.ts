@@ -6,6 +6,7 @@ import {
   clickFilterButton,
   dataCell,
   dispatchClipboardEvent,
+  editCellValue,
   expectFocusedCell,
   expectVisibleColumnValues,
   getCopiedText,
@@ -153,6 +154,133 @@ async function dragResizeHandle(
 }
 
 test.describe('row grouping', () => {
+  test('keeps row heights attached after grouping is cleared and rows are trimmed', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+        { name: 'Cara', team: 'North' },
+      ],
+      grouping: { props: ['team'], expandedAll: true },
+      rowSize: 30,
+      rowDefinitions: [{ type: 'rgRow', index: 1, size: 60 }],
+    });
+
+    await page.evaluate(() => {
+      document.querySelector<HTMLRevoGridElement>('revo-grid')!.grouping = {};
+    });
+    await page.waitForChanges();
+    await expectVisibleColumnValues(page, 0, ['Alice', 'Cara', 'Ben']);
+    expect(await rowHeightByText(page, 'Ben')).toBeCloseTo(60, 0);
+
+    await page.evaluate(async () => {
+      await document.querySelector<HTMLRevoGridElement>('revo-grid')!.addTrimmed({ 1: true }, 'custom');
+    });
+    await page.waitForChanges();
+    await expectVisibleColumnValues(page, 0, ['Alice', 'Cara']);
+    expect(await rowHeightByText(page, 'Alice')).toBeCloseTo(30, 0);
+    expect(await rowHeightByText(page, 'Cara')).toBeCloseTo(30, 0);
+
+    await page.evaluate(async () => {
+      await document.querySelector<HTMLRevoGridElement>('revo-grid')!.addTrimmed({}, 'custom');
+    });
+    await page.waitForChanges();
+    await expectVisibleColumnValues(page, 0, ['Alice', 'Cara', 'Ben']);
+    expect(await rowHeightByText(page, 'Ben')).toBeCloseTo(60, 0);
+    expect(await rowHeightByText(page, 'Cara')).toBeCloseTo(30, 0);
+  });
+
+  test('honors grouping cleared by a beforegroupingapply callback', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+      ],
+    });
+
+    await page.evaluate(() => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      grid.addEventListener('beforegroupingapply', () => {
+        grid.grouping = {};
+      }, { once: true });
+      grid.grouping = { props: ['team'], expandedAll: true };
+    });
+    await page.waitForChanges();
+    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toHaveCount(0);
+    await expectVisibleColumnValues(page, 0, ['Alice', 'Ben']);
+
+    await page.evaluate(() => {
+      document.querySelector<HTMLRevoGridElement>('revo-grid')!.grouping = {
+        props: ['team'], expandedAll: true,
+      };
+    });
+    await page.waitForChanges();
+    const north = page.locator(`${SELECTORS.mainViewport} .groupingRow`).filter({ hasText: 'North' });
+    await north.locator(SELECTORS.groupExpandButton).click();
+    await expectVisibleColumnValues(page, 0, ['Ben']);
+    await north.locator(SELECTORS.groupExpandButton).click();
+    await expectVisibleColumnValues(page, 0, ['Alice', 'Ben']);
+  });
+
+  test('preserves array-row properties through cell edits, paste and regrouping', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 0, name: 'Name' }, { prop: 1, name: 'Value' }]),
+      source: [],
+    });
+    await page.evaluate(() => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      const shared = Object.assign(['Alice', '1'], { team: 'North' });
+      grid.source = [shared, shared];
+      grid.grouping = { props: ['team'], expandedAll: true };
+    });
+    await page.waitForChanges();
+
+    await editCellValue(page, 2, 1, '9');
+    await expect(dataCell(page, 1, 1)).toHaveText('1');
+    await expect(dataCell(page, 2, 1)).toHaveText('9');
+    await dataCell(page, 1, 1).click();
+    await dispatchClipboardEvent(page, 'paste', '7');
+    await expect(dataCell(page, 1, 1)).toHaveText('7');
+
+    const rows = await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      grid.grouping = { ...grid.grouping };
+      return (await grid.getSource()).map(row => ({
+        array: Array.isArray(row), name: row[0], value: row[1], team: row.team,
+      }));
+    });
+    await page.waitForChanges();
+    expect(rows).toEqual([
+      { array: true, name: 'Alice', value: '7', team: 'North' },
+      { array: true, name: 'Alice', value: '9', team: 'North' },
+    ]);
+    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toHaveText('North');
+    await expectVisibleColumnValues(page, 1, ['7', '9']);
+  });
+
+  test('keeps incoming rows when a source callback clears grouping', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice', team: 'North' }],
+      grouping: { props: ['team'], expandedAll: true },
+    });
+    const source = await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      grid.addEventListener('beforegroupingapply', () => {
+        grid.grouping = {};
+      }, { once: true });
+      grid.source = [{ name: 'Ben', team: 'South' }];
+      return grid.getSource();
+    });
+    await page.waitForChanges();
+
+    expect(source).toEqual([{ name: 'Ben', team: 'South' }]);
+    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toHaveCount(0);
+    await expectVisibleColumnValues(page, 0, ['Ben']);
+  });
+
   test('keeps a resized data row height when grouping is enabled', async ({
     page,
   }) => {
@@ -512,6 +640,36 @@ test.describe('row grouping', () => {
     ).toEqual(['false', '(empty)']);
   });
 
+  test('keeps custom null and undefined group values through sorting', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{
+        prop: 'name', sortable: true, ...withHeaderTestId('custom-group-name'),
+      }]),
+      source: [
+        { name: 'Null key', team: null },
+        { name: 'Empty key', team: '' },
+        { name: 'Undefined key' },
+      ],
+    });
+    await page.evaluate(() => {
+      document.querySelector<HTMLRevoGridElement>('revo-grid')!.grouping = {
+        props: ['team'],
+        expandedAll: true,
+        emptyGroupValue: 'Default resolver only',
+        getGroupValue: (model, prop) => model[prop],
+      };
+    });
+    await page.waitForChanges();
+
+    const groups = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
+    await expect(groups).toHaveCount(3);
+    expect((await groups.allTextContents()).map(text => text.trim())).toEqual(['null', '', 'undefined']);
+    await page.getByTestId('custom-group-name').click();
+    await expectVisibleColumnValues(page, 0, ['Empty key', 'Null key', 'Undefined key']);
+    await groups.filter({ hasText: 'undefined' }).locator(SELECTORS.groupExpandButton).click();
+    await expectVisibleColumnValues(page, 0, ['Empty key', 'Null key']);
+  });
+
   test('keeps the legacy full-row group label template unchanged', async ({ page }) => {
     await mountGrid(page, {
       columns: buildColumns([
@@ -676,18 +834,16 @@ test.describe('row grouping', () => {
         throw new Error('Grid was not found');
       }
       const store = await grid.getSourceStore();
-      const groupedSource = store.get('source').map((row: Record<string, any>) => {
+      const syntheticRows = new Map(store.get('syntheticRows'));
+      syntheticRows.forEach((row, id) => {
         const groupName = row['__rvgr-name'];
-        if (typeof groupName === 'undefined') {
-          return row;
-        }
         const groupRow = { ...row };
         for (let index = 0; index < 40; index++) {
           groupRow[`metric${index}`] = `${groupName}-${index}`;
         }
-        return groupRow;
+        syntheticRows.set(id, groupRow);
       });
-      store.set('source', groupedSource);
+      store.set('syntheticRows', syntheticRows);
     });
     await page.waitForChanges();
 
@@ -863,6 +1019,76 @@ test.describe('row grouping', () => {
     await mainGroupRows.locator(SELECTORS.groupExpandButton).click();
     await expectVisibleColumnValues(page, 1, ['Eve']);
     await expect(mainDataRows(page)).toHaveCount(2);
+  });
+
+  test('keeps source slots and references stable through grouping, regrouping and clearing', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }, { prop: 'value' }]),
+      source: [],
+    });
+    const result = await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      const shared = { name: 'A', value: 1, bucket: 'all' };
+      grid.source = [shared, { name: 'B', value: 2, bucket: 'all' }, shared];
+      const store = await grid.getSourceStore();
+      const source = store.get('source');
+      grid.grouping = { props: ['name'], expandedAll: true };
+      const grouped = {
+        sameSource: source === store.get('source'),
+        sameModels: store.get('source')[0] === shared && store.get('source')[2] === shared,
+        order: [...store.get('proxyItems')],
+      };
+      grid.grouping = { props: ['bucket'], expandedAll: true };
+      const regrouped = {
+        sameSource: source === store.get('source'),
+        order: [...store.get('proxyItems')],
+      };
+      const row = store.get('items').indexOf(2);
+      await grid.setDataAt({ row, col: 1, val: 9 });
+      const edited = store.get('source').map(model => model.value);
+      grid.grouping = { props: [] };
+      return {
+        grouped,
+        regrouped,
+        edited,
+        cleared: store.get('source').map(model => model.value),
+        hasSynthetic: !!store.get('syntheticRows'),
+      };
+    });
+    expect(result.grouped).toEqual({ sameSource: true, sameModels: true, order: [-2, 0, 2, -3, 1] });
+    expect(result.regrouped.sameSource).toBe(true);
+    expect(result.regrouped.order.filter(id => id >= 0).sort()).toEqual([0, 1, 2]);
+    expect(result.edited).toEqual([1, 2, 9]);
+    expect(result.cleared).toEqual([1, 2, 9]);
+    expect(result.hasSynthetic).toBe(false);
+  });
+
+  test('preserves collapsed groups on source replacement while new groups use the default', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'South' },
+      ],
+      grouping: { props: ['team'], expandedAll: true },
+    });
+    const groups = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
+    await groups.filter({ hasText: 'North' }).locator(SELECTORS.groupExpandButton).click();
+    await expectVisibleColumnValues(page, 0, ['Ben']);
+
+    await page.evaluate(() => {
+      document.querySelector<HTMLRevoGridElement>('revo-grid')!.source = [
+        { name: 'Alicia', team: 'North' },
+        { name: 'Bobby', team: 'South' },
+        { name: 'Cara', team: 'West' },
+      ];
+    });
+    await page.waitForChanges();
+    await expect(groups).toHaveCount(3);
+    await expectVisibleColumnValues(page, 0, ['Bobby', 'Cara']);
+
+    await groups.filter({ hasText: 'North' }).locator(SELECTORS.groupExpandButton).click();
+    await expectVisibleColumnValues(page, 0, ['Alicia', 'Bobby', 'Cara']);
   });
 
   test('keeps filter trims mapped when grouping is cleared', async ({ page }) => {

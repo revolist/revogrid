@@ -188,7 +188,7 @@ type GroupingItem = {
 };
 
 export function isGrouping(rgRow?: DataType): rgRow is GroupingItem {
-  return typeof rgRow?.[PSEUDO_GROUP_ITEM] !== 'undefined';
+  return rgRow != null && Object.hasOwn(rgRow, PSEUDO_GROUP_ITEM);
 }
 
 export function isGroupingColumn(column?: ColumnRegular) {

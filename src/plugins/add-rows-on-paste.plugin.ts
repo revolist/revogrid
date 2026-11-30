@@ -33,21 +33,27 @@ export class AutoAddRowsPlugin extends BasePlugin {
     const endRow = start.y + event.detail.parsed.length;
 
     if (rowLength < endRow) {
+      // Adding rows could move the paste destination to another group. Do not
+      // replace a projected store with an ungrouped source mid-paste.
+      if (this.providers.data.stores.rgRow.store.get('groupingOrder')) {
+        event.preventDefault();
+        return;
+      }
       const count = endRow - rowLength;
       const newRows = Array.from({ length: count }, (_, i) => ({
         index: rowLength + i,
         data: {},
       }));
 
-      const event = this.emit('newRows', { newRows: newRows });
+      const rowsEvent = this.emit('newRows', { newRows: newRows });
 
-      if (event.defaultPrevented) {
+      if (rowsEvent.defaultPrevented) {
         return;
       }
 
       const items = [
         ...this.providers.data.stores.rgRow.store.get('source'),
-        ...event.detail.newRows.map(j => j.data),
+        ...rowsEvent.detail.newRows.map(j => j.data),
       ];
 
       this.providers.data.setData(items);

@@ -183,16 +183,17 @@ export namespace Components {
          */
         "getSelectedRange": () => Promise<(RangeArea & AllDimensionType) | null>;
         /**
-          * Get data from source
+          * Get data rows in physical source order. Local grouping, sorting and filtering change the view without reordering these source slots. Synthetic group headers are excluded.
          */
         "getSource": (type?: DimensionRows) => Promise<DataType[]>;
         /**
-          * Provides access to rows internal store observer Can be used for plugin support
+          * Access the row store for plugins. With local grouping, `items` and `proxyItems` contain non-negative source indexes and negative group-header IDs. Headers are stored in `syntheticRows`; their IDs are valid only for the current grouping projection. Use the row resolvers instead of indexing `source` with a view entry.
+          * @example import { getSourceItem } from '@revolist/revogrid'; const store = await grid.getSourceStore(); const firstVisibleRow = getSourceItem(store, 0);
           * @param type - type of source
          */
         "getSourceStore": (type?: DimensionRows) => Promise<Observable<DSourceState<DataType, DimensionRows>>>;
         /**
-          * Get data from visible part of source Trimmed/filtered rows will be excluded
+          * Get all rows in the current visible order, including synthetic group headers. Excludes trimmed, filtered and collapsed rows. This includes rows outside the rendered viewport.
           * @param type - type of source
          */
         "getVisibleSource": (type?: DimensionRows) => Promise<any[]>;

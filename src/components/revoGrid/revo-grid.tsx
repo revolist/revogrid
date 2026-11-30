@@ -846,7 +846,11 @@ export class RevoGridComponent {
     this.viewport?.setFocus(colType, rowType, cellStart, cellEnd);
   }
 
-  /**  Get data from source */
+  /**
+   * Get data rows in physical source order.
+   * Local grouping, sorting and filtering change the view without reordering
+   * these source slots. Synthetic group headers are excluded.
+   */
   @Method() async getSource(type: DimensionRows = 'rgRow') {
     if (!this.dataProvider) {
       throw new Error('Not connected');
@@ -855,8 +859,9 @@ export class RevoGridComponent {
   }
 
   /**
-   * Get data from visible part of source
-   * Trimmed/filtered rows will be excluded
+   * Get all rows in the current visible order, including synthetic group headers.
+   * Excludes trimmed, filtered and collapsed rows. This includes rows outside
+   * the rendered viewport.
    * @param type - type of source
    */
   @Method() async getVisibleSource(type: DimensionRows = 'rgRow') {
@@ -867,8 +872,17 @@ export class RevoGridComponent {
   }
 
   /**
-   * Provides access to rows internal store observer
-   * Can be used for plugin support
+   * Access the row store for plugins.
+   * With local grouping, `items` and `proxyItems` contain non-negative source
+   * indexes and negative group-header IDs. Headers are stored in `syntheticRows`;
+   * their IDs are valid only for the current grouping projection.
+   * Use the row resolvers instead of indexing `source` with a view entry.
+   *
+   * @example
+   * import { getSourceItem } from '@revolist/revogrid';
+   * const store = await grid.getSourceStore();
+   * const firstVisibleRow = getSourceItem(store, 0);
+   *
    * @param type - type of source
    */
   @Method() async getSourceStore(
@@ -1083,20 +1097,10 @@ export class RevoGridComponent {
   @Listen('celleditapply') async onCellEdit(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
+    const target = this.dataProvider?.captureEditTarget(e.detail.type, e.detail.rowIndex);
     const { defaultPrevented, detail } = this.beforeedit.emit(e.detail);
     await timeout();
-    // apply data
-    if (!defaultPrevented) {
-      this.dataProvider?.setCellData(detail);
-
-      // @feature: incrimental update for cells
-      // this.dataProvider.setCellData(detail, false);
-      // await this.setDataAt({
-      //   row: detail.rowIndex,
-      //   col: detail.colIndex,
-      //   rowType: detail.type,
-      //   colType: detail.colType,
-      // });
+    if (!defaultPrevented && this.dataProvider?.applyCellEdit(detail, target)) {
       this.afteredit.emit(detail);
     }
   }
@@ -1107,12 +1111,12 @@ export class RevoGridComponent {
     if (!this.dataProvider) {
       throw new Error('Not connected');
     }
+    const target = this.dataProvider.captureEditTarget(e.detail.type);
     const { defaultPrevented, detail } = this.beforerangeedit.emit(e.detail);
-    if (defaultPrevented) {
+    if (defaultPrevented || !this.dataProvider.applyRangeEdit(detail, target)) {
       e.preventDefault();
       return;
     }
-    this.dataProvider.setRangeData(detail.data, detail.type);
     this.afteredit.emit(detail);
   }
 
@@ -1462,7 +1466,9 @@ export class RevoGridComponent {
       source: newVal,
     });
     const newSource = [...beforesourceset.detail.source];
-    this.dataProvider.setData(newSource, type, this.disableVirtualY);
+    const grouped = type === 'rgRow' &&
+      this.pluginService.getByClass(GroupingRowPlugin)?.applySource(newSource);
+    if (!grouped) this.dataProvider.setData(newSource, type, this.disableVirtualY);
 
     /** 
      * Applied for source only for cross compatability between plugins

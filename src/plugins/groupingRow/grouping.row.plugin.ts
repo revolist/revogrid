@@ -1,51 +1,34 @@
 import {
   getPhysical,
-  setItems,
   columnTypes,
-  type TrimmedEntity,
   type DSourceState,
+  type Trimmed,
+  type TrimmedEntity,
 } from '@store';
-import type {
-  ColumnRegular,
-  DataType,
-  DimensionRows,
-  PluginProviders,
-} from '@type';
-
+import type { ColumnRegular, DataType, DimensionRows, PluginProviders } from '@type';
+import type { Observable, ColumnCollection } from '../../utils';
 import { BasePlugin } from '../base.plugin';
 import { FILTER_TRIMMED_TYPE } from '../filter/filter.plugin';
 import { SortingPlugin, hasActiveSorting } from '../sorting/sorting.plugin';
-
-import type { Observable, ColumnCollection } from '../../utils';
 import {
   BEFORE_GROUPING_APPLY_EVENT,
+  GROUP_COLUMN_PROP,
   GROUP_EXPAND_EVENT,
   GROUP_EXPANDED,
-  GROUP_DEPTH,
   GROUPING_ROW_TYPE,
   PSEUDO_GROUP_COLUMN,
   PSEUDO_GROUP_ITEM_ID,
 } from './grouping.const';
-import { doExpand, doCollapse } from './grouping.row.expand.service';
-import type {
-  BeforeSourceSetEvent,
-  ExpandedOptions,
-  GroupingOptions,
-  OnExpandEvent,
-} from './grouping.row.types';
+import type { GroupingOptions, OnExpandEvent } from './grouping.row.types';
+import { isGrouping, isGroupingColumn } from './grouping.service';
+import { TRIMMED_GROUPING } from './grouping.trimmed.service';
 import {
-  gatherGrouping,
-  getExpanded,
-  getSource,
-  isGrouping,
-  isGroupingColumn,
-} from './grouping.service';
-import {
-  convertGroupingIndex,
-  filterOutEmptyGroupRows,
-  processDoubleConversionTrimmed,
-  TRIMMED_GROUPING,
-} from './grouping.trimmed.service';
+  gatherGroupingProjection,
+  filterProjectedGroups,
+  getProjectedExpansion,
+  getProjectedGroupingTrim,
+  toggleProjectedGroup,
+} from './grouping.projection';
 
 export * from './grouping.const';
 export * from './grouping.row.expand.service';
@@ -54,7 +37,10 @@ export * from './grouping.service';
 export * from './grouping.row.renderer';
 
 export class GroupingRowPlugin extends BasePlugin {
-  private options: GroupingOptions | undefined;
+  private options?: GroupingOptions;
+  private epoch = 0;
+  /** In-flight input, so callbacks that change grouping use the incoming rows. */
+  private pendingSource?: DataType[];
 
   getStore(
     type: DimensionRows = GROUPING_ROW_TYPE,
@@ -62,73 +48,42 @@ export class GroupingRowPlugin extends BasePlugin {
     return this.providers.data.stores[type].store;
   }
 
-  constructor(
-    revogrid: HTMLRevoGridElement,
-    providers: PluginProviders,
-  ) {
+  constructor(revogrid: HTMLRevoGridElement, providers: PluginProviders) {
     super(revogrid, providers);
   }
 
-  // expand event triggered
-  private onExpand({ virtualIndex }: OnExpandEvent) {
+  private onExpand({ virtualIndex, model }: OnExpandEvent) {
     const store = this.getStore();
-    const source = store.get('source');
-    let newTrimmed = store.get('trimmed')[TRIMMED_GROUPING];
-
-    const i = getPhysical(store, virtualIndex);
-    const isExpanded = getExpanded(source[i]);
-    if (!isExpanded) {
-      const { trimmed, items: expandedItems } = doExpand(
-        virtualIndex,
-        source,
-        store.get('items'),
-      );
-      newTrimmed = { ...newTrimmed, ...trimmed };
-      if (expandedItems) {
-        setItems(store, expandedItems);
-      }
-    } else {
-      const { trimmed } = doCollapse(i, source);
-      newTrimmed = { ...newTrimmed, ...trimmed };
-      this.revogrid.clearFocus();
-    }
-
-    store.set('source', source);
-    this.revogrid.addTrimmed(newTrimmed, TRIMMED_GROUPING);
+    const rows = store.get('syntheticRows');
+    const order = store.get('groupingOrder');
+    if (!rows || !order) return;
+    const id = getPhysical(store, virtualIndex);
+    const current = rows.get(id);
+    // Ignore an event originating from a previous projection.
+    if (!current || (model && model !== current)) return;
+    const next = toggleProjectedGroup(order, rows, id);
+    if (!next) return;
+    if (current[GROUP_EXPANDED]) void this.revogrid.clearFocus();
+    store.set('syntheticRows', next);
+    void this.revogrid.addTrimmed(getProjectedGroupingTrim(order, next), TRIMMED_GROUPING);
   }
 
-  /**
-   * Expand or collapse every group without regrouping the source.
-   * Preserves sorting, non-grouping trims, physical row indexes and row sizes.
-   * Also sets the default expansion policy for subsequent source updates.
-   * Find this plugin through `await grid.getPlugins()`.
-   */
+  /** Expand or collapse every group without touching the data source or order. */
   setAllGroupsExpanded(expanded: boolean): void {
     if (!this.options?.props?.length) return;
     this.options = { ...this.options, expandedAll: expanded, prevExpanded: {} };
     const store = this.getStore();
-    const source = store.get('source');
-    const trimmed: TrimmedEntity = {};
-    let inGroup = false;
-    for (let index = 0; index < source.length; index++) {
-      const row = source[index];
-      if (isGrouping(row)) {
-        row[GROUP_EXPANDED] = expanded;
-        inGroup = true;
-        if (!expanded && row[GROUP_DEPTH] > 0) trimmed[index] = true;
-      } else if (!expanded && inGroup) {
-        trimmed[index] = true;
-      }
-    }
+    const rows = store.get('syntheticRows');
+    const order = store.get('groupingOrder');
+    if (!rows || !order) return;
+    const next = new Map<number, DataType>();
+    rows.forEach((row, id) => next.set(id, { ...row, [GROUP_EXPANDED]: expanded }));
     if (!expanded) void this.revogrid.clearFocus();
-    store.set('source', source);
-    // The normal trimmed pipeline combines this with filtering/custom trims,
-    // updates dimensions and notifies consumers once.
-    void this.revogrid.addTrimmed(trimmed, TRIMMED_GROUPING);
+    store.set('syntheticRows', next);
+    void this.revogrid.addTrimmed(getProjectedGroupingTrim(order, next), TRIMMED_GROUPING);
   }
 
   private setColumnGrouping(cols?: ColumnRegular[]) {
-    // if 0 column as holder
     if (cols?.length) {
       cols[0][PSEUDO_GROUP_COLUMN] = true;
       return true;
@@ -137,383 +92,192 @@ export class GroupingRowPlugin extends BasePlugin {
   }
 
   private setColumns({ columns }: ColumnCollection) {
-    for (let type of columnTypes) {
-      if (this.setColumnGrouping(columns[type])) {
-        break;
-      }
+    for (const type of columnTypes) {
+      if (this.setColumnGrouping(columns[type])) break;
     }
   }
 
-  // evaluate drag between groups
-  private onDrag(e: CustomEvent<{ from: number; to: number }>) {
-    const { from, to } = e.detail;
-    const isDown = to - from >= 0;
-    const source = this.getStore().get('source');
-    const items = this.getStore().get('items');
-    let i = isDown ? from : to;
-    const end = isDown ? to : from;
-    for (; i < end; i++) {
-      const model = source[items[i]];
-      const isGroup = isGrouping(model);
-      if (isGroup) {
+  private onDrag(e: CustomEvent<{ from: number; to: number; rowType?: DimensionRows }>) {
+    const { from, to, rowType = GROUPING_ROW_TYPE } = e.detail;
+    if (rowType !== GROUPING_ROW_TYPE) return;
+    const store = this.getStore();
+    const items = store.get('items');
+    const order = store.get('proxyItems');
+    const rows = store.get('syntheticRows');
+    const start = order.indexOf(items[from]);
+    const end = order.indexOf(items[to]);
+    // Include both endpoints and hidden headers: a move cannot cross groups.
+    for (let i = Math.min(start, end); i <= Math.max(start, end); i++) {
+      if (rows?.has(order[i])) {
         e.preventDefault();
         return;
       }
     }
   }
 
-  private beforeTrimmedApply(trimmed: Record<number, boolean>, type: string) {
-    /** Filter trim must keep group headers in sync with their visible children. */
-    if (type === FILTER_TRIMMED_TYPE) {
-      const source = this.getStore().get('source');
-      const updatedTrimmed = filterOutEmptyGroupRows(source, trimmed);
-      Object.keys(trimmed).forEach(index => delete trimmed[Number.parseInt(index, 10)]);
-      Object.assign(trimmed, updatedTrimmed);
-    }
-  }
-
-  private beforeFilterTrimmed(trimmed: Record<number, boolean>) {
-    const source = this.getStore().get('source');
-    return filterOutEmptyGroupRows(source, trimmed);
-  }
-
-  /**
-   * Sorting changes proxy order without changing the physical source baseline.
-   * Other proxy changes, such as row dragging, are user-authored source order
-   * and must be retained when grouping is rebuilt.
-   */
-  private isSortingActiveOrPending(sortingPlugin?: SortingPlugin) {
-    return !!sortingPlugin?.sortingPromise || hasActiveSorting(sortingPlugin?.sorting);
-  }
-
-  /**
-   * Starts global source update with group clearing and applying new one
-   * Initiated when need to reapply grouping
-   */
-  private doSourceUpdate(options?: ExpandedOptions) {
-    /**
-     * Get source without grouping
-     * @param newOldIndexMap - provides us mapping with new indexes vs old indexes, we would use it for trimmed mapping
-     */
+  private filterGroups(trimmed: TrimmedEntity): TrimmedEntity {
     const store = this.getStore();
-    const sortingPlugin = this.providers.plugins.getByClass(SortingPlugin);
-    const currentSource = store.get('source');
-    const sourceItems = this.isSortingActiveOrPending(sortingPlugin)
-      ? currentSource.map((_, index) => index)
-      : store.get('proxyItems');
-    const { source, prevExpanded, oldNewIndexes } = getSource(
-      currentSource,
-      sourceItems,
-      true,
-    );
-    const expanded: ExpandedOptions = {
-      prevExpanded,
-      ...options,
-    };
-    /**
-     * Group again
-     * @param oldNewIndexMap - provides us mapping with new indexes vs old indexes
-     */
-    const {
-      sourceWithGroups,
-      depth,
-      trimmed,
-      oldNewIndexMap,
-    } = gatherGrouping(source, this.options?.props ?? [], expanded);
-
-    const customRenderer = options?.groupLabelTemplate;
-    const cellRenderer = options?.groupCellTemplate;
-
-    // setup source
-    this.revogrid.dispatchEvent(new CustomEvent(BEFORE_GROUPING_APPLY_EVENT));
-    this.providers.data.setData(
-      sourceWithGroups,
-      GROUPING_ROW_TYPE,
-      this.revogrid.disableVirtualY,
-      { depth, customRenderer, cellRenderer },
-      true,
-    );
-    this.remapRowDefinitions(
-      oldNewIndexes ?? {},
-      oldNewIndexMap,
-      currentSource,
-      sourceWithGroups,
-    );
-    this.updateTrimmed(
-      trimmed,
-      oldNewIndexes ?? {},
-      oldNewIndexMap,
-      sourceWithGroups,
-    );
-    if (hasActiveSorting(sortingPlugin?.sorting)) {
-      sortingPlugin?.reapplySorting();
-    }
+    const rows = store.get('syntheticRows');
+    const order = store.get('groupingOrder');
+    return rows && order ? filterProjectedGroups(order, rows, trimmed) : trimmed;
   }
 
-  /**
-   * Apply grouping on data set
-   * Clear grouping from source
-   * If source came from other plugin
-   */
-  private onDataSet(data: BeforeSourceSetEvent) {
-    const currentSource = this.getStore().get('source');
-    const sortingPlugin = this.providers.plugins.getByClass(SortingPlugin);
-    const currentItems = this.isSortingActiveOrPending(sortingPlugin)
-      ? currentSource.map((_, index) => index)
-      : this.getStore().get('proxyItems');
-    const { prevExpanded, oldNewIndexes } = getSource(
-      currentSource,
-      currentItems,
-      true,
-    );
-    let preservedExpanded: ExpandedOptions['prevExpanded'] = {};
-    if (this.options?.preserveGroupingOnUpdate !== false) {
-      preservedExpanded = prevExpanded;
-    }
-    const source = data.source.filter(s => !isGrouping(s));
-    const options: ExpandedOptions = {
-      ...this.options,
-      prevExpanded: preservedExpanded,
-    };
-    const {
-      sourceWithGroups,
-      depth,
-      trimmed,
-      oldNewIndexMap,
-    } = gatherGrouping(source, this.options?.props ?? [], options);
-    data.source = sourceWithGroups;
-    this.providers.data.setGrouping({
-      depth,
-      customRenderer: options.groupLabelTemplate,
-      cellRenderer: options.groupCellTemplate,
-    });
-    queueMicrotask(() =>
-      this.remapRowDefinitions(
-        oldNewIndexes ?? {},
-        oldNewIndexMap,
-        currentSource,
-        sourceWithGroups,
-      ),
-    );
-    this.updateTrimmed(
-      trimmed,
-      oldNewIndexMap,
-      undefined,
-      sourceWithGroups,
-      { filterTrimmedMode: 'recompute-after-source-set' },
-    );
-  }
-
-  /**
-   * External call to apply grouping. Called by revogrid when prop changed.
-   */
-  setGrouping(options: GroupingOptions) {
-    // unsubscribe from all events when group applied
-    this.clearSubscriptions();
-    this.options = options;
-    // clear props, no grouping exists
-    if (!this.options?.props?.length) {
-      this.clearGrouping();
-      return;
-    }
-    // props exist and source initd
-    const store = this.getStore();
-    const { source } = getSource(
-      store.get('source'),
-      store.get('proxyItems'),
-    );
-    if (source.length) {
-      this.doSourceUpdate({ ...options });
-    }
-    // props exist and columns initd
-    for (let t of columnTypes) {
-      if (this.setColumnGrouping(this.providers.column.getColumns(t))) {
-        this.providers.column.refreshByType(t);
-        break;
-      }
-    }
-
-    // if has any grouping subscribe to events again
-    /** if grouping present and new data source arrived */
-    this.addEventListener('beforesourceset', ({ detail }) => {
-      if (!(this.options?.props?.length && detail?.source?.length)) {
-        return;
-      }
-      this.onDataSet(detail);
-    });
-    this.addEventListener('beforecolumnsset', ({ detail }) => {
-      this.setColumns(detail);
-    });
-
-    /**
-     * filter applied need to clear grouping and apply again
-     * based on new results can be new grouping
-     */
-    this.addEventListener(
-      'beforetrimmed',
-      ({ detail: { trimmed, trimmedType } }) =>
-        this.beforeTrimmedApply(trimmed, trimmedType),
-    );
-    /** Filter plugin owns data-row matching; grouping decides which headers remain visible. */
-    this.addEventListener('beforefiltertrimmed', ({ detail }) => {
-      detail.itemsToFilter = this.beforeFilterTrimmed(detail.itemsToFilter);
-    });
-    // Only group rows rendered as individual cells participate in cell focus.
-    this.addEventListener('beforecellfocus', e => {
-      if (
-        isGrouping(e.detail.model) &&
-        !this.getStore().get('groupingCellRenderer')
-      ) {
-        e.preventDefault();
-      }
-    });
-    /**
-     * Prevent rgRow drag outside the group
-     */
-    this.addEventListener('roworderchanged', e => this.onDrag(e));
-
-    /**
-     * When grouping expand icon was clicked
-     */
-    this.addEventListener(GROUP_EXPAND_EVENT, e => this.onExpand(e.detail));
-  }
-
-  // clear grouping
-  clearGrouping() {
-    // clear columns
-    columnTypes.forEach(t => {
-      const cols = this.providers.column.getColumns(t);
-      let deleted = false;
-      cols.forEach(c => {
-        if (isGroupingColumn(c)) {
-          delete c[PSEUDO_GROUP_COLUMN];
-          deleted = true;
-        }
-      });
-      // if column store had grouping clear and refresh
-      if (deleted) {
-        this.providers.column.refreshByType(t);
-      }
-    });
-    // clear rows
-    const store = this.getStore();
-    const sortingPlugin = this.providers.plugins.getByClass(SortingPlugin);
-    const currentSource = store.get('source');
-    const sourceItems = this.isSortingActiveOrPending(sortingPlugin)
-      ? currentSource.map((_, index) => index)
-      : store.get('proxyItems');
-    const { source, oldNewIndexes } = getSource(
-      currentSource,
-      sourceItems,
-      true,
-    );
-    this.revogrid.dispatchEvent(new CustomEvent(BEFORE_GROUPING_APPLY_EVENT));
-    this.providers.data.setData(
-      source,
-      GROUPING_ROW_TYPE,
-      this.revogrid.disableVirtualY,
-      undefined,
-      true,
-    );
-    this.remapRowDefinitions(
-      oldNewIndexes ?? {},
-      undefined,
-      currentSource,
-      source,
-    );
-    this.updateTrimmed(undefined, undefined, oldNewIndexes, source);
-    if (hasActiveSorting(sortingPlugin?.sorting)) {
-      sortingPlugin?.reapplySorting();
-    }
-  }
-
-  private remapRowDefinitions(
-    firstLevelMap: Record<number, number>,
-    secondLevelMap?: Record<number, number>,
-    previousSource?: DataType[],
-    nextSource?: DataType[],
-  ) {
+  private remapDefinitions(previous: ReadonlyMap<number, DataType> | undefined,
+    next: ReadonlyMap<number, DataType>, sourceLength: number) {
     const definitions = this.providers.dimension.getRowDefinitions();
-    const nextGroupIndexes = new Map<string, number>();
-    nextSource?.forEach((row, index) => {
-      const groupId = row[PSEUDO_GROUP_ITEM_ID];
-      if (groupId && !nextGroupIndexes.has(groupId)) {
-        nextGroupIndexes.set(groupId, index);
-      }
-    });
+    const key = (row: DataType) =>
+      JSON.stringify([row[GROUP_COLUMN_PROP], row[PSEUDO_GROUP_ITEM_ID]]);
+    const ids = new Map<string, number>();
+    next.forEach((row, id) => ids.set(key(row), id));
     let changed = false;
     const remapped = definitions.flatMap(definition => {
-      if (definition.type !== GROUPING_ROW_TYPE) {
-        return [definition];
-      }
-      const previousRow = previousSource?.[definition.index];
-      const groupId = previousRow?.[PSEUDO_GROUP_ITEM_ID];
-      const index = groupId
-        ? nextGroupIndexes.get(groupId)
-        : convertGroupingIndex(
-            definition.index,
-            firstLevelMap,
-            secondLevelMap,
-          );
-      if (typeof index !== 'number') {
-        changed = true;
-        return [];
-      }
-      if (index < 0) {
-        changed = true;
-        return [];
-      }
-      if (index === definition.index) {
-        return [definition];
-      }
+      if (definition.type !== GROUPING_ROW_TYPE) return [definition];
+      if (definition.index >= 0 && definition.index < sourceLength) return [definition];
+      const old = previous?.get(definition.index);
+      const id = old ? ids.get(key(old)) : undefined;
+      if (id === definition.index) return [definition];
       changed = true;
-      return [{ ...definition, index }];
+      return id === undefined ? [] : [{ ...definition, index: id }];
     });
     if (changed) {
       this.providers.dimension.setRowDefinitions(remapped);
+      this.providers.data.syncRowProjectionDimensions(
+        GROUPING_ROW_TYPE, this.revogrid.disableVirtualY,
+      );
     }
   }
 
-  private updateTrimmed(
-    trimmedGroup: TrimmedEntity = {},
-    firstLevelMap: Record<number, number> = {},
-    secondLevelMap?: Record<number, number>,
-    source: DataType[] = this.getStore().get('source'),
-    {
-      filterTrimmedMode = 'remap',
-    }: {
-      filterTrimmedMode?: 'remap' | 'recompute-after-source-set';
-    } = {},
-  ) {
-    // map previously trimmed data
-    const trimemedOptionsToUpgrade = processDoubleConversionTrimmed(
-      this.getStore().get('trimmed'),
-      firstLevelMap,
-      secondLevelMap,
-    );
-    for (let type in trimemedOptionsToUpgrade) {
-      if (
-        filterTrimmedMode === 'recompute-after-source-set' &&
-        type === FILTER_TRIMMED_TYPE
-      ) {
-        // The filter plugin recalculates this trim against the installed source
-        // during aftersourceset. Reapplying remapped old indexes afterwards
-        // would overwrite that fresh result.
-        continue;
+  /**
+   * Install the view over the current physical source, or replace that source
+   * as part of a grid source assignment. A regroup never installs new records.
+   */
+  private rebuild(resetExpansion = false) {
+    const epoch = ++this.epoch;
+    const store = this.getStore();
+    const replacement = this.pendingSource;
+    const sourceUpdate = replacement !== undefined;
+    const source = replacement ?? store.get('source');
+    const previousRows = store.get('syntheticRows');
+    const options = this.options ?? {};
+    const sorting = this.providers.plugins.getByClass(SortingPlugin);
+    const sorted = !!sorting?.sortingPromise || hasActiveSorting(sorting?.sorting);
+    const currentOrder = store.get('groupingOrder');
+    const ordered = replacement !== undefined
+      ? source.map((_, index) => index)
+      : sorted
+        ? currentOrder ?? source.map((_, index) => index)
+        : store.get('proxyItems');
+    // Normalize the view order once before planning: only data occurrences.
+    const seen = new Set<number>();
+    const dataIndexes = ordered.filter(id => {
+      if (!Number.isSafeInteger(id) || id < 0 || id >= source.length ||
+        seen.has(id) || isGrouping(source[id])) return false;
+      seen.add(id);
+      return true;
+    });
+    const expanded = resetExpansion || (options.preserveGroupingOnUpdate === false && sourceUpdate)
+      ? {}
+      : getProjectedExpansion(previousRows);
+    const projection = gatherGroupingProjection(source, dataIndexes, options.props ?? [], {
+      ...options,
+      prevExpanded: sourceUpdate && !resetExpansion
+        ? expanded
+        : { ...expanded, ...options.prevExpanded },
+    });
+    if (epoch !== this.epoch) return;
+
+    const trimmed: Trimmed = {};
+    const existing = store.get('trimmed');
+    for (const type in existing) {
+      if (type === TRIMMED_GROUPING || (sourceUpdate && type === FILTER_TRIMMED_TYPE)) continue;
+      const dataTrim: TrimmedEntity = {};
+      for (const key in existing[type]) {
+        const id = Number(key);
+        if (id >= 0 && id < source.length && existing[type][id]) dataTrim[id] = true;
       }
-      if (type === FILTER_TRIMMED_TYPE) {
-        /** Regrouping changes physical indexes, so filter trim needs fresh group-header state. */
-        trimemedOptionsToUpgrade[type] = filterOutEmptyGroupRows(
-          source,
-          trimemedOptionsToUpgrade[type],
-        );
-      }
-      this.revogrid.addTrimmed(trimemedOptionsToUpgrade[type], type);
+      trimmed[type] = type === FILTER_TRIMMED_TYPE
+        ? filterProjectedGroups(projection.proxyItems, projection.syntheticRows, dataTrim)
+        : dataTrim;
     }
+    if (projection.depth) trimmed[TRIMMED_GROUPING] = projection.trimmed;
 
-    // const emptyGroups = this.filterOutEmptyGroups(trimemedOptionsToUpgrade, childrenByGroup);
+    this.revogrid.dispatchEvent(new CustomEvent(BEFORE_GROUPING_APPLY_EVENT));
+    if (epoch !== this.epoch) return;
+    this.providers.data.setRowProjection(projection, trimmed, {
+      customRenderer: options.groupLabelTemplate,
+      cellRenderer: options.groupCellTemplate,
+    }, this.revogrid.disableVirtualY, replacement);
+    this.remapDefinitions(previousRows, projection.syntheticRows, source.length);
+    if (!sourceUpdate && hasActiveSorting(sorting?.sorting)) sorting?.reapplySorting();
+  }
 
-    // setup trimmed data for grouping
-    this.revogrid.addTrimmed({ ...trimmedGroup }, TRIMMED_GROUPING);
+  /** Called after source event overrides, before the grid publishes its rows. */
+  applySource(source: DataType[]): boolean {
+    if (!this.options?.props?.length) return false;
+    this.pendingSource = source;
+    try {
+      this.rebuild();
+    } finally {
+      this.pendingSource = undefined;
+    }
+    return true;
+  }
+
+  setGrouping(options: GroupingOptions) {
+    if (!options.props?.length) {
+      this.clearGrouping();
+      return;
+    }
+    // An explicit default change also resets the existing groups.
+    const resetExpansion = !!options.expandedAll !== !!this.options?.expandedAll;
+    this.clearSubscriptions();
+    this.options = options;
+    for (const type of columnTypes) {
+      if (this.setColumnGrouping(this.providers.column.getColumns(type))) {
+        this.providers.column.refreshByType(type);
+        break;
+      }
+    }
+    this.addEventListener('beforecolumnsset', ({ detail }) => this.setColumns(detail));
+    this.addEventListener('beforetrimmed', ({ detail }) => {
+      if (detail.type !== GROUPING_ROW_TYPE || detail.trimmedType !== FILTER_TRIMMED_TYPE) return;
+      const next = this.filterGroups(detail.trimmed);
+      Object.keys(detail.trimmed).forEach(key => delete detail.trimmed[Number(key)]);
+      Object.assign(detail.trimmed, next);
+    });
+    this.addEventListener('beforefiltertrimmed', ({ detail }) => {
+      detail.itemsToFilter = this.filterGroups(detail.itemsToFilter);
+    });
+    this.addEventListener('beforecellfocus', e => {
+      if (isGrouping(e.detail.model) && !this.getStore().get('groupingCellRenderer')) e.preventDefault();
+    });
+    this.addEventListener('roworderchanged', e => this.onDrag(e));
+    this.addEventListener(GROUP_EXPAND_EVENT, e => this.onExpand(e.detail));
+    // Rebuilding invokes user callbacks; a nested update must replace these listeners.
+    this.rebuild(resetExpansion);
+  }
+
+  clearGrouping() {
+    if (!this.options) return;
+    this.epoch++;
+    this.options = undefined;
+    this.clearSubscriptions();
+    for (const type of columnTypes) {
+      const cols = this.providers.column.getColumns(type);
+      let changed = false;
+      cols.forEach(col => {
+        if (isGroupingColumn(col)) {
+          delete col[PSEUDO_GROUP_COLUMN];
+          changed = true;
+        }
+      });
+      if (changed) this.providers.column.refreshByType(type);
+    }
+    if (this.pendingSource !== undefined || this.getStore().get('groupingOrder')) this.rebuild();
+  }
+
+  destroy(): void {
+    this.epoch++;
+    super.destroy();
   }
 }
