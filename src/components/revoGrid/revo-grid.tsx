@@ -947,6 +947,11 @@ export class RevoGridComponent {
     this.selectionStoreConnector?.clearAll();
   }
 
+  /** Whether this grid has completed its initial provider and plugin setup. */
+  @Method() isGridReady(): Promise<boolean> {
+    return Promise.resolve(this.isInited);
+  }
+
   /**
    * Get all active plugins instances
    */
