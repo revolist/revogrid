@@ -25,6 +25,30 @@ describe('PluginService lookup', () => {
     expect(service.getByName('example')).toBeUndefined();
   });
 
+  it('treats an empty string as a registered name throughout the lifecycle', () => {
+    const service = new PluginService();
+    const first = { name: '', destroy: jest.fn() };
+    const duplicate = { name: '', destroy: jest.fn() };
+    service.add(first);
+    expect(service.getByName('')).toBe(first);
+    expect(() => service.add(duplicate)).toThrow('already registered');
+    expect(duplicate.destroy).toHaveBeenCalledTimes(1);
+    expect(() => service.add(first)).toThrow('already registered');
+    expect(first.destroy).not.toHaveBeenCalled();
+    expect(service.get()).toEqual([first]);
+
+    service.remove(first);
+    expect(first.destroy).toHaveBeenCalledTimes(1);
+    expect(service.getByName('')).toBeUndefined();
+
+    const replacement = { name: '', destroy: jest.fn() };
+    service.add(replacement);
+    expect(service.getByName('')).toBe(replacement);
+    service.destroy();
+    expect(replacement.destroy).toHaveBeenCalledTimes(1);
+    expect(service.getByName('')).toBeUndefined();
+  });
+
   it('allows multiple unnamed plugins', () => {
     const service = new PluginService();
     const first = { destroy: jest.fn() };

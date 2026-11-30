@@ -25,13 +25,13 @@ export class PluginService implements PluginServiceBase {
    */
   add(plugin: PluginBaseComponent) {
     const name = plugin.name?.toLowerCase();
-    const existing = name ? this.pluginsByName.get(name) : undefined;
+    const existing = name !== undefined ? this.pluginsByName.get(name) : undefined;
     if (existing) {
       if (existing !== plugin) plugin.destroy?.();
       throw new Error(`A plugin named "${plugin.name}" is already registered`);
     }
     this.internalPlugins.push(plugin);
-    if (name) this.pluginsByName.set(name, plugin);
+    if (name !== undefined) this.pluginsByName.set(name, plugin);
   }
 
   /**
@@ -99,7 +99,7 @@ export class PluginService implements PluginServiceBase {
     if (index > -1) {
       this.internalPlugins[index].destroy?.();
       this.internalPlugins.splice(index, 1);
-      if (plugin.name) this.pluginsByName.delete(plugin.name.toLowerCase());
+      if (plugin.name !== undefined) this.pluginsByName.delete(plugin.name.toLowerCase());
     }
   }
 
