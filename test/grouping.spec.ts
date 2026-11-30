@@ -1,6 +1,7 @@
 import type { DataType } from '../src';
 import {
   GROUP_EXPAND_EVENT,
+  GROUP_ORIGINAL_INDEX,
   GROUP_DEPTH,
   GROUP_EXPANDED,
   PSEUDO_GROUP_ITEM_ID,
@@ -1090,4 +1091,21 @@ describe('row grouping', () => {
       expect(measureEqualDepth(['Europe', 'North'], ['Europe', 'North', 'A'])).toBe(2);
     });
   });
+});
+
+it('groups an owned projected leaf without reading its cells', () => {
+  const aggregate = jest.fn(() => 21);
+  const item = { team: 'A', get amount() { return aggregate(); } };
+  const ordinary = { team: 'A', amount: 3 };
+  const grouped = gatherGrouping([item, ordinary], ['team'], {
+    expandedAll: true,
+    projectLeafRow: (row) => row === item ? row : undefined,
+  });
+  const [, leaf, fallback] = grouped.sourceWithGroups;
+  expect(leaf).toBe(item);
+  expect(fallback).not.toBe(ordinary);
+  expect(leaf[GROUP_ORIGINAL_INDEX]).toBe(0);
+  expect(Object.keys(item)).toEqual(['team', 'amount']);
+  expect(aggregate).not.toHaveBeenCalled();
+  expect(leaf.amount).toBe(21);
 });

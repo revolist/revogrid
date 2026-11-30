@@ -54,6 +54,8 @@ export * from './grouping.service';
 export * from './grouping.row.renderer';
 
 export class GroupingRowPlugin extends BasePlugin {
+  /** Capability for plugins that also support older Core packages. */
+  static readonly supportsLeafRowProjection = true;
   private options: GroupingOptions | undefined;
 
   getStore(
