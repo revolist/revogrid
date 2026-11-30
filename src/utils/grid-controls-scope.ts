@@ -80,7 +80,10 @@ export function observeScopedGrid(
         },
       );
     };
-    if (typeof grid.componentOnReady === 'function') {
+    if (
+      typeof grid.componentOnReady === 'function' ||
+      typeof grid.isGridReady === 'function'
+    ) {
       wait();
     } else {
       void win.customElements.whenDefined(gridSelector).then(wait);

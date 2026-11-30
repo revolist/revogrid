@@ -82,23 +82,54 @@ describe('scoped grid readiness and teardown', () => {
     jest.restoreAllMocks();
   });
 
-  it('discovers an already initialized standalone grid', async () => {
+  it('discovers an initialized standalone grid without a registry definition', async () => {
     const host = document.createElement('div');
     host.setAttribute('data-rv-grid-controls-scope', '');
     const grid = document.createElement('revo-grid') as HTMLRevoGridElement & {
       isGridReady: () => Promise<boolean>;
     };
     grid.isGridReady = jest.fn().mockResolvedValue(true);
-    jest
+    // An adopted standalone grid can be initialized before its destination
+    // document registers the custom element.
+    const whenDefined = jest
       .spyOn(window.customElements, 'whenDefined')
-      .mockResolvedValue(undefined as never);
+      .mockReturnValue(new Promise<CustomElementConstructor>(() => {}));
     host.append(grid);
     document.body.append(host);
     const changed = jest.fn();
     const dispose = observeScopedGrid(host, changed);
     await Promise.resolve();
+    expect(grid.isGridReady).toHaveBeenCalledTimes(1);
+    expect(whenDefined).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenLastCalledWith(grid);
+    dispose();
+    host.remove();
+  });
+
+  it('waits for definition when neither readiness method exists', async () => {
+    const host = document.createElement('div');
+    host.setAttribute('data-rv-grid-controls-scope', '');
+    const grid = document.createElement('revo-grid') as HTMLRevoGridElement;
+    let define!: (constructor: CustomElementConstructor) => void;
+    const whenDefined = jest
+      .spyOn(window.customElements, 'whenDefined')
+      .mockReturnValue(
+        new Promise<CustomElementConstructor>(resolve => {
+          define = resolve;
+        }),
+      );
+    host.append(grid);
+    document.body.append(host);
+    const changed = jest.fn();
+    const dispose = observeScopedGrid(host, changed);
+    expect(whenDefined).toHaveBeenCalledWith('revo-grid');
+    expect(changed).not.toHaveBeenCalled();
+
+    grid.isGridReady = jest.fn().mockResolvedValue(true);
+    define(class extends HTMLElement {});
     await Promise.resolve();
     await Promise.resolve();
+    expect(grid.isGridReady).toHaveBeenCalledTimes(1);
     expect(changed).toHaveBeenLastCalledWith(grid);
     dispose();
     host.remove();
