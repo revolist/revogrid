@@ -19,10 +19,12 @@ import { DataInput } from "./plugins/export/types";
 import { Observable } from "./utils";
 import { DimensionStore, DSourceState, Groups } from "./store/index";
 import { RowDataStore } from "./store/dataSource/row.data.store";
+import { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 import { ResizeProps } from "./components/header/resizable.directive";
 import { HeaderRenderProps } from "./components/header/header-renderer";
 import { HeaderGroupRendererProps } from "./components/header/header-group-renderer";
 import { EventData } from "./components/overlay/selection.utils";
+import { TreegridOwnership } from "./plugins/wcag/treegrid-ownership";
 export { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, CellUpdate, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
 export { RowResizeConfig } from "./plugins/row-resize";
 export { GridPlugin } from "./plugins/base.plugin";
@@ -37,10 +39,12 @@ export { DataInput } from "./plugins/export/types";
 export { Observable } from "./utils";
 export { DimensionStore, DSourceState, Groups } from "./store/index";
 export { RowDataStore } from "./store/dataSource/row.data.store";
+export { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 export { ResizeProps } from "./components/header/resizable.directive";
 export { HeaderRenderProps } from "./components/header/header-renderer";
 export { HeaderGroupRendererProps } from "./components/header/header-group-renderer";
 export { EventData } from "./components/overlay/selection.utils";
+export { TreegridOwnership } from "./plugins/wcag/treegrid-ownership";
 export namespace Components {
     /**
      * Revogrid - High-performance, customizable grid library for managing large datasets.
@@ -207,6 +211,10 @@ export namespace Components {
           * @default false
          */
         "hideAttribution": boolean;
+        /**
+          * Whether this grid has completed its initial provider and plugin setup.
+         */
+        "isGridReady": () => Promise<boolean>;
         /**
           * Prevent rendering until job is done. Can be used for initial rendering performance improvement. When several plugins require initial rendering this will prevent double initial rendering.
           * @default []
@@ -383,6 +391,7 @@ export namespace Components {
      */
     interface RevogrClipboard {
         "doCopy": (e: DataTransfer, data?: DataFormat[][]) => Promise<void>;
+        "getCopyData"?: () => DataFormat[][] | false | undefined;
         /**
           * If readonly mode - disabled Paste event
          */
@@ -482,6 +491,10 @@ export namespace Components {
           * Custom editors register
          */
         "editor": EditorCtr | null;
+        /**
+          * Prepare the editor to start editing through the selection owner.
+         */
+        "requestEdit"?: () => boolean;
         /**
           * Save on editor close. Defines if data should be saved on editor close.
           * @default false
@@ -585,6 +598,11 @@ export namespace Components {
     }
     interface RevogrHeader {
         /**
+          * Enable accessible header semantics.
+          * @default false
+         */
+        "accessible": boolean;
+        /**
           * Extra properties to pass into header renderer, such as vue or react components to handle parent
           * @default {}
          */
@@ -614,6 +632,10 @@ export namespace Components {
           * Column groups
          */
         "groups": Groups;
+        /**
+          * Logical ARIA row indices shared by the column panes.
+         */
+        "headerRowIndices"?: HeaderRowIndices;
         /**
           * Readonly mode
          */
@@ -728,6 +750,11 @@ export namespace Components {
      */
     interface RevogrRowHeaders {
         /**
+          * Enable accessible row header semantics.
+          * @default false
+         */
+        "accessible": boolean;
+        /**
           * Additional data to pass to renderer
          */
         "additionalData": any;
@@ -760,6 +787,10 @@ export namespace Components {
           * Row header column
          */
         "rowHeaderColumn": RowHeaders;
+        /**
+          * Accessibility ownership of the row-header data panes.
+         */
+        "treegridOwnership"?: TreegridOwnership;
     }
     /**
      * Virtual scroll component
@@ -814,6 +845,11 @@ export namespace Components {
      * Viewport scroll component for RevoGrid
      */
     interface RevogrViewportScroll {
+        /**
+          * Enable keyboard access to overflowing vertical viewports.
+          * @default false
+         */
+        "accessible": boolean;
         /**
           * Extra layer for scroll event monitoring, where MouseWheel event is not passing We need to trigger scroll event in case there is no mousewheel event
          */
@@ -1826,6 +1862,7 @@ declare namespace LocalJSX {
      * This Clipboard provides functionality for handling clipboard events in a web application.
      */
     interface RevogrClipboard {
+        "getCopyData"?: () => DataFormat[][] | false | undefined;
         /**
           * Paste 4. Fired after paste applied to the grid defaultPrevented - if true, paste will be canceled
          */
@@ -1877,7 +1914,7 @@ declare namespace LocalJSX {
          */
         "onClearregion"?: (event: RevogrClipboardCustomEvent<DataTransfer>) => void;
         /**
-          * Copy 2. Fired when region copied defaultPrevented - if true, copy will be canceled
+          * Copy 2. Fired when region copied Call preventDefault() to skip the default clipboard write. Use beforecut to cancel a cut before the source cells are cleared.
          */
         "onCopyregion"?: (event: RevogrClipboardCustomEvent<DataTransfer>) => void;
         /**
@@ -2002,6 +2039,10 @@ declare namespace LocalJSX {
          */
         "onCloseedit"?: (event: RevogrEditCustomEvent<boolean | undefined>) => void;
         /**
+          * Prepare the editor to start editing through the selection owner.
+         */
+        "requestEdit"?: () => boolean;
+        /**
           * Save on editor close. Defines if data should be saved on editor close.
           * @default false
          */
@@ -2112,6 +2153,11 @@ declare namespace LocalJSX {
     }
     interface RevogrHeader {
         /**
+          * Enable accessible header semantics.
+          * @default false
+         */
+        "accessible"?: boolean;
+        /**
           * Extra properties to pass into header renderer, such as vue or react components to handle parent
           * @default {}
          */
@@ -2141,6 +2187,10 @@ declare namespace LocalJSX {
           * Column groups
          */
         "groups"?: Groups;
+        /**
+          * Logical ARIA row indices shared by the column panes.
+         */
+        "headerRowIndices"?: HeaderRowIndices;
         /**
           * After all header cells rendered. Finalizes cell rendering.
          */
@@ -2416,6 +2466,11 @@ declare namespace LocalJSX {
      */
     interface RevogrRowHeaders {
         /**
+          * Enable accessible row header semantics.
+          * @default false
+         */
+        "accessible"?: boolean;
+        /**
           * Additional data to pass to renderer
          */
         "additionalData"?: any;
@@ -2456,6 +2511,10 @@ declare namespace LocalJSX {
           * Row header column
          */
         "rowHeaderColumn"?: RowHeaders;
+        /**
+          * Accessibility ownership of the row-header data panes.
+         */
+        "treegridOwnership"?: TreegridOwnership;
     }
     /**
      * Virtual scroll component
@@ -2509,6 +2568,11 @@ declare namespace LocalJSX {
      * Viewport scroll component for RevoGrid
      */
     interface RevogrViewportScroll {
+        /**
+          * Enable keyboard access to overflowing vertical viewports.
+          * @default false
+         */
+        "accessible"?: boolean;
         "colType": DimensionCols | 'rowHeaders';
         /**
           * Height of inner content
@@ -2609,6 +2673,7 @@ declare namespace LocalJSX {
     }
     interface RevogrHeaderAttributes {
         "groupingDepth": number;
+        "accessible": boolean;
         "readonly": boolean;
         "canResize": boolean;
         "columnFilter": boolean;
@@ -2631,6 +2696,7 @@ declare namespace LocalJSX {
         "height": number;
         "rowClass": string;
         "resize": boolean;
+        "accessible": boolean;
         "additionalData": string;
     }
     interface RevogrScrollVirtualAttributes {
@@ -2645,6 +2711,7 @@ declare namespace LocalJSX {
         "contentHeight": number;
         "colType": DimensionCols | 'rowHeaders';
         "noHorizontalScrollTransfer": boolean;
+        "accessible": boolean;
     }
 
     interface IntrinsicElements {

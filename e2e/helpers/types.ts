@@ -18,6 +18,7 @@ export type SampleRow = {
 export type GridSetupOptions = {
   columns: ColumnData;
   source: Record<string, unknown>[];
+  accessible?: boolean;
   filter?: boolean | ColumnFilterConfig;
   rowHeaders?: boolean | (Partial<RowHeaders> & { __cellTestIds?: boolean });
   pinnedTopSource?: Record<string, unknown>[];
@@ -28,6 +29,7 @@ export type GridSetupOptions = {
   resizeRow?: boolean | RowResizeConfig;
   readonly?: boolean;
   canMoveColumns?: boolean;
+  autoSizeColumn?: boolean;
   grouping?: Record<string, unknown>;
   trimmedRows?: Record<number, boolean>;
   rtl?: boolean;

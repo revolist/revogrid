@@ -36,6 +36,9 @@ export class Clipboard {
    */
   @Prop() readonly: boolean;
 
+  /** @internal Resolve the selected cells during native copy and cut events. */
+  @Prop() getCopyData?: () => DataFormat[][] | false | undefined;
+
   /**
    * Paste 1. Fired before paste applied to the grid
    * defaultPrevented - if true, paste will be canceled
@@ -109,9 +112,10 @@ export class Clipboard {
 
   /**
    * Copy 2. Fired when region copied
-   * defaultPrevented - if true, copy will be canceled
+   * Call preventDefault() to skip the default clipboard write.
+   * Use beforecut to cancel a cut before the source cells are cleared.
    */
-  @Event({ eventName: 'copyregion' })
+  @Event({ eventName: 'copyregion', cancelable: true })
   copyRegion: EventEmitter<DataTransfer>;
 
   @Listen('paste', { target: 'document' }) onPaste(e: ClipboardEvent) {
@@ -120,7 +124,7 @@ export class Clipboard {
       return;
     }
     const clipboardData = this.getData(e);
-    const isHTML = (clipboardData?.types.indexOf('text/html') || -1) > -1;
+    const isHTML = !!clipboardData?.types?.includes('text/html');
     const data = (isHTML
       ? clipboardData?.getData('text/html')
       : clipboardData?.getData('text')) || '';
@@ -159,7 +163,7 @@ export class Clipboard {
     // post paste action
     const afterPasteApply = this.afterPasteApply.emit({
       raw: data,
-      parsed: parsedData,
+      parsed: beforePasteApply.detail.parsed,
       dataText,
       event: e,
     });
@@ -182,7 +186,12 @@ export class Clipboard {
     }
     const data = this.getData(beforeCopy.detail.event);
     e.preventDefault();
-    this.copyRegion.emit(data || undefined);
+    const values = this.getCopyData ? this.getCopyData() : false;
+    const copyRegion = this.copyRegion.emit(data || undefined);
+    if (data && values !== false && !copyRegion.defaultPrevented) {
+      // The browser only allows clipboard writes during native event dispatch.
+      this.writeCopyData(data, values);
+    }
   }
 
   /**
@@ -208,6 +217,10 @@ export class Clipboard {
   }
 
   @Method() async doCopy(e: DataTransfer, data?: DataFormat[][]) {
+    this.writeCopyData(e, data);
+  }
+
+  private writeCopyData(e: DataTransfer, data?: DataFormat[][]) {
     const beforeCopyApply = this.beforeCopyApply.emit({
       event: e,
       data,
@@ -221,10 +234,19 @@ export class Clipboard {
 
   parserCopy(data: DataFormat[][]) {
     return data
-      .map(rgRow =>
+      .map((rgRow, rowIndex) =>
         rgRow
           .map(value => {
             const text = value == null ? '' : String(value);
+            // A final one-cell blank row otherwise looks like a row terminator.
+            if (
+              text === '' &&
+              rgRow.length === 1 &&
+              rowIndex === data.length - 1 &&
+              rowIndex > 0
+            ) {
+              return '""';
+            }
             return /[\t\r\n"]/.test(text)
               ? `"${text.replace(/"/g, '""')}"`
               : text;
@@ -249,10 +271,15 @@ export class Clipboard {
         break;
       }
       if (data[position] !== '\t') {
-        result.push([]);
         if (data[position] === '\r' && data[position + 1] === '\n') {
           position++;
         }
+        // The last row separator terminates the previous row; it does not
+        // represent another cell. Earlier separators still preserve blank rows.
+        if (position + 1 === data.length) {
+          break;
+        }
+        result.push([]);
       }
       position++;
     }

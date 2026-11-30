@@ -8,10 +8,11 @@ import {
   Prop,
   Host,
   Listen,
+  State,
 } from '@stencil/core';
 
 import GridResizeService from '../revoGrid/viewport.resize.service';
-import LocalScrollService, { getContentSize } from '../../services/local.scroll.service';
+import LocalScrollService, { applyScrollCoordinate, getContentSize } from '../../services/local.scroll.service';
 import { LocalScrollTimer } from '../../services/local.scroll.timer';
 import {
   CONTENT_SLOT,
@@ -61,6 +62,11 @@ export class RevogrViewportScroll implements ElementScroll {
   @Prop() colType!: DimensionCols | 'rowHeaders';
 
   @Prop() noHorizontalScrollTransfer = false;
+
+  /** Enable keyboard access to overflowing vertical viewports. */
+  @Prop() accessible = false;
+
+  @State() hasVerticalScroll = false;
 
   /**
    * Before scroll event
@@ -198,15 +204,11 @@ export class RevogrViewportScroll implements ElementScroll {
         let coordinate = e.coordinate;
         switch (e.dimension) {
           case 'rgCol':
-            // this will trigger on scroll event
-            this.horizontalScroll.scrollLeft = e.coordinate;
-            coordinate = this.horizontalScroll.scrollLeft;
+            coordinate = applyScrollCoordinate(this.horizontalScroll, 'scrollLeft', e.coordinate);
             break;
           case 'rgRow':
             if (this.verticalScroll) {
-              // this will trigger on scroll event
-              this.verticalScroll.scrollTop = e.coordinate;
-              coordinate = this.verticalScroll.scrollTop;
+              coordinate = applyScrollCoordinate(this.verticalScroll, 'scrollTop', e.coordinate);
               // for mobile devices to skip negative scroll loop. only on vertical scroll
               if (this.verticalScroll.style.transform) {
                 this.verticalScroll.style.transform = '';
@@ -314,6 +316,7 @@ export class RevogrViewportScroll implements ElementScroll {
         break;
       case 'rgRow':
         el = this.verticalScroll;
+        this.hasVerticalScroll = hasScroll;
         break;
     }
     // based on scroll visibility assign or remove class and event
@@ -378,6 +381,7 @@ export class RevogrViewportScroll implements ElementScroll {
       ? Math.max(this.contentHeight, 0)
       : getContentSize(this.contentHeight, clientHeight);
     const physicalContentWidth = getContentSize(this.contentWidth, 0);
+    const keyboardScrollable = this.accessible && this.hasVerticalScroll;
     return (
       <Host
         onWheel={this.horizontalMouseWheel}
@@ -392,6 +396,7 @@ export class RevogrViewportScroll implements ElementScroll {
           </div>
           <div
             class="vertical-inner"
+            tabIndex={keyboardScrollable ? 0 : undefined} /* NOSONAR: Overflowing panes need focus for native keyboard scrolling. */
             ref={el => (this.verticalScroll = el)}
             onWheel={this.verticalMouseWheel}
             onScroll={(e: MouseEvent) => this.applyScroll('rgRow', e)}
@@ -512,6 +517,9 @@ export class RevogrViewportScroll implements ElementScroll {
     if (!e.deltaX) {
       return;
     }
+    // Claim horizontal gestures even at boundaries and in pinned panes, where
+    // deltas can be forwarded. Otherwise macOS can start browser history navigation.
+    e.preventDefault?.();
     const { scrollLeft, scrollWidth, clientWidth } = this.horizontalScroll;
 
     // Detect if the user has reached the right end
@@ -522,7 +530,6 @@ export class RevogrViewportScroll implements ElementScroll {
     if (this.noHorizontalScrollTransfer) {
       if (!atRight && !atLeft) {
         const nextScrollLeft = scrollLeft + e[delta];
-        e.preventDefault?.();
         this.horizontalScroll.scrollLeft = nextScrollLeft;
         this.localScrollService?.scroll(
           this.horizontalScroll.scrollLeft,
@@ -533,9 +540,6 @@ export class RevogrViewportScroll implements ElementScroll {
         this.localScrollTimer.latestScrollUpdate(type);
       }
       return;
-    }
-    if (!atRight && !atLeft) {
-      e.preventDefault?.();
     }
     const pos = scrollLeft + e[delta];
     this.localScrollService?.scroll(pos, type, undefined, e[delta]);

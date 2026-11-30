@@ -651,6 +651,7 @@ export class FilterPanel {
     }
     return (
       <input
+        class="filter-value-input"
         id={`filter-input-${currentFilter[index].id}`}
         placeholder={capts.placeholder}
         type={extra === 'datepicker' ? 'date' : 'text'}
@@ -766,7 +767,7 @@ export class FilterPanel {
                   type="button"
                   id="revo-button-ok"
                   aria-label="ok"
-                  class="revo-button green"
+                  class="revo-button outline"
                   onClick={() => this.onCancel()}
                 >
                   {capts.cancel}

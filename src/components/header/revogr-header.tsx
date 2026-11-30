@@ -10,6 +10,7 @@ import {
 
 import { getItemByIndex, Groups } from '@store';
 import { HEADER_ACTUAL_ROW_CLASS, HEADER_ROW_CLASS } from '../../utils/consts';
+import type { HeaderRowIndices } from '../../plugins/wcag/header-row-indices';
 import HeaderRenderer, { HeaderRenderProps } from './header-renderer';
 import { ResizeProps } from './resizable.directive';
 import type {
@@ -53,6 +54,12 @@ export class RevogrHeaderComponent {
    * Grouping depth, how many levels of grouping
    */
   @Prop() groupingDepth = 0;
+
+  /** Enable accessible header semantics. */
+  @Prop() accessible = false;
+
+  /** Logical ARIA row indices shared by the column panes. */
+  @Prop() headerRowIndices?: HeaderRowIndices;
 
   /**
    * Readonly mode
@@ -180,10 +187,18 @@ export class RevogrHeaderComponent {
 
     const { cells } = this.renderHeaderColumns(cols, range);
     const groupRow = this.renderGroupingColumns();
+    const exposeRow =
+      this.accessible && this.type !== 'rowHeaders' && cells.length > 0;
 
     return [
-      <div class="group-rgRow">{groupRow}</div>,
-      <div class={`${HEADER_ROW_CLASS} ${HEADER_ACTUAL_ROW_CLASS}`}>
+      <div key="groups" class="group-rgRow">
+        {groupRow}
+      </div>,
+      <div
+        key="columns"
+        class={`${HEADER_ROW_CLASS} ${HEADER_ACTUAL_ROW_CLASS}`}
+        data-rg-header-row={exposeRow ? this.headerRowIndices?.leaf : undefined}
+      >
         {cells}
       </div>,
     ];
@@ -195,6 +210,7 @@ export class RevogrHeaderComponent {
   ) {
     const columnsToRender: HeaderRenderProps[] = [];
     const renderOffset = this.viewportCol.get('renderOffset') || 0;
+    const providers = this.providers;
     for (let rgCol of cols) {
       const colData = this.colData[rgCol.itemIndex];
       const props: HeaderRenderProps = {
@@ -203,7 +219,7 @@ export class RevogrHeaderComponent {
         data: {
           ...colData,
           index: rgCol.itemIndex,
-          providers: this.providers,
+          providers: { ...providers },
         },
         canFilter: !!this.columnFilter,
         canResize: this.canResize,
@@ -222,8 +238,14 @@ export class RevogrHeaderComponent {
     const duplicateProps = this.getDuplicateHeaderProps(columnsToRender);
     const cells = columnsToRender.map(detail =>
       h(HeaderRenderer, {
-        key: this.getHeaderCellKey(detail.data, this.type, duplicateProps),
+        key: this.getHeaderCellKey(
+          detail.data,
+          duplicateProps,
+          detail.column.itemIndex,
+        ),
         ...detail,
+        accessible: this.accessible && this.type !== 'rowHeaders',
+        providers,
       }),
     );
     return { cells };
@@ -233,7 +255,7 @@ export class RevogrHeaderComponent {
     const visibleGroupRange = this.getVisibleGroupRange();
     return Array.from({ length: this.groupingDepth }, (_, level) =>
       this.renderGroupRow(level, visibleGroupRange),
-    ).flat();
+    );
   }
 
   private renderGroupRow(
@@ -243,17 +265,17 @@ export class RevogrHeaderComponent {
     const groupCells = (this.groups[level] || [])
       .map(group => this.renderGroupColumn(group, level, visibleGroupRange))
       .filter((cell): cell is VNode => !!cell);
+    const exposeRow = this.accessible && groupCells.length > 0;
 
-    return [
-      ...groupCells,
-      h('div', {
-        key: `group-row-${level}`,
-        class: {
-          [HEADER_ROW_CLASS]: true,
-          group: true,
-        },
-      }),
-    ];
+    return (
+      <div
+        key={`group-row-${level}`}
+        class={`${HEADER_ROW_CLASS} group`}
+        data-rg-header-row={exposeRow ? this.headerRowIndices?.groups[level] : undefined}
+      >
+        {groupCells}
+      </div>
+    );
   }
 
   private renderGroupColumn(
@@ -320,6 +342,7 @@ export class RevogrHeaderComponent {
     return h(GroupHeaderRenderer, {
       key: this.getGroupHeaderCellKey(event.detail.group, level),
       ...event.detail,
+      accessible: this.accessible,
     });
   }
 
@@ -365,18 +388,18 @@ export class RevogrHeaderComponent {
   }
 
   private getHeaderCellKey(
-    column: ColumnRegular | undefined,
-    type: DimensionCols | 'rowHeaders',
+    column: HeaderRenderProps['data'],
     duplicateProps: Set<string>,
+    itemIndex: number,
   ) {
-    if (column?.prop === undefined) {
-      return `${type}-${String(column?.index)}`;
+    if (column?.prop == null) {
+      return `position:${itemIndex}`;
     }
     const propKey = String(column.prop);
     if (duplicateProps.has(propKey)) {
-      return `${type}-${propKey}-${String(column.index)}`;
+      return `duplicate:${itemIndex}:${propKey}`;
     }
-    return `${type}-${propKey}`;
+    return `property:${propKey}`;
   }
 
   private getDuplicateHeaderProps(columns: HeaderRenderProps[]) {
@@ -384,7 +407,7 @@ export class RevogrHeaderComponent {
     const duplicateProps = new Set<string>();
 
     columns.forEach(({ data }) => {
-      if (data?.prop !== undefined) {
+      if (data?.prop != null) {
         const propKey = String(data.prop);
         if (seenProps.has(propKey)) {
           duplicateProps.add(propKey);

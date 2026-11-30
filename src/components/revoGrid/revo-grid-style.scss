@@ -361,11 +361,10 @@ revo-grid {
         width 0.3s ease-in-out;
     }
 
-    &:hover {
-      .value {
-        width: 63px;
-        opacity: 1;
-      }
+    &:hover .value,
+    .value:focus {
+      width: 63px;
+      opacity: 1;
     }
   }
 
@@ -418,6 +417,18 @@ revo-grid {
     display: flex;
     justify-content: space-between;
     flex-direction: row;
+  }
+
+  .rg-semantic-treegrid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+
+    &:focus-visible {
+      z-index: 3;
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
 
   .draggable {
