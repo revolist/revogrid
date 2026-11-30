@@ -25,4 +25,4 @@ await grid.setDataAtCells([
 ]);
 ```
 
-Indexes are virtual, relative to each row and column region. The default region is `rgRow` / `rgCol`. Invalid rows or columns are ignored; when a cell appears more than once its last value wins. Values are written before visible cells are redrawn, and offscreen values are retained. Like `setDataAt`, this is a targeted update: it does not emit editing events or run validation, sorting, filtering, or a full source/cache rebuild. If those operations are needed, use the appropriate grid or plugin APIs explicitly.
+Indexes are virtual, relative to each row and column region. The default region is `rgRow` / `rgCol`. Invalid rows or columns are ignored. When a cell appears more than once, its last value wins. The grid writes the batch to its row stores before rendering the viewports that contain affected cells. Offscreen writes appear when those cells scroll into view. Like `setDataAt`, this update bypasses editing events, validation, sorting, filtering, and a full source or cache rebuild.

@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
-import { dataCell, mountGrid, pinnedCornerCell, pinnedTopCell } from './helpers';
+import { callGridMethod, dataCell, mountGrid, pinnedCornerCell, pinnedTopCell } from './helpers';
 
 test('looks up plugins and updates cells across grid regions', async ({ page }) => {
   await mountGrid(page, {
@@ -31,4 +31,59 @@ test('looks up plugins and updates cells across grid regions', async ({ page }) 
   await expect(dataCell(page, 0, 0)).toHaveText('last');
   await expect(pinnedTopCell(page, 0, 0)).toHaveText('top changed');
   await expect(pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0)).toHaveText('corner changed');
+});
+
+test('renders the current template value before a cell batch resolves', async ({ page }) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [{ name: 'trimmed' }, { name: 'before' }],
+    trimmedRows: { 0: true },
+  });
+  await page.evaluate(() => {
+    const grid = document.querySelector('revo-grid')!;
+    grid.columns = [{
+      prop: 'name',
+      cellTemplate: (h, { value }) => h('button', {
+        onClick: () => { grid.dataset.clickedValue = value; },
+      }, value),
+    }];
+  });
+  const button = dataCell(page, 0, 0).getByRole('button');
+  await expect(button).toHaveText('before');
+
+  const text = await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    await Promise.all([
+      grid.setDataAtCells([{ row: 0, col: 0, val: 'intermediate' }]),
+      grid.setDataAtCells([{ row: 0, col: 0, val: 'after' }]),
+    ]);
+    return grid.querySelector('revogr-data button')?.textContent;
+  });
+  expect(text).toBe('after');
+  await button.click();
+  await expect(page.locator('revo-grid')).toHaveAttribute('data-clicked-value', 'after');
+});
+
+test('keeps offscreen cell writes without rerendering the current viewport', async ({ page }) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: Array.from({ length: 100 }, (_, index) => ({ name: `row ${index}` })),
+  });
+  await expect(dataCell(page, 0, 0)).toHaveText('row 0');
+  await expect(dataCell(page, 99, 0)).toHaveCount(0);
+
+  const renders = await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    let count = 0;
+    const countRender = () => { count++; };
+    grid.addEventListener('beforedatarender', countRender);
+    await grid.setDataAtCells([{ row: 99, col: 0, val: 'offscreen update' }]);
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    grid.removeEventListener('beforedatarender', countRender);
+    return count;
+  });
+  expect(renders).toBe(0);
+
+  await callGridMethod(page, 'scrollToRow', 99);
+  await expect(dataCell(page, 99, 0)).toHaveText('offscreen update');
 });

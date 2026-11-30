@@ -1,4 +1,8 @@
 import { RevoGridComponent } from '../src/components/revoGrid/revo-grid';
+import ColumnDataProvider from '../src/services/column.data.provider';
+import { DataProvider } from '../src/services/data.provider';
+import DimensionProvider from '../src/services/dimension.provider';
+import ViewportProvider from '../src/services/viewport.provider';
 
 describe('plugin lookup', () => {
   it('returns a promise for name, constructor and missing lookups', async () => {
@@ -20,71 +24,80 @@ describe('plugin lookup', () => {
 });
 
 describe('targeted cell updates', () => {
-  it('writes all regions before redrawing each changed cell once', async () => {
-    const grid = new RevoGridComponent() as any;
-    const rows = { rgRow: [{ name: 'old' }], rowPinStart: [{ name: 'top' }] };
-    const updateCell = jest.fn(async () => {
-      expect(rows.rgRow[0].name).toBe('last');
-      expect(rows.rowPinStart[0].name).toBe('pinned');
+  it('updates virtual rows in place and waits for subscribers after the full batch', async () => {
+    const grid = new RevoGridComponent();
+    const columns = new ColumnDataProvider();
+    const dimensions = new DimensionProvider(new ViewportProvider(), { realSizeChanged: jest.fn() });
+    const data = new DataProvider(dimensions);
+    grid.columnProvider = columns;
+    grid.dataProvider = data;
+    columns.dataSources.rgCol.updateData([{ prop: 'name' }]);
+    columns.dataSources.colPinEnd.updateData([{ prop: 0 }]);
+
+    const body = data.stores.rgRow;
+    const top = data.stores.rowPinStart;
+    const rows = [{ name: 'trimmed' }, { name: 'old' }, { name: 'offscreen' }];
+    const pinned = [{ 0: 'top' }];
+    body.updateData(rows);
+    top.updateData(pinned);
+    body.addTrimmed({ manual: { 0: true } });
+    const items = body.store.get('items');
+    const sourceChanged = jest.fn();
+    body.store.onChange('source', sourceChanged);
+
+    let finishRedraw!: () => void;
+    const redraw = new Promise<void>(resolve => { finishRedraw = resolve; });
+    const onUpdates = jest.fn(() => {
+      expect(rows).toEqual([{ name: 'trimmed' }, { name: 'last' }, { name: 'retained' }]);
+      expect(pinned).toEqual([{ 0: 'pinned' }]);
+      return redraw;
     });
-    Object.defineProperty(grid, 'element', { value: { querySelector: jest.fn(() => ({ updateCell })) } });
-    grid.columnProvider = { getColumn: (col: number) => col === 0 ? { prop: 'name' } : undefined };
-    grid.dataProvider = {
-      getModel: (row: number, type: keyof typeof rows) => rows[type]?.[row],
-      setCellData: ({ type, rowIndex, prop, val }: any, mutate: boolean) => {
-        expect(mutate).toBe(false);
-        rows[type as keyof typeof rows][rowIndex][prop] = val;
-      },
-    };
-    await grid.setDataAtCells([
+    const unsubscribe = body.onCellUpdates(onUpdates);
+    const completed = jest.fn();
+    const completion = grid.setDataAtCells([
       { row: 0, col: 0, val: 'first' },
       { row: 0, col: 0, val: 'last' },
-      { row: 0, col: 0, val: 'pinned', rowType: 'rowPinStart' },
+      { row: 1, col: 0, val: 'retained' },
+      { row: 0, col: 0, rowType: 'rowPinStart', colType: 'colPinEnd', val: 'pinned' },
       { row: 9, col: 0, val: 'ignored' },
       { row: 0, col: 9, val: 'ignored' },
-    ]);
-    expect(updateCell).toHaveBeenCalledTimes(2);
-    expect(grid.element.querySelector).toHaveBeenCalledTimes(2);
-  });
+    ]).then(completed);
 
-  it('persists updates in unmounted regions and waits for mounted redraws', async () => {
-    const grid = new RevoGridComponent() as any;
-    const rows = { rgRow: [{ name: 'old' }], rowPinStart: [{ name: 'top' }] };
-    let finishRedraw!: () => void;
-    const redraw = new Promise<void>(resolve => {
-      finishRedraw = resolve;
-    });
-    const updateCell = jest.fn(() => redraw);
-    const querySelector = jest.fn((selector: string) =>
-      selector.includes('type="rgRow"') ? { updateCell } : null,
-    );
-    Object.defineProperty(grid, 'element', { value: { querySelector } });
-    grid.columnProvider = { getColumn: (col: number) => col === 0 ? { prop: 'name' } : undefined };
-    grid.dataProvider = {
-      getModel: (row: number, type: keyof typeof rows) => rows[type]?.[row],
-      setCellData: ({ type, rowIndex, prop, val }: any) => {
-        rows[type as keyof typeof rows][rowIndex][prop] = val;
-      },
-    };
-
-    let completed = false;
-    const completion = grid.setDataAtCells([
-      { row: 0, col: 0, val: 'changed' },
-      { row: 0, col: 0, rowType: 'rowPinStart', val: 'pinned' },
-    ]).then(() => {
-      completed = true;
-    });
-
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
-    expect(completed).toBe(false);
-    expect(rows.rgRow[0].name).toBe('changed');
-    expect(rows.rowPinStart[0].name).toBe('pinned');
-    expect(updateCell).toHaveBeenCalledTimes(1);
-    expect(updateCell).toHaveBeenCalledWith({ row: 0, col: 0 });
-    expect(querySelector).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    expect(completed).not.toHaveBeenCalled();
+    expect(onUpdates).toHaveBeenCalledTimes(1);
+    expect(onUpdates).toHaveBeenCalledWith(new Map([[0, new Set(['name'])], [1, new Set(['name'])]]));
+    expect(body.store.get('source')).toBe(rows);
+    expect(body.store.get('items')).toBe(items);
+    expect(sourceChanged).not.toHaveBeenCalled();
 
     finishRedraw();
     await completion;
-    expect(completed).toBe(true);
+    expect(completed).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    await grid.setDataAtCells([{ row: 0, col: 0, val: undefined }]);
+    expect(rows[1].name).toBeUndefined();
+    expect(onUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it('notifies subscribers of completed writes when a later row rejects the update', async () => {
+    const dimensions = new DimensionProvider(new ViewportProvider(), { realSizeChanged: jest.fn() });
+    const data = new DataProvider(dimensions);
+    const body = data.stores.rgRow;
+    body.updateData([{ name: 'before' }, Object.freeze({ name: 'frozen' })]);
+    const columns = new ColumnDataProvider();
+    columns.dataSources.rgCol.updateData([{ prop: 'name' }]);
+    const onUpdates = jest.fn();
+    body.onCellUpdates(onUpdates);
+
+    await expect(data.setDataAtCells([
+      { row: 0, col: 0, val: 'after' },
+      { row: 1, col: 0, val: 'rejected' },
+    ], columns)).rejects.toThrow(TypeError);
+
+    expect(data.getModel(0).name).toBe('after');
+    expect(data.getModel(1).name).toBe('frozen');
+    expect(onUpdates).toHaveBeenCalledTimes(1);
+    expect(onUpdates).toHaveBeenCalledWith(new Map([[0, new Set(['name'])]]));
   });
 });

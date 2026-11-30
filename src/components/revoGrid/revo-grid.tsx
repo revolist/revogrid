@@ -34,6 +34,7 @@ import type {
   BeforeSaveDataDetails,
   BeforeRangeSaveDataDetails,
   Cell,
+  CellUpdate,
   ChangedRange,
   RangeArea,
   AfterEditEvent,
@@ -731,34 +732,9 @@ export class RevoGridComponent {
    * written before visible cells are redrawn. Like setDataAt, this bypasses
    * editing events, validation, sorting and filtering.
    */
-  @Method() async setDataAtCells(cells: Array<{
-    row: number;
-    col: number;
-    val?: any;
-    rowType?: DimensionRows;
-    colType?: DimensionCols;
-  }>): Promise<void> {
+  @Method() async setDataAtCells(cells: readonly CellUpdate[]): Promise<void> {
     if (!this.dataProvider || !this.columnProvider) throw new Error('Not connected');
-    const redraw = new Map<string, { row: number; col: number; rowType: DimensionRows; colType: DimensionCols }>();
-    for (const { row, col, val, rowType = 'rgRow', colType = 'rgCol' } of cells) {
-      const prop = this.columnProvider.getColumn(col, colType)?.prop;
-      if (prop === undefined || !this.dataProvider.getModel(row, rowType)) continue;
-      this.dataProvider.setCellData({ type: rowType, rowIndex: row, prop, val }, false);
-      redraw.set(`${rowType}:${colType}:${row}:${col}`, { row, col, rowType, colType });
-    }
-    const elements = new Map<string, HTMLRevogrDataElement | null>();
-    const updates: Promise<void>[] = [];
-    for (const { row, col, rowType, colType } of redraw.values()) {
-      const key = `${rowType}:${colType}`;
-      if (!elements.has(key)) {
-        elements.set(key, this.element.querySelector(`revogr-data[type="${rowType}"][col-type="${colType}"]`));
-      }
-      const element = elements.get(key);
-      if (element) {
-        updates.push(element.updateCell({ row, col }));
-      }
-    }
-    await Promise.all(updates);
+    await this.dataProvider.setDataAtCells(cells, this.columnProvider);
   }
 
   /**
@@ -1949,6 +1925,7 @@ export class RevoGridComponent {
           >
             <revogr-data
               {...data}
+              rowStore={this.dataProvider?.stores[data.type]}
               colType={view.type}
               key={key}
               readonly={this.readonly}

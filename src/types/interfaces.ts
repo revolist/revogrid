@@ -289,6 +289,13 @@ export type ColumnPropProp = ColumnGrouping | ColumnTemplateProp;
 // Column prop used for mapping value to cell from data source model/row, used for indexing.
 export type ColumnProp = string | number;
 
+/** A sparse cell write addressed by virtual indexes within its grid regions. */
+export interface CellUpdate extends Partial<AllDimensionType> {
+  row: number;
+  col: number;
+  val?: DataFormat;
+}
+
 export type DataFormat<T = any> = T;
 
 /**
