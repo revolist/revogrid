@@ -1,5 +1,6 @@
-const scopeSelector =
-  '[data-rv-grid-controls-scope],revo-grid-controls-provider';
+const scopeAttribute = 'data-rv-grid-controls-scope';
+const scopeTag = 'revo-grid-controls-provider';
+const scopeSelector = `[${scopeAttribute}],${scopeTag}`;
 const gridSelector = 'revo-grid';
 const controlHostSelector = '[data-rv-grid-control-host]';
 
@@ -133,7 +134,11 @@ export function observeScopedGrid(
         if (!(node instanceof win.Element)) {
           return false;
         }
-        if (node.matches(`${gridSelector},${scopeSelector}`)) {
+        if (
+          node.localName === gridSelector ||
+          node.localName === scopeTag ||
+          node.hasAttribute(scopeAttribute)
+        ) {
           return true;
         }
         return (

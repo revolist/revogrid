@@ -121,13 +121,12 @@ describe('scoped grid readiness and teardown', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(changed).not.toHaveBeenCalled();
-    dispose();
     grid.isGridReady = jest.fn().mockResolvedValue(true);
-    const disposeAfterReady = observeScopedGrid(host, changed);
+    grid.dispatchEvent(new Event('aftergridinit', { bubbles: true }));
     await Promise.resolve();
     await Promise.resolve();
     expect(changed).toHaveBeenLastCalledWith(grid);
-    disposeAfterReady();
+    dispose();
     host.remove();
   });
 
