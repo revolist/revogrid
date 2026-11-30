@@ -747,13 +747,18 @@ export class RevoGridComponent {
       redraw.set(`${rowType}:${colType}:${row}:${col}`, { row, col, rowType, colType });
     }
     const elements = new Map<string, HTMLRevogrDataElement | null>();
-    await Promise.all([...redraw.values()].map(({ row, col, rowType, colType }) => {
+    const updates: Promise<void>[] = [];
+    for (const { row, col, rowType, colType } of redraw.values()) {
       const key = `${rowType}:${colType}`;
       if (!elements.has(key)) {
         elements.set(key, this.element.querySelector(`revogr-data[type="${rowType}"][col-type="${colType}"]`));
       }
-      return elements.get(key)?.updateCell({ row, col });
-    }));
+      const element = elements.get(key);
+      if (element) {
+        updates.push(element.updateCell({ row, col }));
+      }
+    }
+    await Promise.all(updates);
   }
 
   /**
@@ -984,12 +989,12 @@ export class RevoGridComponent {
   }
 
   /** Get an active plugin by constructor or case-insensitive stable name. */
-  @Method() async getPlugin<T extends PluginBaseComponent>(
+  @Method() getPlugin<T extends PluginBaseComponent>(
     plugin: string | (new (...args: any[]) => T),
   ): Promise<T | undefined> {
-    return (typeof plugin === 'string'
+    return Promise.resolve((typeof plugin === 'string'
       ? this.pluginService.getByName(plugin)
-      : this.pluginService.getByClass(plugin)) as T | undefined;
+      : this.pluginService.getByClass(plugin)) as T | undefined);
   }
 
   /**
