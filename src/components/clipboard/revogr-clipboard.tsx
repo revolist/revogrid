@@ -29,14 +29,21 @@ function readTextField(data: string, position: number, quotedField: RegExp) {
 /** Leave native clipboard operations to focused editable controls, including shadow DOM. */
 function isNativeClipboardTarget(event: ClipboardEvent): boolean {
   const path = event.composedPath?.() ?? [event.target];
-  return path.some(target => {
+  for (const target of path) {
     if (!(target instanceof HTMLElement)) {
+      continue;
+    }
+    if (target.matches('input, textarea, select')) {
+      return true;
+    }
+    if (target.contentEditable === 'false') {
       return false;
     }
-    return (
-      target.matches('input, textarea, select') || target.isContentEditable
-    );
-  });
+    if (target.isContentEditable) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
