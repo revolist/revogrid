@@ -21,6 +21,20 @@ const LINE_FEED = String.fromCharCode(10);
 const DOUBLE_QT = String.fromCharCode(34);
 const NO_BREAK_SPACE = String.fromCharCode(0xfeff);
 const escapeRegex = new RegExp('"', 'g');
+/** Return ISO text only for genuine, valid Dates, including other realms. */
+function getDateIsoString(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  try {
+    // The intrinsic checks the internal Date value without invoking overridden methods.
+    return Date.prototype.toISOString.call(value);
+  } catch {
+    // Non-Date objects and invalid Dates retain their existing serialization.
+    return undefined;
+  }
+}
+
 export class ExportCsv implements Formatter {
   readonly options: Readonly<CSVFormat>;
   constructor(options: Partial<CSVFormat> = {}) {
@@ -69,10 +83,8 @@ export class ExportCsv implements Formatter {
     if (value === null) {
       return '';
     }
-    if (value instanceof Date && !Number.isNaN(value.getTime())) {
-      escape = value.toISOString();
-    } else if (typeof value !== 'string') {
-      escape = stringifyCellValue(value);
+    if (typeof value !== 'string') {
+      escape = getDateIsoString(value) ?? stringifyCellValue(value);
     }
     const toEscape = [CARRIAGE_RETURN, DOUBLE_QT, LINE_FEED, columnDelimiter];
     if (typeof escape === 'undefined') {
