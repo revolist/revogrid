@@ -22,6 +22,28 @@ async function nextAnimationFrames(page: E2EPage, count = 2) {
   }, count);
 }
 
+test.describe('Turkish text filtering', () => {
+  test.use({ locale: 'tr-TR' });
+
+  for (const [operator, expected] of [
+    ['contains', 'İZMİR'],
+    ['notContains', 'ANKARA'],
+  ]) {
+    test(`applies ${operator} from the panel with Turkish casing`, async ({ page }) => {
+      await mountGrid(page, {
+        columns: [{ prop: 'city', name: 'City', filter: true, ...withHeaderTestId('city-filter') }],
+        source: [{ city: 'İZMİR' }, { city: 'ANKARA' }],
+        filter: true,
+      });
+      await clickFilterButton(page, 'city-filter');
+      const panel = page.locator(SELECTORS.filterPanel);
+      await panel.locator('#add-filter').selectOption(operator);
+      await panel.getByPlaceholder('Enter value...').fill('İZMİR');
+      await expectVisibleColumnValues(page, 0, [expected]);
+    });
+  }
+});
+
 test.describe('filtering', () => {
   test('preserves custom popup input styles without changing Core filter inputs', async ({ page }) => {
     await mountGrid(page, {

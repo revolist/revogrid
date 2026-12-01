@@ -10,7 +10,7 @@ const contains: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctio
   }
   if (extra) {
     const text = getFilterValue(value);
-    return text !== undefined && text.toLocaleLowerCase().indexOf(extra.toString().toLowerCase()) > -1;
+    return text !== undefined && text.toLocaleLowerCase().indexOf(extra.toString().toLocaleLowerCase()) > -1;
   }
   return true;
 };
