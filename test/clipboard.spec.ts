@@ -131,3 +131,32 @@ describe('clipboard paste events', () => {
     expect(beforePaste.mock.calls[0][0].raw).toBe('<table></table>');
   });
 });
+
+describe('native clipboard in text controls', () => {
+  it.each(['input', 'textarea', 'select'])('leaves paste in a %s', tag => {
+    const clipboard = new Clipboard();
+    const emit = jest.fn(() => ({ defaultPrevented: true }));
+    clipboard.beforePaste = { emit } as any;
+    const input = document.createElement(tag);
+    const event = {
+      target: input,
+      composedPath: () => [input],
+      clipboardData: { types: [], getData: () => 'text' },
+    } as unknown as ClipboardEvent;
+    clipboard.onPaste(event);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('still sends grid paste through the normal event', () => {
+    const clipboard = new Clipboard();
+    const emit = jest.fn(() => ({ defaultPrevented: true }));
+    clipboard.beforePaste = { emit } as any;
+    const cell = document.createElement('div');
+    clipboard.onPaste({
+      target: cell,
+      composedPath: () => [cell],
+      clipboardData: { types: [], getData: () => 'text' },
+    } as unknown as ClipboardEvent);
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+});

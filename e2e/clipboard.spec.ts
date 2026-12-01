@@ -22,6 +22,36 @@ import {
 } from './helpers';
 
 test.describe('clipboard', () => {
+  test('leaves paste in a focused external input', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(['id', 'name', 'role']),
+      source: SAMPLE_ROWS.pair,
+      range: true,
+    });
+    await setCellsFocus(page, { x: 1, y: 0 });
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'external-search';
+      document.body.append(input);
+    });
+    await page.locator('#external-search').focus();
+    const nativePasteAllowed = await page.evaluate(() => {
+      const input = document.querySelector('#external-search')!;
+      const data = new DataTransfer();
+      data.setData('text/plain', 'external value');
+      return input.dispatchEvent(
+        new ClipboardEvent('paste', {
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+          clipboardData: data,
+        }),
+      );
+    });
+    expect(nativePasteAllowed).toBe(true);
+    expect(await callGridMethod(page, 'getSource')).toEqual(SAMPLE_ROWS.pair);
+  });
+
   test('pastes into the current visible rows when trimming changes after selection', async ({ page }) => {
     const source = [
       { id: 1, name: 'First', role: 'Engineer' },
