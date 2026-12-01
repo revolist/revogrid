@@ -146,7 +146,7 @@ export class Clipboard {
     if (beforePaste.detail.isHTML) {
       const table = this.htmlParse(beforePaste.detail.raw);
       // fallback to text if not possible to parse as html
-      parsedData = table || this.textParse(dataText || '');
+      parsedData = table || this.textParse(beforePaste.detail.dataText || '');
     } else {
       parsedData = this.textParse(beforePaste.detail.raw);
     }

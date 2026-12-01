@@ -205,6 +205,28 @@ test.describe('clipboard', () => {
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
   });
 
+  test('uses the beforepaste text replacement when HTML has no table', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(['id', 'name', 'role']),
+      source: SAMPLE_ROWS.pair,
+      range: true,
+    });
+    await setCellsFocus(page, { x: 1, y: 0 });
+    await page.locator('revo-grid').evaluate(grid => {
+      grid.addEventListener(
+        'beforepaste',
+        event => {
+          (event as CustomEvent<{ dataText: string }>).detail.dataText = 'Normalized';
+        },
+        { once: true },
+      );
+    });
+
+    await dispatchClipboardEvent(page, 'paste', 'Original', '<p>Original</p>');
+
+    await expect(dataCell(page, 0, 1)).toHaveText('Normalized');
+  });
+
   test('emits afterpasteapply with the replaced paste data', async ({ page }) => {
     await mountGrid(page, {
       columns: basicColumns(['id', 'name', 'role']),

@@ -78,6 +78,35 @@ describe('clipboard tabular text', () => {
 });
 
 describe('clipboard paste events', () => {
+  it('uses the beforepaste text replacement when HTML has no table', () => {
+    const clipboard = new Clipboard();
+    clipboard['htmlParse'] = jest.fn(() => null);
+    const pasteRegion = jest.fn();
+    clipboard['beforePaste'] = {
+      emit: detail => new CustomEvent('beforepaste', {
+        detail: { ...detail, dataText: 'normalized' },
+      }),
+    };
+    clipboard['beforePasteApply'] = {
+      emit: detail => new CustomEvent('beforepasteapply', { detail }),
+    };
+    clipboard['pasteRegion'] = { emit: pasteRegion };
+    clipboard['afterPasteApply'] = {
+      emit: detail => new CustomEvent('afterpasteapply', { detail }),
+    };
+
+    clipboard.onPaste({
+      clipboardData: {
+        types: ['text/html', 'text/plain'],
+        getData: (type: string) =>
+          type === 'text/html' ? '<p>original</p>' : 'original',
+      },
+      preventDefault: jest.fn(),
+    } as unknown as ClipboardEvent);
+
+    expect(pasteRegion).toHaveBeenCalledWith([['normalized']]);
+  });
+
   it('emits afterpasteapply with the data replaced in beforepasteapply', () => {
     const clipboard = new Clipboard();
     const replaced = [['replaced']];
