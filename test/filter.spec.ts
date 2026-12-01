@@ -508,6 +508,22 @@ describe('notSet', () => {
 // contains / notContains
 // ---------------------------------------------------------------------------
 describe('contains', () => {
+  it('uses Turkish casing for both the cell and the query', () => {
+    const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
+    const lowercase = jest.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (this: string) {
+      return toLocaleLowerCase.call(this, 'tr-TR');
+    });
+    try {
+      expect(contains('İZMİR', 'İZMİR')).toBe(true);
+      expect(contains('İzmir', 'ZMİR')).toBe(true);
+      expect(notContains('İZMİR', 'İZMİR')).toBe(false);
+      expect(contains('ANKARA', 'İZMİR')).toBe(false);
+      expect(notContains('ANKARA', 'İZMİR')).toBe(true);
+    } finally {
+      lowercase.mockRestore();
+    }
+  });
+
   it('contains("Hello World", "WORLD") → true (case-insensitive substring match)', () => {
     expect(contains('Hello World', 'WORLD')).toBe(true);
     expect(contains('foobar', 'oba')).toBe(true);
