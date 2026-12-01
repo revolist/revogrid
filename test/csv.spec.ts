@@ -137,6 +137,37 @@ line2" → wrapped in double quotes (newline character triggers quoting)`, () =>
       const d = new Date('2024-01-02T03:04:05.000Z');
       expect(doExport({ data: [{ v: d }], headers: [], props: ['v'] })).toBe('2024-01-02T03:04:05.000Z');
     });
+
+    it('serializes a valid Date from another realm as ISO text', () => {
+      const value = runInNewContext('new Date("2024-01-02T03:04:05.000Z")');
+      expect(doExport({ data: [{ v: value }], headers: [], props: ['v'] })).toBe('2024-01-02T03:04:05.000Z');
+    });
+
+    it('uses the internal Date value without calling overridden methods', () => {
+      for (const method of ['getTime', 'toISOString'] as const) {
+        const value = new Date('2024-01-02T03:04:05.000Z');
+        value[method] = () => { throw new Error('Must not call ' + method); };
+        expect(doExport({ data: [{ v: value }], headers: [], props: ['v'] })).toBe('2024-01-02T03:04:05.000Z');
+      }
+    });
+
+    it('preserves existing serialization for invalid Dates in either realm', () => {
+      for (const value of [new Date(NaN), runInNewContext('new Date(NaN)')]) {
+        expect(doExport({ data: [{ v: value }], headers: [], props: ['v'] })).toBe('null');
+      }
+    });
+
+    it('serializes a spoofed Date tag as an ordinary object', () => {
+      const value = { [Symbol.toStringTag]: 'Date', name: 'ordinary object' };
+      expect(doExport({ data: [{ v: value }], headers: [], props: ['v'] })).toBe('"{""name"":""ordinary object""}"');
+    });
+
+    it('preserves custom JSON serialization for a Date proxy without an internal Date value', () => {
+      const target = new Date('2024-01-02T03:04:05.000Z');
+      target.toJSON = () => 'custom';
+      const value = new Proxy(target, {});
+      expect(doExport({ data: [{ v: value }], headers: [], props: ['v'] })).toBe('"""custom"""');
+    });
   });
 
   describe('doExport — headers', () => {
