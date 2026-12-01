@@ -22,6 +22,96 @@ import {
 } from './helpers';
 
 test.describe('clipboard', () => {
+  test('leaves paste in a focused external input', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(['id', 'name', 'role']),
+      source: SAMPLE_ROWS.pair,
+      range: true,
+    });
+    await setCellsFocus(page, { x: 1, y: 0 });
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'external-search';
+      document.body.append(input);
+    });
+    await page.locator('#external-search').focus();
+    const nativePasteAllowed = await page.evaluate(() => {
+      const input = document.querySelector('#external-search')!;
+      const data = new DataTransfer();
+      data.setData('text/plain', 'external value');
+      return input.dispatchEvent(
+        new ClipboardEvent('paste', {
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+          clipboardData: data,
+        }),
+      );
+    });
+    expect(nativePasteAllowed).toBe(true);
+    expect(await callGridMethod(page, 'getSource')).toEqual(SAMPLE_ROWS.pair);
+  });
+
+  test('handles grid paste inside a non-editable region of editable content', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(['id', 'name', 'role']),
+      source: SAMPLE_ROWS.pair,
+      range: true,
+    });
+    await page.evaluate(() => {
+      document.body.contentEditable = 'true';
+      document.querySelector('revo-grid')!.parentElement!.contentEditable = 'false';
+    });
+    await setCellsFocus(page, { x: 1, y: 0 });
+    await dataCell(page, 0, 1).evaluate(cell => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'Updated');
+      cell.dispatchEvent(new ClipboardEvent('paste', {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        clipboardData,
+      }));
+    });
+    await expect(dataCell(page, 0, 1)).toHaveText('Updated');
+    expect(await callGridMethod(page, 'getSource')).toEqual([
+      { ...SAMPLE_ROWS.pair[0], name: 'Updated' },
+      SAMPLE_ROWS.pair[1],
+    ]);
+  });
+
+  test('leaves clipboard events in editable controls inside a non-editable region', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(['id', 'name', 'role']),
+      source: SAMPLE_ROWS.pair,
+      range: true,
+    });
+    await setCellsFocus(page, { x: 1, y: 0 });
+    await page.evaluate(() => {
+      document.body.contentEditable = 'true';
+      const container = document.createElement('div');
+      container.contentEditable = 'false';
+      container.innerHTML = '<input aria-label="Search"><div contenteditable="true" aria-label="Notes">Notes</div>';
+      document.body.append(container);
+    });
+    for (const label of ['Search', 'Notes']) {
+      const control = page.getByLabel(label);
+      await control.focus();
+      const nativePasteAllowed = await control.evaluate(element => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', 'Native text');
+        return element.dispatchEvent(new ClipboardEvent('paste', {
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+          clipboardData,
+        }));
+      });
+      expect(nativePasteAllowed).toBe(true);
+      expect(await callGridMethod(page, 'getSource')).toEqual(SAMPLE_ROWS.pair);
+    }
+  });
+
   test('pastes into the current visible rows when trimming changes after selection', async ({ page }) => {
     const source = [
       { id: 1, name: 'First', role: 'Engineer' },

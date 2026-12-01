@@ -26,6 +26,26 @@ function readTextField(data: string, position: number, quotedField: RegExp) {
   return { value, position };
 }
 
+/** Leave native clipboard operations to focused editable controls, including shadow DOM. */
+function isNativeClipboardTarget(event: ClipboardEvent): boolean {
+  const path = event.composedPath?.() ?? [event.target];
+  for (const target of path) {
+    if (!(target instanceof HTMLElement)) {
+      continue;
+    }
+    if (target.matches('input, textarea, select')) {
+      return true;
+    }
+    if (target.contentEditable === 'false') {
+      return false;
+    }
+    if (target.isContentEditable) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * This Clipboard provides functionality for handling clipboard events in a web application.
  */
@@ -120,7 +140,7 @@ export class Clipboard {
 
   @Listen('paste', { target: 'document' }) onPaste(e: ClipboardEvent) {
     // if readonly do nothing
-    if (this.readonly) {
+    if (this.readonly || isNativeClipboardTarget(e)) {
       return;
     }
     const clipboardData = this.getData(e);
@@ -178,6 +198,9 @@ export class Clipboard {
    * Listen to copy event and emit copy region event
    */
   @Listen('copy', { target: 'document' }) copyStarted(e: ClipboardEvent) {
+    if (isNativeClipboardTarget(e)) {
+      return;
+    }
     const beforeCopy = this.beforeCopy.emit({
       event: e,
     });
@@ -198,6 +221,9 @@ export class Clipboard {
    * Listen to copy event and emit copy region event
    */
   @Listen('cut', { target: 'document' }) cutStarted(e: ClipboardEvent) {
+    if (isNativeClipboardTarget(e)) {
+      return;
+    }
     const beforeCut = this.beforeCut.emit({
       event: e,
     });
