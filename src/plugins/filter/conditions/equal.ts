@@ -1,4 +1,5 @@
 import { getFilterValue } from './value';
+import { getFilterLocale } from './locale';
 import { LogicFunction, LogicFunctionExtraParam, LogicFunctionParam, ExtraField } from '../filter.types';
 
 const eq: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctionExtraParam) => {
@@ -7,12 +8,13 @@ const eq: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctionExtra
   }
   const text = getFilterValue(value);
 
-  const filterVal = extra?.toString().toLocaleLowerCase();
+  const locale = getFilterLocale();
+  const filterVal = extra?.toString().toLocaleLowerCase(locale);
   if (filterVal?.length === 0) {
     return true;
   }
   
-  return text !== undefined && text.toLocaleLowerCase() === filterVal;
+  return text !== undefined && text.toLocaleLowerCase(locale) === filterVal;
 };
 
 export const notEq: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctionExtraParam) => !eq(value, extra);

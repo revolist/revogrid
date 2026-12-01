@@ -1,4 +1,5 @@
 import { getFilterValue } from '../value';
+import { getFilterLocale } from '../locale';
 import { LogicFunction, LogicFunctionExtraParam, LogicFunctionParam } from '../../filter.types';
 
 const beginsWith: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctionExtraParam) => {
@@ -10,8 +11,9 @@ const beginsWith: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunct
   }
   const text = getFilterValue(value);
   const filterText = getFilterValue(extra);
+  const locale = getFilterLocale();
   return text !== undefined && filterText !== undefined &&
-    text.toLocaleLowerCase().indexOf(filterText.toLocaleLowerCase()) === 0;
+    text.toLocaleLowerCase(locale).startsWith(filterText.toLocaleLowerCase(locale));
 };
 
 beginsWith.extra = 'input';
