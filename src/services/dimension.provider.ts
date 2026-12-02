@@ -43,7 +43,7 @@ export function isVirtualXDimension(
 /**
  * Dimension provider
  * Stores dimension information and custom sizes
- * 
+ *
  * @dependsOn ViewportProvider
  */
 export default class DimensionProvider {
@@ -257,11 +257,10 @@ export default class DimensionProvider {
       scrollDimension.logicalScrollSize,
     ); // prevents positions past the logical end
 
-
     /**
      * If viewport sizing is initialized (clientSize and viewportSize are truthy), calculate the offset needed for compressed scroll.
      * Otherwise keep renderOffset at 0, because there is not enough measurement data yet.
-     * 
+     *
      * In normal scrolling, logical and physical coordinates are the same, so offset is 0.
      */
     const renderOffset =

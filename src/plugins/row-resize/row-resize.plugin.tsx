@@ -89,7 +89,10 @@ export class RowResizePlugin extends BasePlugin {
     this.addEventListener('beforesourcesortingapply', this.cancelForDataChange);
     this.addEventListener('beforesortingapply', this.cancelForDataChange);
     this.addEventListener('sortingconfigchanged', this.cancelForDataChange);
-    this.addEventListener(BEFORE_GROUPING_APPLY_EVENT, this.cancelForDataChange);
+    this.addEventListener(
+      BEFORE_GROUPING_APPLY_EVENT,
+      this.cancelForDataChange,
+    );
     this.addEventListener('aftersortingapply', this.scheduleRowDefinitionRemap);
     this.addEventListener('beforefilterapply', this.cancelForDataChange);
     this.addEventListener('afterfilterapply', this.scheduleRowDefinitionRemap);
@@ -119,15 +122,12 @@ export class RowResizePlugin extends BasePlugin {
     const { plugins = [], resizeRow } = this.revogrid;
     const isCorePlugin = this.constructor === RowResizePlugin;
     const hasConfiguredPlugin = plugins.some(
-      plugin =>
+      (plugin) =>
         plugin !== RowResizePlugin &&
         plugin.prototype instanceof RowResizePlugin,
     );
-    const enabled =
-      !isCorePlugin ||
-      (!hasConfiguredPlugin && !!resizeRow);
-    const resizeConfig =
-      typeof resizeRow === 'object' ? resizeRow : undefined;
+    const enabled = !isCorePlugin || (!hasConfiguredPlugin && !!resizeRow);
+    const resizeConfig = typeof resizeRow === 'object' ? resizeRow : undefined;
     const config = isCorePlugin
       ? resolveRowResizeConfig(resizeConfig)
       : this.config;
@@ -168,11 +168,11 @@ export class RowResizePlugin extends BasePlugin {
       return;
     }
     const handle = this.h('div', {
-      'key': `row-resize-${detail.rowType}-${detail.item.itemIndex}`,
-      'class': { [ROW_RESIZE_HANDLE_CLASS]: true },
+      key: `row-resize-${detail.rowType}-${detail.item.itemIndex}`,
+      class: { [ROW_RESIZE_HANDLE_CLASS]: true },
       'data-row-resize-index': detail.item.itemIndex,
       'aria-hidden': 'true',
-      'onPointerDown': (event: PointerEvent) =>
+      onPointerDown: (event: PointerEvent) =>
         this.startResize(event, detail.rowType, detail.item.itemIndex),
     }) as VNode;
     detail.node.$children$ = [...(detail.node.$children$ || []), handle];
@@ -366,11 +366,7 @@ export class RowResizePlugin extends BasePlugin {
     this.providers.dimension.setCustomSizes(active.rowType, currentSizes);
     this.requestBottomAnchor(active);
     const detail = {
-      ...this.eventDetail(
-        active,
-        active.lastEvent,
-        active.startHeight,
-      ),
+      ...this.eventDetail(active, active.lastEvent, active.startHeight),
       reason,
     };
     this.finishGesture();
@@ -474,7 +470,7 @@ export class RowResizePlugin extends BasePlugin {
       return;
     }
     const definitions = this.providers.dimension.getRowDefinitions();
-    const rowDefinitions = definitions.filter(definition => {
+    const rowDefinitions = definitions.filter((definition) => {
       const count = this.pendingSourceCounts.get(definition.type);
       return count === undefined || definition.index < count;
     });
@@ -491,8 +487,8 @@ export class RowResizePlugin extends BasePlugin {
       const items = this.providers.data.stores[rowType].store.get('items');
       const definitions = new Map(
         rowDefinitions
-          .filter(definition => definition.type === rowType)
-          .map(definition => [definition.index, definition.size]),
+          .filter((definition) => definition.type === rowType)
+          .map((definition) => [definition.index, definition.size]),
       );
       const appliedIndexes = this.appliedDefinitionIndexes.get(rowType);
       if (!definitions.size && !appliedIndexes?.size) {
@@ -516,7 +512,7 @@ export class RowResizePlugin extends BasePlugin {
       const sizeKeys = Object.keys(sizes);
       if (
         sizeKeys.length !== Object.keys(currentSizes).length ||
-        sizeKeys.some(index => sizes[index] !== currentSizes[index])
+        sizeKeys.some((index) => sizes[index] !== currentSizes[index])
       ) {
         this.providers.dimension.setCustomSizes(rowType, sizes);
       }

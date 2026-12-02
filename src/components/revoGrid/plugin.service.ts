@@ -41,14 +41,12 @@ export class PluginService implements PluginServiceBase {
 
     // Step 1: Identify plugins to remove, compare new and old plugins
     const pluginsToRemove =
-      prevPlugins?.filter(
-        prevPlugin => !plugins.includes(prevPlugin),
-      ) || [];
+      prevPlugins?.filter((prevPlugin) => !plugins.includes(prevPlugin)) || [];
 
     // Step 2: Remove old plugins
-    pluginsToRemove.forEach(plugin => {
+    pluginsToRemove.forEach((plugin) => {
       const index = this.internalPlugins.findIndex(
-        createdPlugin => createdPlugin instanceof plugin,
+        (createdPlugin) => createdPlugin instanceof plugin,
       );
       if (index !== -1) {
         this.internalPlugins[index].destroy?.();
@@ -57,10 +55,10 @@ export class PluginService implements PluginServiceBase {
     });
 
     // Step 3: Register user plugins
-    plugins?.forEach(userPlugin => {
+    plugins?.forEach((userPlugin) => {
       // check if plugin already exists, if so, skip
       const existingPlugin = this.internalPlugins.some(
-        createdPlugin => createdPlugin instanceof userPlugin,
+        (createdPlugin) => createdPlugin instanceof userPlugin,
       );
       if (existingPlugin) {
         return;
@@ -75,7 +73,7 @@ export class PluginService implements PluginServiceBase {
   getByClass<T extends PluginBaseComponent>(
     pluginClass: new (...args: any[]) => T,
   ): T | undefined {
-    return this.internalPlugins.find(p => p instanceof pluginClass) as
+    return this.internalPlugins.find((p) => p instanceof pluginClass) as
       | T
       | undefined;
   }
@@ -96,7 +94,7 @@ export class PluginService implements PluginServiceBase {
    */
 
   destroy() {
-    this.internalPlugins.forEach(p => p.destroy?.());
+    this.internalPlugins.forEach((p) => p.destroy?.());
     this.internalPlugins = [];
   }
 }

@@ -22,10 +22,7 @@ describe('ColumnService clipboard paste transform', () => {
         { name: 'Alice', role: 'Engineer' },
         { name: 'Ben', role: 'Designer' },
       ],
-      [
-        { prop: 'name' },
-        { prop: 'role' },
-      ],
+      [{ prop: 'name' }, { prop: 'role' }],
     );
 
     const result = service.getTransformedDataToApply({
@@ -47,10 +44,7 @@ describe('ColumnService clipboard paste transform', () => {
         { name: 'Alice', role: 'Engineer' },
         { name: 'Ben', role: 'Designer' },
       ],
-      [
-        { prop: 'name' },
-        { prop: 'role' },
-      ],
+      [{ prop: 'name' }, { prop: 'role' }],
     );
 
     const result = service.getTransformedDataToApply({
@@ -74,10 +68,7 @@ describe('ColumnService clipboard paste transform', () => {
         { name: 'Alice', role: 'Engineer' },
         { name: 'Ben', role: 'Designer' },
       ],
-      [
-        { prop: 'name' },
-        { prop: 'role', readonly: true },
-      ],
+      [{ prop: 'name' }, { prop: 'role', readonly: true }],
     );
 
     const result = service.getTransformedDataToApply({

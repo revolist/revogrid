@@ -1,8 +1,5 @@
 import { h, type VNode, Build, EventEmitter } from '@stencil/core';
-import {
-  DragStartEvent,
-  CellTemplateProp,
-} from '@type';
+import { DragStartEvent, CellTemplateProp } from '@type';
 
 import {
   DRAGGABLE_CLASS,
@@ -17,7 +14,6 @@ interface RenderProps {
   additionalData?: any;
   dragStartCell?: EventEmitter<DragStartEvent>;
 }
-
 
 function renderCell(v: RenderProps) {
   const els: (VNode | string)[] = [];
@@ -47,7 +43,7 @@ function renderCell(v: RenderProps) {
       els.push(
         <span
           class={DRAGGABLE_CLASS}
-          onMouseDown={originalEvent =>
+          onMouseDown={(originalEvent) =>
             v.dragStartCell?.emit({
               originalEvent,
               model: v.schemaModel,
@@ -58,10 +54,8 @@ function renderCell(v: RenderProps) {
         </span>,
       );
     }
-    
-    els.push(`${
-      getCellDataParsed(v.schemaModel.model, v.schemaModel.column)
-    }`);
+
+    els.push(`${getCellDataParsed(v.schemaModel.model, v.schemaModel.column)}`);
   }
   return els;
 }

@@ -30,12 +30,21 @@ export class ColumnOrderHandler {
     });
   }
 
-  start(e: MouseEvent, { dataEl, gridRect, scrollEl, gridEl }: {
-    dataEl: HTMLElement;
-    gridRect: DOMRect;
-    scrollEl: Element;
-    gridEl: Element;
-  }, dir: 'top' | 'left'  = 'left') {
+  start(
+    e: MouseEvent,
+    {
+      dataEl,
+      gridRect,
+      scrollEl,
+      gridEl,
+    }: {
+      dataEl: HTMLElement;
+      gridRect: DOMRect;
+      scrollEl: Element;
+      gridEl: Element;
+    },
+    dir: 'top' | 'left' = 'left',
+  ) {
     gridEl.classList.add(COLUMN_DRAG_CLASS);
     const scrollContainerRect = scrollEl.getBoundingClientRect();
     if (scrollContainerRect) {
@@ -69,7 +78,7 @@ export class ColumnOrderHandler {
   }
 
   render() {
-    const el = this.element = document.createElement('div');
+    const el = (this.element = document.createElement('div'));
     el.classList.add('drag-position-y');
     el.hidden = true;
     return el;

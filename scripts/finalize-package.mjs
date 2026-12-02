@@ -8,7 +8,9 @@ const hydrateManifestUrl = new URL('../hydrate/package.json', import.meta.url);
 const hydrateManifest = JSON.parse(await readFile(hydrateManifestUrl, 'utf8'));
 
 await Promise.all([
-  makeDeclarationImportsPortable(fileURLToPath(new URL('../dist/types', import.meta.url))),
+  makeDeclarationImportsPortable(
+    fileURLToPath(new URL('../dist/types', import.meta.url)),
+  ),
   writeFile(
     hydrateManifestUrl,
     JSON.stringify({ ...hydrateManifest, type: 'commonjs' }, null, 2) + '\n',

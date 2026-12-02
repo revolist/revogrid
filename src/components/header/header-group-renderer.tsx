@@ -17,9 +17,10 @@ export type HeaderGroupRendererProps = {
   onResize?(e: ResizeEvent): void;
 } & Partial<Pick<ResizeProps, 'active'>>;
 
-type KeyedGroupCellProps = CellProps & Partial<ResizeProps> & {
-  key: string;
-};
+type KeyedGroupCellProps = CellProps &
+  Partial<ResizeProps> & {
+    key: string;
+  };
 
 const HeaderGroupRenderer = (
   p: HeaderGroupRendererProps & { accessible?: boolean },

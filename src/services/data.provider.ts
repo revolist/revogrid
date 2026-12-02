@@ -26,7 +26,7 @@ export type RowDataSources = {
 
 /**
  * Data source provider
- * 
+ *
  * @dependsOn DimensionProvider
  */
 
@@ -85,7 +85,15 @@ export class DataProvider {
     return getSourceItem(store, virtualIndex);
   }
 
-  changeOrder({ rowType = 'rgRow', from, to }: { rowType: DimensionRows, from: number; to: number }) {
+  changeOrder({
+    rowType = 'rgRow',
+    from,
+    to,
+  }: {
+    rowType: DimensionRows;
+    from: number;
+    to: number;
+  }) {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
@@ -95,18 +103,15 @@ export class DataProvider {
     // take out
     const toMove = newItemsOrder.splice(
       newItemsOrder.indexOf(prevItems[from]), // get index in proxy
-      1
+      1,
     );
     const targetItem = prevItems[from < to ? to + 1 : to];
-    const targetIndex = targetItem === undefined
-      ? newItemsOrder.length
-      : newItemsOrder.indexOf(targetItem);
+    const targetIndex =
+      targetItem === undefined
+        ? newItemsOrder.length
+        : newItemsOrder.indexOf(targetItem);
     // insert before
-    newItemsOrder.splice(
-      targetIndex,
-      0,
-      ...toMove
-    );
+    newItemsOrder.splice(targetIndex, 0, ...toMove);
     storeService.setData({
       proxyItems: newItemsOrder,
     });
@@ -116,12 +121,17 @@ export class DataProvider {
     this.dimensionProvider.updateSizesPositionByNewDataIndexes(
       rowType,
       newItems,
-      prevItems
+      prevItems,
     );
   }
 
   setCellData(
-    { type, rowIndex, prop, val }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>, 
+    {
+      type,
+      rowIndex,
+      prop,
+      val,
+    }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>,
     mutate = true,
   ) {
     const model = this.getModel(rowIndex, type);
@@ -183,10 +193,7 @@ export class DataProvider {
     store.addTrimmed(trimmed);
     this.dimensionProvider.setTrimmed(trimmed, type);
     if (type === 'rgRow') {
-      this.dimensionProvider.setData(
-        store.store.get('items').length,
-        type,
-      );
+      this.dimensionProvider.setData(store.store.get('items').length, type);
     }
   }
 

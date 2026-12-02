@@ -14,7 +14,5 @@ export function getRangeFillClipboardData(
 export function isClipboardRangeFillEnabled(
   useClipboard: boolean | ClipboardConfig,
 ): boolean {
-  return (
-    typeof useClipboard === 'object' && useClipboard.rangeFill === true
-  );
+  return typeof useClipboard === 'object' && useClipboard.rangeFill === true;
 }

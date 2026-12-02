@@ -141,7 +141,9 @@ export class OrderEditor {
 
   @Method() async clearOrder() {
     this.rowOrderService.clear();
-    this.events.forEach(v => document.removeEventListener(v.name, v.listener));
+    this.events.forEach((v) =>
+      document.removeEventListener(v.name, v.listener),
+    );
     this.events.length = 0;
     this.rowDragEnd.emit({ rowType: this.rowType });
   }

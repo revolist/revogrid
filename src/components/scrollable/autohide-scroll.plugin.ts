@@ -1,12 +1,9 @@
-
-
 /**
  * Autohide overlay scrollbars when scroll is visible only for 1 sec.
  */
 export class AutohideScrollPlugin {
   private autohideScrollTimeout = 0;
-  constructor(private element: HTMLElement) {
-  }
+  constructor(private element: HTMLElement) {}
 
   /**
    * When scroll size updates set it up for autohide

@@ -14,8 +14,9 @@ import {
 } from './helpers';
 
 test.describe('range selection', () => {
-
-  test('does not clear the next row when pasted text ends in CRLF', async ({ page }) => {
+  test('does not clear the next row when pasted text ends in CRLF', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: [{ name: 'Value', prop: 'value' }],
       source: [{ value: 'before' }, { value: 'keep' }],
@@ -27,17 +28,41 @@ test.describe('range selection', () => {
     await expect(dataCell(page, 1, 0)).toHaveText('keep');
   });
 
-  test('preserves the next row after a large terminated text paste', async ({ page }) => {
+  test('preserves the next row after a large terminated text paste', async ({
+    page,
+  }) => {
     const size = 10000;
     await mountGrid(page, {
       columns: [{ name: 'Value', prop: 'value' }],
-      source: Array.from({ length: size + 1 }, (_, id) => ({ id, value: `old-${id}` })),
+      source: Array.from({ length: size + 1 }, (_, id) => ({
+        id,
+        value: `old-${id}`,
+      })),
       range: true,
     });
     await setCellsFocus(page, { x: 0, y: 0 }, { x: 0, y: 0 });
-    await dispatchClipboardEvent(page, 'paste', Array.from({ length: size }, (_, id) => `new-${id}`).join('\r\n') + '\r\n');
-    await expect.poll(() => page.evaluate(() => (document.querySelector('revo-grid') as HTMLRevoGridElement).source?.[9999]?.value)).toBe('new-9999');
-    expect(await page.evaluate(() => (document.querySelector('revo-grid') as HTMLRevoGridElement).source?.[10000])).toEqual({ id: 10000, value: 'old-10000' });
+    await dispatchClipboardEvent(
+      page,
+      'paste',
+      Array.from({ length: size }, (_, id) => `new-${id}`).join('\r\n') +
+        '\r\n',
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (document.querySelector('revo-grid') as HTMLRevoGridElement)
+              .source?.[9999]?.value,
+        ),
+      )
+      .toBe('new-9999');
+    expect(
+      await page.evaluate(
+        () =>
+          (document.querySelector('revo-grid') as HTMLRevoGridElement)
+            .source?.[10000],
+      ),
+    ).toEqual({ id: 10000, value: 'old-10000' });
   });
 
   test('applies pasted values across the selected range', async ({ page }) => {
@@ -189,7 +214,9 @@ test.describe('range selection', () => {
       y1: lastRowIndex,
     });
 
-    const viewportBox = await page.locator(SELECTORS.mainViewport).boundingBox();
+    const viewportBox = await page
+      .locator(SELECTORS.mainViewport)
+      .boundingBox();
     const rangeBox = await page.locator(SELECTORS.selectedRange).boundingBox();
 
     expect(viewportBox).not.toBeNull();
@@ -238,9 +265,11 @@ test.describe('range selection', () => {
       x1: 3,
       y1: rows.length - 1,
     });
-    await expect.poll(() => callGridMethod(page, 'getFocused')).toMatchObject({
-      cell: { x: 1, y: 4 },
-    });
+    await expect
+      .poll(() => callGridMethod(page, 'getFocused'))
+      .toMatchObject({
+        cell: { x: 1, y: 4 },
+      });
     await expect(page.locator(SELECTORS.selectedRange)).toHaveCount(1);
 
     await callGridMethod(page, 'scrollToRow', targetRow);

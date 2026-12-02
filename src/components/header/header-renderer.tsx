@@ -39,7 +39,11 @@ type KeyedResizableElementHTMLAttributes = ResizableElementHTMLAttributes & {
 };
 
 const HeaderRenderer = (
-  p: HeaderRenderProps & { key: string; accessible?: boolean; providers: ProvidersColumns },
+  p: HeaderRenderProps & {
+    key: string;
+    accessible?: boolean;
+    providers: ProvidersColumns;
+  },
 ): ReturnType<typeof h> => {
   const data = p.data;
   const { order, sortable } = data ?? {};
@@ -49,7 +53,8 @@ const HeaderRenderer = (
   const providers = data?.providers ?? p.providers;
   const columnIndex = p.column.itemIndex;
   const range = p.range;
-  const inSelectedRange = !!range && columnIndex >= range.x && columnIndex <= range.x1;
+  const inSelectedRange =
+    !!range && columnIndex >= range.x && columnIndex <= range.x1;
   // ARIA exposes the primary sort column when multiple columns are sorted.
   const ariaSort =
     p.accessible && order && (sortIndex ?? 1) === 1

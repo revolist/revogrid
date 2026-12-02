@@ -38,13 +38,13 @@ export function getViewportMaxCoordinate(
 /**
  * Clamp the viewport coordinate within the valid range.
  * Given a scroll position, pick a safe starting point for rendering visible items.
- * 
+ *
  * Do not use it when you need the exact scroll position for positioning math.
- * 
+ *
  * It does two things:
  * 1. If the coordinate is below 0, use 0.
  * 2. If the coordinate is too close to the very end, pull it back a bit.
- * 
+ *
  * Example:
  *
  * content height: 1000px
@@ -261,11 +261,7 @@ export function recombineByOffset(
     const length = i + offset;
     for (; i < length; i++) {
       const newIndex = lastItem.itemIndex + 1;
-      const size = getItemSize(
-        newIndex,
-        data.sizes,
-        data.originItemSize,
-      );
+      const size = getItemSize(newIndex, data.sizes, data.originItemSize);
 
       // if item overlapped limit break a loop
       if (lastItem.end + size > data.realSize) {
@@ -300,11 +296,7 @@ export function recombineByOffset(
     const end = newRange.end;
     for (let i = 0; i < offset; i++) {
       const newIndex = (firstItem?.itemIndex ?? 0) - 1;
-      const size = getItemSize(
-        newIndex,
-        data.sizes,
-        data.originItemSize,
-      );
+      const size = getItemSize(newIndex, data.sizes, data.originItemSize);
 
       // new item index to recombine
       let newStart = end - i;
@@ -387,9 +379,7 @@ export function isActiveRangeOutsideLastItem(
   return virtualSize + pos > (lastItem?.end ?? 0);
 }
 
-export function getFirstItem(
-  s: ItemsToUpdate,
-) {
+export function getFirstItem(s: ItemsToUpdate) {
   return s.items[s.start];
 }
 

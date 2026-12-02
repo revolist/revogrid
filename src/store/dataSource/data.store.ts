@@ -2,11 +2,7 @@ import findIndex from 'lodash/findIndex';
 import range from 'lodash/range';
 import { createStore } from '@stencil/store';
 
-import {
-  getVisibleItems,
-  Trimmed,
-  trimmedPlugin,
-} from './trimmed.plugin';
+import { getVisibleItems, Trimmed, trimmedPlugin } from './trimmed.plugin';
 import { setStore, Observable } from '../../utils';
 import { proxyPlugin } from './data.proxy';
 import { pendingItemsPlugin } from './data.pending.plugin';
@@ -152,10 +148,7 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
 
     this.store.set(
       'items',
-      getVisibleItems(
-        this.store.get('proxyItems'),
-        this.store.get('trimmed'),
-      ),
+      getVisibleItems(this.store.get('proxyItems'), this.store.get('trimmed')),
     );
   }
 
@@ -196,7 +189,7 @@ export function getVisibleSourceItem(
   store: Observable<DSourceState<any, any>>,
 ) {
   const source = store.get('source');
-  return store.get('items').map(v => source[v]);
+  return store.get('items').map((v) => source[v]);
 }
 
 /**
@@ -214,7 +207,10 @@ export const getSourceItem = <T1 extends GDataType, T2 extends GDimension>(
 /**
  * Get physical index from virtual index
  */
-export const getSourcePhysicalIndex = <T1 extends GDataType, T2 extends GDimension>(
+export const getSourcePhysicalIndex = <
+  T1 extends GDataType,
+  T2 extends GDimension,
+>(
   store: Observable<DSourceState<T1, T2>>,
   virtualIndex: number,
 ) => {

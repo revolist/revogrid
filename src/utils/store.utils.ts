@@ -1,4 +1,3 @@
-
 import { ObservableMap, Subscription } from './store.types';
 
 export type Observable<T> = ObservableMap<T>;
