@@ -103,10 +103,7 @@ export class ExportCsv implements Formatter {
     if (typeof escape === 'undefined') {
       return '';
     }
-    if (
-      escape !== '' &&
-      (force || toEscape.some((i) => escape.indexOf(i) >= 0))
-    ) {
+    if (escape !== '' && (force || toEscape.some((i) => escape.includes(i)))) {
       return `"${escape.replace(escapeRegex, '""')}"`;
     }
 

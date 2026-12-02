@@ -9,11 +9,7 @@ const lt: LogicFunction = function (
   extra?: LogicFunctionExtraParam,
 ) {
   let conditionValue: number;
-  if (
-    typeof value === 'number' &&
-    typeof extra !== 'undefined' &&
-    extra !== null
-  ) {
+  if (typeof value === 'number' && extra !== undefined && extra !== null) {
     conditionValue = parseFloat(extra.toString());
     return value < conditionValue;
   } else {

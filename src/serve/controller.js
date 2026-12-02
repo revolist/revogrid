@@ -204,14 +204,17 @@ globalThis.setTrimmed = function (rows = []) {
  */
 globalThis.exportGrid = function (filename = 'new file') {
   const grid = document.querySelector('revo-grid');
-  grid.getPlugins().then((plugins) => {
-    plugins.forEach((p) => {
-      if (p.exportFile) {
-        const exportPlugin = p;
-        exportPlugin.exportFile({ filename });
-      }
-    });
-  });
+  grid
+    .getPlugins()
+    .then((plugins) => {
+      plugins.forEach((p) => {
+        if (p.exportFile) {
+          const exportPlugin = p;
+          exportPlugin.exportFile({ filename });
+        }
+      });
+    })
+    .catch((error) => console.error('Grid export failed:', error));
 };
 
 let defaultData = {

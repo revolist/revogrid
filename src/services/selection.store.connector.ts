@@ -39,8 +39,8 @@ export class SelectionStoreConnector {
             entity: this.stores[y][x],
             cell: focused,
             position: {
-              x: parseInt(x, 10),
-              y: parseInt(y, 10),
+              x: Number.parseInt(x, 10),
+              y: Number.parseInt(y, 10),
             },
           };
         }
@@ -206,8 +206,8 @@ export class SelectionStoreConnector {
         } else {
           // Update the current store pointer with the active store coordinates
           currentStorePointer = {
-            x: parseInt(x, 10),
-            y: parseInt(y, 10),
+            x: Number.parseInt(x, 10),
+            y: Number.parseInt(y, 10),
           };
         }
       }

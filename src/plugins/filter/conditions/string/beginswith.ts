@@ -20,7 +20,7 @@ const beginsWith: LogicFunction = (
   return (
     text !== undefined &&
     filterText !== undefined &&
-    text.toLocaleLowerCase().indexOf(filterText.toLocaleLowerCase()) === 0
+    text.toLocaleLowerCase().startsWith(filterText.toLocaleLowerCase())
   );
 };
 

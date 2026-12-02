@@ -258,8 +258,8 @@ export class FilterPlugin extends BasePlugin {
 
       for (let t in this.filterByType) {
         // validate filters, if appropriate function present
-        const newTypes = this.filterByType[t].filter(
-          (f) => cfgInlcude.indexOf(f) > -1,
+        const newTypes = this.filterByType[t].filter((f) =>
+          cfgInlcude.includes(f),
         );
         if (newTypes.length) {
           filters[t] = newTypes;

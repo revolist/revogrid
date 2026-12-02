@@ -11,8 +11,13 @@ import {
 } from '@stencil/core';
 import { EDIT_INPUT_WR } from '../../utils/consts';
 import { TextEditor } from './text-editor';
-import { ColumnDataSchemaModel } from '@type';
-import { EditCell, EditorCtr, SaveDataDetails, EditorBase } from '@type';
+import {
+  ColumnDataSchemaModel,
+  EditCell,
+  EditorCtr,
+  SaveDataDetails,
+  EditorBase,
+} from '@type';
 
 import { isEditorCtrConstructible } from './edit.utils';
 

@@ -151,10 +151,9 @@ export function filterOutEmptyGroups(
   const allTrimmed = gatherTrimmedItems(allTrimmedGroups);
   // find is groups are filled
   for (let groupIndex in childrenByGroup) {
-    const hasChidlren =
-      childrenByGroup[groupIndex].filter(
-        (childIndex) => !allTrimmed[childIndex],
-      ).length > 0;
+    const hasChidlren = childrenByGroup[groupIndex].some(
+      (childIndex) => !allTrimmed[childIndex],
+    );
     if (!hasChidlren) {
       trimmedGroup[groupIndex] = true;
     }

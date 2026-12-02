@@ -989,9 +989,9 @@ export class RevoGridComponent {
   /**
    * Get the currently selected Range.
    */
-  @Method() async getSelectedRange(): Promise<
-    (RangeArea & AllDimensionType) | null
-  > {
+  // Stencil public methods must be asynchronous.
+  // prettier-ignore
+  @Method() async getSelectedRange(): Promise<(RangeArea & AllDimensionType) | null> { // NOSONAR
     return this.viewport?.getSelectedRange() ?? null;
   }
 

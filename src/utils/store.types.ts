@@ -18,12 +18,10 @@ export interface OnHandler<StoreType> {
   (eventName: 'dispose', callback: DisposeEventHandler): () => void;
   (eventName: 'reset', callback: ResetEventHandler): () => void;
 }
-export interface OnChangeHandler<StoreType> {
-  <Key extends keyof StoreType>(
-    propName: Key,
-    cb: (newValue: StoreType[Key]) => void,
-  ): () => void;
-}
+export type OnChangeHandler<StoreType> = <Key extends keyof StoreType>(
+  propName: Key,
+  cb: (newValue: StoreType[Key]) => void,
+) => () => void;
 export interface Subscription<StoreType> {
   dispose?(): void;
   get?<KeyFromStoreType extends keyof StoreType>(key: KeyFromStoreType): void;

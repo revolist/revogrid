@@ -359,10 +359,7 @@ export default class ViewportService {
     rowType: DimensionRows,
   ): Cell | undefined {
     const stores = this.config.selectionStoreConnector.storesByType;
-    if (
-      typeof stores[colType] === 'undefined' ||
-      typeof stores[rowType] === 'undefined'
-    ) {
+    if (stores[colType] === undefined || stores[rowType] === undefined) {
       return;
     }
     return {

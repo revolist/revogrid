@@ -19,16 +19,14 @@ import { type DSourceState, getSourceItem } from '@store';
 import RowRenderer, { PADDING_DEPTH } from './row-renderer';
 import GroupingRowRenderer from '../../plugins/groupingRow/grouping.row.renderer';
 import { isGrouping } from '../../plugins/groupingRow/grouping.service';
+import { RowHighlightPlugin } from './row-highlight.plugin';
+import { convertVNodeToHTML } from '../vnode/vnode.utils';
+import { CellRenderer } from './cell-renderer';
 import type {
   AllDimensionType,
   CellTemplateProp,
   DimensionCols,
   DimensionRows,
-} from '@type';
-import { RowHighlightPlugin } from './row-highlight.plugin';
-import { convertVNodeToHTML } from '../vnode/vnode.utils';
-import { CellRenderer } from './cell-renderer';
-import type {
   ViewportState,
   DimensionSettingsState,
   BeforeRowRenderEvent,

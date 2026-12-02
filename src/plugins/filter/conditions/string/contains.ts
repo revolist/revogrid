@@ -19,8 +19,7 @@ const contains: LogicFunction = (
     const text = getFilterValue(value);
     return (
       text !== undefined &&
-      text.toLocaleLowerCase().indexOf(extra.toString().toLocaleLowerCase()) >
-        -1
+      text.toLocaleLowerCase().includes(extra.toString().toLocaleLowerCase())
     );
   }
   return true;
