@@ -221,6 +221,8 @@ jobs:
   update_submodules:
     needs: publish
     runs-on: ubuntu-latest
+    env:
+      npm_config_prefer_online: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -229,6 +231,10 @@ jobs:
           ref: main
           path: ./actions
           token: ${{ secrets.REPO_TOKEN }}
+      - name: Wait for npm registry availability
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: bash scripts/ci/wait-for-npm-version.sh "$RELEASE_TAG"
       - name: Update submodules
         uses: ./actions/update-submodules
         with:
