@@ -5,5 +5,5 @@ export * from './viewport.store';
 export * from './viewport.helpers';
 
 export type ViewportStoreCollection = {
-    [T in MultiDimensionType]: ViewportStore;
+  [T in MultiDimensionType]: ViewportStore;
 };

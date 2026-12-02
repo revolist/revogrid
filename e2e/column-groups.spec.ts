@@ -55,7 +55,9 @@ test.describe('column groups', () => {
     await expectChildHeaderUnderGroup(page, 'child-city', 'group-details');
   });
 
-  test('keeps first data row editable below deep column groups', async ({ page }) => {
+  test('keeps first data row editable below deep column groups', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 501, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 502, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -104,7 +106,7 @@ test.describe('column groups', () => {
     const firstCell = dataCell(page, 0, 1);
     await expect(firstCell).toHaveText('Alice');
 
-    const layout = await firstCell.evaluate(element => {
+    const layout = await firstCell.evaluate((element) => {
       const header = document.querySelector('revo-grid revogr-header');
       const cellRect = element.getBoundingClientRect();
       const headerRect = header?.getBoundingClientRect();
@@ -116,7 +118,7 @@ test.describe('column groups', () => {
 
     expect(layout.cellTop).toBeGreaterThanOrEqual(layout.headerBottom);
 
-    const hitTarget = await firstCell.evaluate(element => {
+    const hitTarget = await firstCell.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const target = document.elementFromPoint(
         rect.left + rect.width / 2,
@@ -125,8 +127,14 @@ test.describe('column groups', () => {
       return {
         tagName: target?.tagName,
         className: target instanceof HTMLElement ? target.className : '',
-        dataRow: target instanceof HTMLElement ? target.getAttribute('data-rgrow') : null,
-        dataCol: target instanceof HTMLElement ? target.getAttribute('data-rgcol') : null,
+        dataRow:
+          target instanceof HTMLElement
+            ? target.getAttribute('data-rgrow')
+            : null,
+        dataCol:
+          target instanceof HTMLElement
+            ? target.getAttribute('data-rgcol')
+            : null,
       };
     });
 
@@ -143,7 +151,9 @@ test.describe('column groups', () => {
     await expect(page.locator(SELECTORS.editInput)).toBeVisible();
   });
 
-  test('virtualizes one-child group headers with the visible column window', async ({ page }) => {
+  test('virtualizes one-child group headers with the visible column window', async ({
+    page,
+  }) => {
     const groupCount = 120;
     const colSize = 90;
     const columns = buildOneChildGroupColumns(groupCount, colSize);
@@ -170,7 +180,9 @@ test.describe('column groups', () => {
     await expectCountLessThan(groupCells, groupCount);
   });
 
-  test('virtualizes nested group headers at each grouping level', async ({ page }) => {
+  test('virtualizes nested group headers at each grouping level', async ({
+    page,
+  }) => {
     const columns = buildNestedGroupColumns();
     const leafProps = flattenLeafProps(columns);
 
@@ -198,7 +210,9 @@ test.describe('column groups', () => {
     await expectCountLessThan(groupCells, 60);
   });
 
-  test('keeps partially overlapping multi-level group headers while virtualizing hidden children', async ({ page }) => {
+  test('keeps partially overlapping multi-level group headers while virtualizing hidden children', async ({
+    page,
+  }) => {
     const columns = buildNestedGroupColumns();
 
     await mountGrid(page, {
@@ -223,7 +237,9 @@ test.describe('column groups', () => {
     await expectCountLessThan(groupCells, 10);
   });
 
-  test('resizes every child in a partially visible grouped column span', async ({ page }) => {
+  test('resizes every child in a partially visible grouped column span', async ({
+    page,
+  }) => {
     const columns = buildNestedGroupColumns();
 
     await mountGrid(page, {
@@ -251,7 +267,9 @@ test.describe('column groups', () => {
         }
       });
       grid.addEventListener('headerresize', (event: Event) => {
-        state.__resizeDetail = (event as CustomEvent<Record<string, number>>).detail;
+        state.__resizeDetail = (
+          event as CustomEvent<Record<string, number>>
+        ).detail;
       });
     });
 
@@ -268,20 +286,30 @@ test.describe('column groups', () => {
       const state = globalThis as typeof globalThis & {
         __resizeDetail?: Record<string, number>;
       };
-      return Object.keys(state.__resizeDetail || {}).map(Number).sort((a, b) => a - b);
+      return Object.keys(state.__resizeDetail || {})
+        .map(Number)
+        .sort((a, b) => a - b);
     });
 
-    expect(resizedIndexes).toEqual(Array.from({ length: 12 }, (_, index) => index));
+    expect(resizedIndexes).toEqual(
+      Array.from({ length: 12 }, (_, index) => index),
+    );
   });
 
-  test('virtualizes grouped columns when mixed with regular columns', async ({ page }) => {
+  test('virtualizes grouped columns when mixed with regular columns', async ({
+    page,
+  }) => {
     const colSize = 80;
     const columns: ColumnData = [
       { prop: 'rowId', name: 'Row ID', size: colSize },
       ...buildOneChildGroupColumns(80, colSize),
       { prop: 'notes', name: 'Notes', size: colSize },
     ];
-    const source = buildRows(2, ['rowId', ...flattenLeafProps(columns), 'notes']);
+    const source = buildRows(2, [
+      'rowId',
+      ...flattenLeafProps(columns),
+      'notes',
+    ]);
 
     await mountGrid(page, {
       width: 400,
@@ -304,7 +332,9 @@ test.describe('column groups', () => {
     await expectCountLessThan(groupCells, 80);
   });
 
-  test('keeps grouped column viewport indexes contiguous after column move', async ({ page }) => {
+  test('keeps grouped column viewport indexes contiguous after column move', async ({
+    page,
+  }) => {
     const colSize = 80;
     const columns = buildOneChildGroupColumns(40, colSize);
 
@@ -326,11 +356,18 @@ test.describe('column groups', () => {
     expect(fromBox).not.toBeNull();
     expect(toBox).not.toBeNull();
 
-    await page.mouse.move(fromBox!.x + fromBox!.width / 2, fromBox!.y + fromBox!.height / 2);
+    await page.mouse.move(
+      fromBox!.x + fromBox!.width / 2,
+      fromBox!.y + fromBox!.height / 2,
+    );
     await page.mouse.down();
-    await page.mouse.move(toBox!.x + toBox!.width - 4, toBox!.y + toBox!.height / 2, {
-      steps: 14,
-    });
+    await page.mouse.move(
+      toBox!.x + toBox!.width - 4,
+      toBox!.y + toBox!.height / 2,
+      {
+        steps: 14,
+      },
+    );
     await page.mouse.up();
     await page.waitForChanges();
 
@@ -340,7 +377,9 @@ test.describe('column groups', () => {
     await expectCountLessThan(groupHeaderCells(page), 40);
   });
 
-  test('keeps grouped column viewport indexes contiguous after column source trim', async ({ page }) => {
+  test('keeps grouped column viewport indexes contiguous after column source trim', async ({
+    page,
+  }) => {
     const colSize = 80;
     const columns = buildOneChildGroupColumns(40, colSize);
 
@@ -352,13 +391,16 @@ test.describe('column groups', () => {
       source: buildRows(2, flattenLeafProps(columns)),
     });
 
-    await page.evaluate((trimmedColumns: ColumnData) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid was not created');
-      }
-      grid.columns = trimmedColumns;
-    }, columns.filter((_, index) => index !== 2 && index !== 7));
+    await page.evaluate(
+      (trimmedColumns: ColumnData) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid was not created');
+        }
+        grid.columns = trimmedColumns;
+      },
+      columns.filter((_, index) => index !== 2 && index !== 7),
+    );
     await page.waitForChanges();
 
     const visibleIndexes = await getVisibleColumnItemIndexes(page);
@@ -367,7 +409,9 @@ test.describe('column groups', () => {
     await expectCountLessThan(groupHeaderCells(page), 40);
   });
 
-  test('keeps large grouped timelines bounded to the visible group header DOM', async ({ page }) => {
+  test('keeps large grouped timelines bounded to the visible group header DOM', async ({
+    page,
+  }) => {
     const days = 365 * 5;
     const metricsPerDay = 3;
     const colSize = 64;
@@ -393,10 +437,14 @@ test.describe('column groups', () => {
     await expect(groupCells.filter({ hasText: 'Day 1600' })).toHaveCount(1);
     await expect(groupCells.filter({ hasText: 'Day 0000' })).toHaveCount(0);
     await expectCountLessThan(groupCells, 20);
-    expect(Math.abs((await groupCells.count()) - initialGroupCellCount)).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs((await groupCells.count()) - initialGroupCellCount),
+    ).toBeLessThanOrEqual(2);
   });
 
-  test('keeps pinned group headers fully rendered because pinned columns are not virtualized', async ({ page }) => {
+  test('keeps pinned group headers fully rendered because pinned columns are not virtualized', async ({
+    page,
+  }) => {
     const columns: ColumnData = [
       ...Array.from({ length: 3 }, (_, index) => ({
         name: `Pinned ${index}`,
@@ -419,19 +467,37 @@ test.describe('column groups', () => {
       source: buildRows(2, flattenLeafProps(columns)),
     });
 
-    const pinnedGroupCells = groupHeaderCells(page, SELECTORS.pinnedStartViewport);
+    const pinnedGroupCells = groupHeaderCells(
+      page,
+      SELECTORS.pinnedStartViewport,
+    );
     await expect(pinnedGroupCells).toHaveCount(3);
-    await expect(pinnedGroupCells.filter({ hasText: 'Pinned 0' })).toHaveCount(1);
-    await expect(pinnedGroupCells.filter({ hasText: 'Pinned 1' })).toHaveCount(1);
-    await expect(pinnedGroupCells.filter({ hasText: 'Pinned 2' })).toHaveCount(1);
+    await expect(pinnedGroupCells.filter({ hasText: 'Pinned 0' })).toHaveCount(
+      1,
+    );
+    await expect(pinnedGroupCells.filter({ hasText: 'Pinned 1' })).toHaveCount(
+      1,
+    );
+    await expect(pinnedGroupCells.filter({ hasText: 'Pinned 2' })).toHaveCount(
+      1,
+    );
 
     await scrollToCell(page, 80 * 20, 0);
 
-    const scrolledPinnedGroupCells = groupHeaderCells(page, SELECTORS.pinnedStartViewport);
+    const scrolledPinnedGroupCells = groupHeaderCells(
+      page,
+      SELECTORS.pinnedStartViewport,
+    );
     await expect(scrolledPinnedGroupCells).toHaveCount(3);
-    await expect(scrolledPinnedGroupCells.filter({ hasText: 'Pinned 0' })).toHaveCount(1);
-    await expect(scrolledPinnedGroupCells.filter({ hasText: 'Pinned 1' })).toHaveCount(1);
-    await expect(scrolledPinnedGroupCells.filter({ hasText: 'Pinned 2' })).toHaveCount(1);
+    await expect(
+      scrolledPinnedGroupCells.filter({ hasText: 'Pinned 0' }),
+    ).toHaveCount(1);
+    await expect(
+      scrolledPinnedGroupCells.filter({ hasText: 'Pinned 1' }),
+    ).toHaveCount(1);
+    await expect(
+      scrolledPinnedGroupCells.filter({ hasText: 'Pinned 2' }),
+    ).toHaveCount(1);
   });
 });
 
@@ -440,21 +506,31 @@ function groupHeaderCells(page: E2EPage, viewport = SELECTORS.mainViewport) {
 }
 
 async function getVisibleColumnItemIndexes(page: E2EPage): Promise<number[]> {
-  const indexes = await page.locator(SELECTORS.actualHeaderCells).evaluateAll(cells =>
-    cells.map(cell => Number((cell as HTMLElement).dataset.rgcol)),
-  );
+  const indexes = await page
+    .locator(SELECTORS.actualHeaderCells)
+    .evaluateAll((cells) =>
+      cells.map((cell) => Number((cell as HTMLElement).dataset.rgcol)),
+    );
   return indexes.filter(Number.isFinite);
 }
 
 function isContiguous(indexes: number[]) {
-  return indexes.every((index, offset) => offset === 0 || index === indexes[offset - 1] + 1);
+  return indexes.every(
+    (index, offset) => offset === 0 || index === indexes[offset - 1] + 1,
+  );
 }
 
-async function expectCountLessThan(locator: ReturnType<typeof groupHeaderCells>, expected: number) {
+async function expectCountLessThan(
+  locator: ReturnType<typeof groupHeaderCells>,
+  expected: number,
+) {
   await expect.poll(() => locator.count()).toBeLessThan(expected);
 }
 
-function buildOneChildGroupColumns(groupCount: number, size: number): ColumnData {
+function buildOneChildGroupColumns(
+  groupCount: number,
+  size: number,
+): ColumnData {
   return Array.from({ length: groupCount }, (_, index) => {
     const label = String(index).padStart(3, '0');
     return {
@@ -485,7 +561,11 @@ function buildNestedGroupColumns(): ColumnData {
   }));
 }
 
-function buildDailyMetricGroupColumns(days: number, metricsPerDay: number, size: number): ColumnData {
+function buildDailyMetricGroupColumns(
+  days: number,
+  metricsPerDay: number,
+  size: number,
+): ColumnData {
   return Array.from({ length: days }, (_, dayIndex) => {
     const day = String(dayIndex).padStart(4, '0');
     return {
@@ -500,7 +580,7 @@ function buildDailyMetricGroupColumns(days: number, metricsPerDay: number, size:
 }
 
 function flattenLeafProps(columns: ColumnData): string[] {
-  return columns.flatMap(column => {
+  return columns.flatMap((column) => {
     if ('children' in column && Array.isArray(column.children)) {
       return flattenLeafProps(column.children);
     }

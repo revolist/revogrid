@@ -1,7 +1,6 @@
 import KeyCodesEnum, { codesLetter, keyValues } from './key.codes';
 import OsPlatform from './platform';
 
-
 export function isMetaKey(code: number): boolean {
   const keys: KeyCodesEnum[] = [
     KeyCodesEnum.ARROW_DOWN,

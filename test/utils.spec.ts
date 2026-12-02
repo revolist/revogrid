@@ -1,6 +1,14 @@
-import { generateHeader, generateHeaderByCount } from '../src/utils/header.utils';
+import {
+  generateHeader,
+  generateHeaderByCount,
+} from '../src/utils/header.utils';
 import { calculateRowHeaderSize } from '../src/utils/row-header-utils';
-import { range, findPositionInArray, pushSorted, mergeSortedArray } from '../src/utils';
+import {
+  range,
+  findPositionInArray,
+  pushSorted,
+  mergeSortedArray,
+} from '../src/utils';
 
 // ---------------------------------------------------------------------------
 // generateHeader
@@ -127,7 +135,7 @@ describe('pushSorted', () => {
     const arr = [{ score: 5 }, { score: 1 }];
     const inserted = { score: 3 };
     pushSorted(arr, inserted, (a, b) => b.score - a.score);
-    expect(arr.map(item => item.score)).toEqual([5, 3, 1]);
+    expect(arr.map((item) => item.score)).toEqual([5, 3, 1]);
     expect(arr[1]).toBe(inserted);
   });
 
@@ -140,7 +148,7 @@ describe('pushSorted', () => {
   it('[1,3,5] + insert duplicate 3 → array length grows to 4 with two 3s', () => {
     const arr = [1, 3, 5];
     pushSorted(arr, 3, numCompare);
-    expect(arr.filter(v => v === 3)).toHaveLength(2);
+    expect(arr.filter((v) => v === 3)).toHaveLength(2);
     expect(arr).toHaveLength(4);
   });
 });
@@ -171,6 +179,6 @@ describe('mergeSortedArray', () => {
       [{ v: 2 }, { v: 4 }],
       (a, b) => a.v < b.v,
     );
-    expect(result.map(r => r.v)).toEqual([1, 2, 3, 4]);
+    expect(result.map((r) => r.v)).toEqual([1, 2, 3, 4]);
   });
 });

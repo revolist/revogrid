@@ -8,7 +8,7 @@ import { BasePlugin } from './base.plugin';
 export class AutoAddRowsPlugin extends BasePlugin {
   constructor(revogrid: HTMLRevoGridElement, providers: PluginProviders) {
     super(revogrid, providers);
-    this.addEventListener('beforepasteapply', evt =>
+    this.addEventListener('beforepasteapply', (evt) =>
       this.handleBeforePasteApply(evt),
     );
   }
@@ -47,7 +47,7 @@ export class AutoAddRowsPlugin extends BasePlugin {
 
       const items = [
         ...this.providers.data.stores.rgRow.store.get('source'),
-        ...event.detail.newRows.map(j => j.data),
+        ...event.detail.newRows.map((j) => j.data),
       ];
 
       this.providers.data.setData(items);

@@ -145,9 +145,10 @@ export class Clipboard {
     }
     const clipboardData = this.getData(e);
     const isHTML = !!clipboardData?.types?.includes('text/html');
-    const data = (isHTML
-      ? clipboardData?.getData('text/html')
-      : clipboardData?.getData('text')) || '';
+    const data =
+      (isHTML
+        ? clipboardData?.getData('text/html')
+        : clipboardData?.getData('text')) || '';
     const dataText = clipboardData?.getData('text') || '';
 
     const beforePaste = this.beforePaste.emit({
@@ -262,7 +263,7 @@ export class Clipboard {
     return data
       .map((rgRow, rowIndex) =>
         rgRow
-          .map(value => {
+          .map((value) => {
             const text = value == null ? '' : String(value);
             // A final one-cell blank row otherwise looks like a row terminator.
             if (
@@ -320,7 +321,7 @@ export class Clipboard {
       return null;
     }
     for (const rgRow of Array.from(table.rows)) {
-      result.push(Array.from(rgRow.cells).map(cell => cell.innerText));
+      result.push(Array.from(rgRow.cells).map((cell) => cell.innerText));
     }
     return result;
   }

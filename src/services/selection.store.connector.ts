@@ -39,8 +39,8 @@ export class SelectionStoreConnector {
             entity: this.stores[y][x],
             cell: focused,
             position: {
-              x: parseInt(x, 10),
-              y: parseInt(y, 10),
+              x: Number.parseInt(x, 10),
+              y: Number.parseInt(y, 10),
             },
           };
         }
@@ -95,7 +95,7 @@ export class SelectionStoreConnector {
     }
     this.stores[y][x] = store = new SelectionStore();
     // proxy update, column store trigger only range area
-    store.onChange('range', c => {
+    store.onChange('range', (c) => {
       this.columnStores[x].setRangeArea(c);
       this.rowStores[y].setRangeArea(c);
     });
@@ -138,7 +138,7 @@ export class SelectionStoreConnector {
 
   /**
    * Sets the next focus cell before the current one.
-   * 
+   *
    * @param focus - The cell to set as the next focus.
    */
   beforeNextFocusCell(focus: Cell) {
@@ -149,7 +149,9 @@ export class SelectionStoreConnector {
 
     // Get the next store based on the current focus and the last cell.
     const lastCell = this.focusedStore.entity.store.get('lastCell');
-    const next = lastCell && this.getNextStore(focus, this.focusedStore.position, lastCell);
+    const next =
+      lastCell &&
+      this.getNextStore(focus, this.focusedStore.position, lastCell);
 
     // Set the next focus cell in the store.
     next?.store?.setNextFocus({ ...focus, ...next.item });
@@ -168,7 +170,8 @@ export class SelectionStoreConnector {
 
     // check for the focus in nearby store/viewport
     const lastCell = store.store.get('lastCell');
-    const next = lastCell && this.getNextStore(focus, currentStorePointer, lastCell);
+    const next =
+      lastCell && this.getNextStore(focus, currentStorePointer, lastCell);
 
     // if next store present - update
     if (next?.store) {
@@ -179,7 +182,7 @@ export class SelectionStoreConnector {
 
     if (lastCell) {
       focus = cropCellToMax(focus, lastCell);
-      end = cropCellToMax(end, lastCell);  
+      end = cropCellToMax(end, lastCell);
     }
     store.setFocus(focus, end);
     return focus;
@@ -202,9 +205,9 @@ export class SelectionStoreConnector {
           s.clearFocus();
         } else {
           // Update the current store pointer with the active store coordinates
-          currentStorePointer = { 
-            x: parseInt(x, 10), 
-            y: parseInt(y, 10) 
+          currentStorePointer = {
+            x: Number.parseInt(x, 10),
+            y: Number.parseInt(y, 10),
           };
         }
       }
@@ -218,11 +221,7 @@ export class SelectionStoreConnector {
    * If the next store exists, returns an object with the next store and the item in the new store.
    * If the next store does not exist, returns null.
    */
-  getNextStore(
-    focus: Cell,
-    currentStorePointer: Cell,
-    lastCell: Cell,
-  ) {
+  getNextStore(focus: Cell, currentStorePointer: Cell, lastCell: Cell) {
     // item in new store
     const nextItem: Partial<Cell> | null = nextCell(focus, lastCell);
 
@@ -335,7 +334,11 @@ export class SelectionStoreConnector {
         delete this.storesByType[previousType];
       }
     }
-    if (typeof previousX === 'number' && previousX !== x && this.storesXToType[previousX] === type) {
+    if (
+      typeof previousX === 'number' &&
+      previousX !== x &&
+      this.storesXToType[previousX] === type
+    ) {
       delete this.storesXToType[previousX];
       shouldClearFocus = true;
     }

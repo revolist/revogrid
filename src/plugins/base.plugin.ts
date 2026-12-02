@@ -1,7 +1,6 @@
 import { h } from '@stencil/core';
 import type { PluginProviders, PluginBaseComponent } from '../types';
 
-
 export type WatchConfig = { immediate: boolean };
 
 /**
@@ -16,7 +15,10 @@ export class BasePlugin implements PluginBaseComponent {
     eventName: string;
     callback: (...args: any[]) => void;
   }> = [];
-  constructor(public revogrid: HTMLRevoGridElement, public providers: PluginProviders) {}
+  constructor(
+    public revogrid: HTMLRevoGridElement,
+    public providers: PluginProviders,
+  ) {}
   /**
    *
    * @param eventName - event name to subscribe to in revo-grid component (e.g. 'beforeheaderclick')
@@ -24,7 +26,10 @@ export class BasePlugin implements PluginBaseComponent {
    */
   addEventListener<K extends keyof HTMLRevoGridElementEventMap>(
     eventName: K,
-    callback: (this: BasePlugin, e: CustomEvent<HTMLRevoGridElementEventMap[K]>) => void,
+    callback: (
+      this: BasePlugin,
+      e: CustomEvent<HTMLRevoGridElementEventMap[K]>,
+    ) => void,
   ) {
     this.revogrid.addEventListener(eventName as string, callback);
     this.subscriptions[eventName as string] = callback;
@@ -49,7 +54,10 @@ export class BasePlugin implements PluginBaseComponent {
   ) {
     const nativeValueDesc =
       Object.getOwnPropertyDescriptor(this.revogrid, prop) ||
-      Object.getOwnPropertyDescriptor(this.revogrid.constructor.prototype, prop);
+      Object.getOwnPropertyDescriptor(
+        this.revogrid.constructor.prototype,
+        prop,
+      );
 
     // Overwrite property descriptor for this instance
     Object.defineProperty(this.revogrid, prop, {
@@ -69,7 +77,11 @@ export class BasePlugin implements PluginBaseComponent {
       },
     });
     if (immediate) {
-      callback(nativeValueDesc?.get ? nativeValueDesc.get.call(this.revogrid) : nativeValueDesc?.value);
+      callback(
+        nativeValueDesc?.get
+          ? nativeValueDesc.get.call(this.revogrid)
+          : nativeValueDesc?.value,
+      );
     }
   }
 
@@ -79,7 +91,7 @@ export class BasePlugin implements PluginBaseComponent {
    */
   removeEventListener(eventName: string) {
     this.eventSubscriptions
-      .filter(subscription => subscription.eventName === eventName)
+      .filter((subscription) => subscription.eventName === eventName)
       .forEach(({ callback }) =>
         this.revogrid.removeEventListener(eventName, callback),
       );
@@ -118,4 +130,4 @@ export class BasePlugin implements PluginBaseComponent {
   }
 }
 
-export type GridPlugin = (typeof BasePlugin);
+export type GridPlugin = typeof BasePlugin;

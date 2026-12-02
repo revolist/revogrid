@@ -58,15 +58,19 @@ export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
-    this.store.use(trimmedPlugin({
-      store: this.store,
-      // Trim projections are already normalized and own their map identity.
-      setSizes: sizes => this.applyDimensionSize(sizes),
-    }));
-    this.store.use(recalculateRealSizePlugin({
-      store: this.store,
-      setStore: this.setStore.bind(this),
-    }));
+    this.store.use(
+      trimmedPlugin({
+        store: this.store,
+        // Trim projections are already normalized and own their map identity.
+        setSizes: (sizes) => this.applyDimensionSize(sizes),
+      }),
+    );
+    this.store.use(
+      recalculateRealSizePlugin({
+        store: this.store,
+        setStore: this.setStore.bind(this),
+      }),
+    );
   }
 
   getCurrentState(): DimensionSettingsState {
@@ -121,9 +125,12 @@ export class DimensionStore {
     });
   }
 
-  updateSizesPositionByIndexes(newItemsOrder: number[], prevItemsOrder: number[] = []) {
+  updateSizesPositionByIndexes(
+    newItemsOrder: number[],
+    prevItemsOrder: number[] = [],
+  ) {
     // Move custom sizes to new order
-    const customSizes = {...this.store.get('sizes')};
+    const customSizes = { ...this.store.get('sizes') };
     if (!Object.keys(customSizes).length) {
       return;
     }
@@ -141,13 +148,15 @@ export class DimensionStore {
 
     newItemsOrder.forEach((physIndex, virtIndex) => {
       const indices = originalIndices[physIndex]; // Get all original indices for this value
-      
+
       if (indices && indices.length > 0) {
         const originalIndex = indices.shift(); // Get the first available original index
 
-        if (originalIndex !== undefined &&
+        if (
+          originalIndex !== undefined &&
           originalIndex !== virtIndex &&
-            typeof customSizes[originalIndex] === 'number') {
+          typeof customSizes[originalIndex] === 'number'
+        ) {
           newSizes[virtIndex] = customSizes[originalIndex];
           delete customSizes[originalIndex];
         }

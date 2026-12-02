@@ -17,9 +17,7 @@ export function getRangeFillClipboardData(
 export function isClipboardRangeFillEnabled(
   useClipboard: boolean | ClipboardConfig,
 ): boolean {
-  return (
-    typeof useClipboard === 'object' && useClipboard.rangeFill === true
-  );
+  return typeof useClipboard === 'object' && useClipboard.rangeFill === true;
 }
 
 function trimTrailingEmptyClipboardRows(data: string[][]): string[][] {
@@ -31,5 +29,5 @@ function trimTrailingEmptyClipboardRows(data: string[][]): string[][] {
 }
 
 function isEmptyClipboardRow(row: string[] | undefined): boolean {
-  return !row || row.every(cell => cell === '');
+  return !row || row.every((cell) => cell === '');
 }

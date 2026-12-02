@@ -68,7 +68,7 @@ export function observeScopedGrid(
         return;
       }
       void readiness.then(
-        isReady => {
+        (isReady) => {
           waiting.delete(grid);
           if (isReady && active && candidates.includes(grid) && owns(grid)) {
             ready.add(grid);
@@ -100,11 +100,7 @@ export function observeScopedGrid(
   };
   const onReady = (event: Event) => {
     const grid = event.target;
-    if (
-      !isElement(grid) ||
-      grid.localName !== gridSelector ||
-      !owns(grid)
-    ) {
+    if (!isElement(grid) || grid.localName !== gridSelector || !owns(grid)) {
       return;
     }
     scan();
@@ -120,14 +116,13 @@ export function observeScopedGrid(
       });
     }
   };
-  const observer = new win.MutationObserver(records => {
+  const observer = new win.MutationObserver((records) => {
     for (const record of records) {
       // Grid rendering and virtualization produce frequent internal mutations.
       // A directly inserted/removed grid or scope still triggers discovery.
-      const target =
-        isElement(record.target)
-          ? record.target
-          : record.target.parentElement;
+      const target = isElement(record.target)
+        ? record.target
+        : record.target.parentElement;
       const controlHost = target?.closest(controlHostSelector);
       if (controlHost && host.contains(controlHost)) {
         continue;
@@ -137,7 +132,7 @@ export function observeScopedGrid(
       const relevant = [
         ...Array.from(record.addedNodes),
         ...Array.from(record.removedNodes),
-      ].some(node => {
+      ].some((node) => {
         if (!isElement(node)) {
           return false;
         }

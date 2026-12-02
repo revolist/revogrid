@@ -14,7 +14,14 @@ export class OrdererService {
   text?: HTMLElement;
   draggable?: HTMLElement;
 
-  start(parent: HTMLElement, { pos, text, event }: { pos: PositionItem; text: string; event: MouseEvent }) {
+  start(
+    parent: HTMLElement,
+    {
+      pos,
+      text,
+      event,
+    }: { pos: PositionItem; text: string; event: MouseEvent },
+  ) {
     const { top } = parent.getBoundingClientRect();
     this.parentY = top;
     if (this.text) {
@@ -50,12 +57,12 @@ const OrderRenderer = ({ ref }: Props): VNode[] => {
   const service = new OrdererService();
   ref(service);
   return (
-    <div class="draggable-wrapper hidden" ref={e => (service.el = e)}>
-      <div class="draggable" ref={el => (service.draggable = el)}>
+    <div class="draggable-wrapper hidden" ref={(e) => (service.el = e)}>
+      <div class="draggable" ref={(el) => (service.draggable = el)}>
         <span class="revo-alt-icon" />
-        <span ref={e => (service.text = e)} />
+        <span ref={(e) => (service.text = e)} />
       </div>
-      <div class="drag-position" ref={e => (service.rgRow = e)} />
+      <div class="drag-position" ref={(e) => (service.rgRow = e)} />
     </div>
   );
 };

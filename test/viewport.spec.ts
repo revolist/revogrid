@@ -1,5 +1,10 @@
 import { type VirtualPositionItem, type ViewportStateItems } from '../src';
-import { getFirstItem, getItems, getLastItem, recombineByOffset } from '../src/store/vp/viewport.helpers';
+import {
+  getFirstItem,
+  getItems,
+  getLastItem,
+  recombineByOffset,
+} from '../src/store/vp/viewport.helpers';
 
 type ItemsToUpdate = Pick<ViewportStateItems, 'items' | 'start' | 'end'>;
 

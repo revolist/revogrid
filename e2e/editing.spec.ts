@@ -39,7 +39,9 @@ test.describe('editing', () => {
     await expect(dataCell(page, 1, 1)).toHaveText('Ben');
   });
 
-  test('cancels a pending edit when the application replaces its target during beforeedit', async ({ page }) => {
+  test('cancels a pending edit when the application replaces its target during beforeedit', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Removed', role: 'Engineer' },
       { id: 2, name: 'Neighbor', role: 'Designer' },
@@ -53,12 +55,16 @@ test.describe('editing', () => {
       columns: buildColumns([{ prop: 'name' }, { prop: 'role' }]),
       source,
     });
-    await page.evaluate(nextSource => {
+    await page.evaluate((nextSource) => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
-      grid.addEventListener('beforeedit', event => {
-        event.preventDefault();
-        grid.source = nextSource;
-      }, { once: true });
+      grid.addEventListener(
+        'beforeedit',
+        (event) => {
+          event.preventDefault();
+          grid.source = nextSource;
+        },
+        { once: true },
+      );
     }, replacement);
 
     await editCellValue(page, 0, 'name', 'Discarded');
@@ -73,7 +79,9 @@ test.describe('editing', () => {
     ]);
   });
 
-  test('does not start editing from browser shortcut keys', async ({ page }) => {
+  test('does not start editing from browser shortcut keys', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -92,8 +100,7 @@ test.describe('editing', () => {
 
     await setCellsFocus(page, { x: 1, y: 0 });
 
-    const shortcutModifier =
-      process.platform === 'darwin' ? 'Meta' : 'Control';
+    const shortcutModifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
     await page.keyboard.press(`${shortcutModifier}+F`);
     await page.waitForChanges();
@@ -105,7 +112,9 @@ test.describe('editing', () => {
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
   });
 
-  test('starts editing from Enter and printable keyboard input', async ({ page }) => {
+  test('starts editing from Enter and printable keyboard input', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -138,7 +147,9 @@ test.describe('editing', () => {
     await expect(page.locator(SELECTORS.editInput)).toHaveValue('Z');
   });
 
-  test('does not scroll the grid when Space starts editing', async ({ page }) => {
+  test('does not scroll the grid when Space starts editing', async ({
+    page,
+  }) => {
     const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
       id: index + 1,
       name: `Person ${index + 1}`,
@@ -173,7 +184,9 @@ test.describe('editing', () => {
     await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
   });
 
-  test('preserves Space scrolling when editing is readonly', async ({ page }) => {
+  test('preserves Space scrolling when editing is readonly', async ({
+    page,
+  }) => {
     const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
       id: index + 1,
       name: `Person ${index + 1}`,
@@ -225,7 +238,9 @@ test.describe('editing', () => {
     }
   });
 
-  test('preserves Space scrolling when edit start is canceled', async ({ page }) => {
+  test('preserves Space scrolling when edit start is canceled', async ({
+    page,
+  }) => {
     const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
       id: index + 1,
       name: `Person ${index + 1}`,
@@ -248,7 +263,7 @@ test.describe('editing', () => {
     await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
       grid.addEventListener(
         'beforeeditstart',
-        event => event.preventDefault(),
+        (event) => event.preventDefault(),
         { once: true },
       );
     });
@@ -270,7 +285,9 @@ test.describe('editing', () => {
       .toBeGreaterThan(0);
   });
 
-  test('keeps rapid printable input while editor is mounting', async ({ page }) => {
+  test('keeps rapid printable input while editor is mounting', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: '', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: '', role: 'Designer', city: 'Porto' },
@@ -323,7 +340,9 @@ test.describe('editing', () => {
     await expect(dataCell(page, 0, 1)).toHaveText(barcode);
   });
 
-  test('keeps input typed natively right after a keystroke buffered while the editor was mounting', async ({ page }) => {
+  test('keeps input typed natively right after a keystroke buffered while the editor was mounting', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: '', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: '', role: 'Designer', city: 'Porto' },

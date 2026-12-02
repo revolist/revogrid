@@ -54,7 +54,7 @@ export class WCAGPlugin extends BasePlugin {
   get treegridAttributes() {
     const { rowPinStart, rgRow, rowPinEnd, columns } = this.counts.state;
     return {
-      'role': 'treegrid',
+      role: 'treegrid',
       'aria-label': this.revogrid.getAttribute('aria-label') ?? undefined,
       'aria-labelledby':
         this.revogrid.getAttribute('aria-labelledby') ?? undefined,
@@ -68,7 +68,7 @@ export class WCAGPlugin extends BasePlugin {
         this.headerRowIndices.leaf + rowPinStart + rgRow + rowPinEnd,
       'aria-colcount': columns,
       'aria-owns': this.ownership.rowGroupIds,
-      'tabIndex': 0,
+      tabIndex: 0,
     } as const;
   }
 
@@ -86,7 +86,7 @@ export class WCAGPlugin extends BasePlugin {
       this.counts.state.headers = getHeaderRowIndices(columnStores);
     };
     updateHeaderIndices();
-    this.addEventListener('aftercolumnsset', event => {
+    this.addEventListener('aftercolumnsset', (event) => {
       if (this.isOwnEvent(event)) {
         updateHeaderIndices();
       }
@@ -101,7 +101,7 @@ export class WCAGPlugin extends BasePlugin {
       this.counts.state[type] =
         providers.data.stores[type].store.get('items').length;
       this.unsubscribe.push(
-        providers.data.stores[type].store.onChange('items', items => {
+        providers.data.stores[type].store.onChange('items', (items) => {
           this.counts.state[type] = items.length;
         }),
       );
@@ -201,7 +201,7 @@ export class WCAGPlugin extends BasePlugin {
     const origin = event
       .composedPath()
       .find(
-        target =>
+        (target) =>
           target === this.revogrid ||
           (target instanceof Element && target.localName === 'revo-grid'),
       );
@@ -224,7 +224,7 @@ export class WCAGPlugin extends BasePlugin {
   destroy() {
     WCAGPlugin.active.delete(this.revogrid);
     this.ownership.destroy();
-    this.unsubscribe.forEach(unsubscribe => unsubscribe());
+    this.unsubscribe.forEach((unsubscribe) => unsubscribe());
     this.unsubscribe.length = 0;
     this.counts.dispose();
     super.destroy();

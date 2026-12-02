@@ -33,7 +33,9 @@ test.describe('rendering', () => {
     await expect(mainDataRows(page)).toHaveCount(source.length);
   });
 
-  test('keeps unchanged header cells stable when columns are replaced', async ({ page }) => {
+  test('keeps unchanged header cells stable when columns are replaced', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 101, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 102, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -51,10 +53,10 @@ test.describe('rendering', () => {
     await page.evaluate((headerSelector: string) => {
       const headers = Array.from(document.querySelectorAll(headerSelector));
       const nameHeader = headers.find(
-        header => header.textContent?.trim() === 'Name',
+        (header) => header.textContent?.trim() === 'Name',
       );
       const roleHeader = headers.find(
-        header => header.textContent?.trim() === 'Role',
+        (header) => header.textContent?.trim() === 'Role',
       );
       if (!nameHeader || !roleHeader) {
         throw new Error('Expected initial headers to be rendered');
@@ -102,10 +104,10 @@ test.describe('rendering', () => {
         const stable = (window as any).__stableHeaders;
         const headers = Array.from(document.querySelectorAll(headerSelector));
         const nameHeader = headers.find(
-          header => header.textContent?.trim() === 'Name',
+          (header) => header.textContent?.trim() === 'Name',
         );
         const roleHeader = headers.find(
-          header => header.textContent?.trim() === 'Role',
+          (header) => header.textContent?.trim() === 'Role',
         );
         return {
           namePreserved: stable.nameHeader === nameHeader,
@@ -115,7 +117,9 @@ test.describe('rendering', () => {
     ).resolves.toEqual({ namePreserved: true, rolePreserved: true });
   });
 
-  test('keeps duplicate-prop header cells distinct when columns are replaced', async ({ page }) => {
+  test('keeps duplicate-prop header cells distinct when columns are replaced', async ({
+    page,
+  }) => {
     const source = [
       { name: 'Alice', role: 'Engineer' },
       { name: 'Ben', role: 'Designer' },

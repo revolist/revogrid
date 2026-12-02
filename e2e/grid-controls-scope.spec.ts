@@ -24,10 +24,10 @@ test('connects an initialized grid and releases it when removed from a nested sc
       host,
       (current: HTMLRevoGridElement | null) => changes.push(current),
     );
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const connected = changes[0] === grid;
     document.querySelector('#wrapper')!.remove();
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const disconnected = changes.at(-1) === null;
     dispose();
     return { connected, disconnected };
@@ -42,9 +42,8 @@ test('mounting into the scope preserves grid removal and replacement discovery',
     '<div id="scope" data-rv-grid-controls-scope><revo-grid id="original"></revo-grid></div>',
   );
   await page.evaluate(async () => {
-    const { observeScopedGrid, mountGridControl } = await import(
-      '/build/index.esm.js'
-    );
+    const { observeScopedGrid, mountGridControl } =
+      await import('/build/index.esm.js');
     const host = document.querySelector<HTMLElement>('#scope')!;
     const grid = document.querySelector<HTMLRevoGridElement>('#original')!;
     const stop = observeScopedGrid(
@@ -58,17 +57,21 @@ test('mounting into the scope preserves grid removal and replacement discovery',
       inner.id = 'control-grid';
       target.append(inner);
     });
-    host.addEventListener('cleanup', () => {
-      unmount();
-      stop();
-    }, { once: true });
+    host.addEventListener(
+      'cleanup',
+      () => {
+        unmount();
+        stop();
+      },
+      { once: true },
+    );
   });
   const scope = page.locator('#scope');
   await expect(scope).toHaveAttribute('data-connected', 'original');
   await expect(scope).not.toHaveAttribute('data-rv-grid-control-host', '');
-  await page.locator('#original').evaluate(grid => grid.remove());
+  await page.locator('#original').evaluate((grid) => grid.remove());
   await expect(scope).toHaveAttribute('data-connected', '');
-  await scope.evaluate(host => {
+  await scope.evaluate((host) => {
     const replacement = document.createElement('revo-grid');
     replacement.id = 'replacement';
     host.append(replacement);

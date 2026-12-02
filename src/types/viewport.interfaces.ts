@@ -30,11 +30,9 @@ export type ElementsScroll = { [key: string]: ElementScroll[] };
 
 export type HeaderProperties = JSX.RevogrHeader;
 
-export type ViewportProperties = JSX.RevogrViewportScroll &
-  {
-    noHorizontalScrollTransfer?: boolean;
-  } &
-  JSXBase.HTMLAttributes<HTMLRevogrViewportScrollElement>;
+export type ViewportProperties = JSX.RevogrViewportScroll & {
+  noHorizontalScrollTransfer?: boolean;
+} & JSXBase.HTMLAttributes<HTMLRevogrViewportScrollElement>;
 
 export type ViewportColumn = {
   colType: DimensionCols;
@@ -47,11 +45,9 @@ export type ViewportColumn = {
 
   rowStores: RowDataSources;
   colStore: Observable<DSourceState<ColumnRegular, DimensionCols>>;
-} & Partial<JSX.RevogrViewportScroll> &
-  {
+} & Partial<JSX.RevogrViewportScroll> & {
     noHorizontalScrollTransfer?: boolean;
-  } &
-  Partial<JSX.RevogrHeader>;
+  } & Partial<JSX.RevogrHeader>;
 
 export type ViewportData = {
   /** Slot to put data */

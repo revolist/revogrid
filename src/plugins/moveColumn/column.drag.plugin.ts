@@ -332,7 +332,7 @@ export class ColumnMovePlugin extends BasePlugin {
     const elRect = dataEl.getBoundingClientRect();
     const scrollOffset = elRect.left - gridRect.left;
     return {
-      columns: order.map(index => source[index]).filter(Boolean),
+      columns: order.map((index) => source[index]).filter(Boolean),
       elRect,
       gridRect,
       order,

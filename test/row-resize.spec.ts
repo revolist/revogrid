@@ -214,14 +214,14 @@ describe('row resize utilities', () => {
       { type: 'rowPinStart' as const, index: 0, size: 48 },
     ];
 
-    expect(
-      mergeRowResizeDefinitions(definitions, 'rgRow', [1, 2], 60),
-    ).toEqual([
-      { type: 'rgRow', index: 1, size: 60 },
-      { type: 'rgRow', index: 3, size: 72 },
-      { type: 'rowPinStart', index: 0, size: 48 },
-      { type: 'rgRow', index: 2, size: 60 },
-    ]);
+    expect(mergeRowResizeDefinitions(definitions, 'rgRow', [1, 2], 60)).toEqual(
+      [
+        { type: 'rgRow', index: 1, size: 60 },
+        { type: 'rgRow', index: 3, size: 72 },
+        { type: 'rowPinStart', index: 0, size: 48 },
+        { type: 'rgRow', index: 2, size: 60 },
+      ],
+    );
     expect(definitions[0].size).toBe(40);
   });
 });
