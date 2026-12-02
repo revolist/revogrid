@@ -132,6 +132,7 @@ export function gatherGrouping(
     prevExpanded = {},
     expandedAll = false,
     getGroupValue,
+    projectLeafRow,
     emptyGroupValue = '',
   }: ExpandedOptions,
 ) {
@@ -160,10 +161,21 @@ export function gatherGrouping(
       currentGroupLevel.set(lastLevelValue, groupItems);
     }
     const lastLevelItems = currentGroupLevel.get(lastLevelValue) as DataType[];
-    lastLevelItems.push({
-      ...item,
-      [GROUP_ORIGINAL_INDEX]: originalIndex,
+    const leaf = projectLeafRow?.(item);
+    if (!leaf) {
+      lastLevelItems.push({
+        ...item,
+        [GROUP_ORIGINAL_INDEX]: originalIndex,
+      });
+      return;
+    }
+    Object.defineProperty(leaf, GROUP_ORIGINAL_INDEX, {
+      value: originalIndex,
+      enumerable: leaf !== item,
+      writable: true,
+      configurable: true,
     });
+    lastLevelItems.push(leaf);
   });
 
   const groupingDepth = columnProps.length;

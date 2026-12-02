@@ -155,6 +155,13 @@ export type ExpandedOptions = {
    * Custom group label value parser
    */
   getGroupValue?(item: DataType, prop: string | number): any;
+
+  /**
+   * Provide an owned leaf record for grouping without reading its cell values.
+   * Return undefined for the standard row copy. Returning the input transfers
+   * its ownership to the grouped provider and adds a non-enumerable source index.
+   */
+  projectLeafRow?(item: DataType): DataType | undefined;
   /**
    * Replacement group value for `null` and `undefined` keys.
    * Used by the default group value resolver.
