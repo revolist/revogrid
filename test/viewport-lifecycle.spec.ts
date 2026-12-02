@@ -11,13 +11,18 @@ describe('viewport resize lifecycle', () => {
   beforeEach(() => {
     observers.length = 0;
     ResizeObserverMock.mockClear();
-    globalThis.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
+    globalThis.ResizeObserver =
+      ResizeObserverMock as unknown as typeof ResizeObserver;
   });
-  afterEach(() => { globalThis.ResizeObserver = originalObserver; });
+  afterEach(() => {
+    globalThis.ResizeObserver = originalObserver;
+  });
 
   it('restarts observation after every reconnect and releases each service', () => {
     const viewport = new RevogrViewportScroll();
-    Object.defineProperty(viewport, 'horizontalScroll', { value: document.createElement('div') });
+    Object.defineProperty(viewport, 'horizontalScroll', {
+      value: document.createElement('div'),
+    });
     const ResizeService = ResizeObserverMock;
 
     viewport.connectedCallback();
@@ -33,7 +38,9 @@ describe('viewport resize lifecycle', () => {
       expect(previous.disconnect).toHaveBeenCalledTimes(1);
       viewport.connectedCallback();
       expect(ResizeService).toHaveBeenCalledTimes(cycle + 2);
-      expect(observers[cycle + 1].observe).toHaveBeenCalledWith(viewport.horizontalScroll);
+      expect(observers[cycle + 1].observe).toHaveBeenCalledWith(
+        viewport.horizontalScroll,
+      );
     }
 
     viewport.disconnectedCallback();

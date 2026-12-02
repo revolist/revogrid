@@ -1,10 +1,24 @@
-import DimensionProvider, { isVirtualXDimension } from '../../services/dimension.provider';
+import DimensionProvider, {
+  isVirtualXDimension,
+} from '../../services/dimension.provider';
 import { type SelectionStoreConnector } from '../../services/selection.store.connector';
 import ViewportProvider from '../../services/viewport.provider';
-import { columnTypes, DSourceState, getSourceItem, getVisibleSourceItem, rowTypes } from '@store';
+import {
+  columnTypes,
+  DSourceState,
+  getSourceItem,
+  getVisibleSourceItem,
+  rowTypes,
+} from '@store';
 import { OrdererService } from '../order/order-renderer';
 import GridScrollingService from './viewport.scrolling.service';
-import { CONTENT_SLOT, FOOTER_SLOT, HEADER_SLOT, viewportDataPartition, VPPartition } from './viewport.helpers';
+import {
+  CONTENT_SLOT,
+  FOOTER_SLOT,
+  HEADER_SLOT,
+  viewportDataPartition,
+  VPPartition,
+} from './viewport.helpers';
 
 import ColumnDataProvider from '../../services/column.data.provider';
 import { DataProvider } from '../../services/data.provider';
@@ -107,7 +121,7 @@ export default class ViewportService {
     // Transform data from stores and apply it to different components
     const columns: ViewportProps[] = [];
     let x = 0; // we increase x only if column present
-    columnTypes.forEach(val => {
+    columnTypes.forEach((val) => {
       const colStore = config.columnProvider.stores[val].store;
       // only columns that have data show
       if (!colStore.get('items').length) {
@@ -127,15 +141,16 @@ export default class ViewportService {
         noHorizontalScrollTransfer: config.noHorizontalScrollTransfer,
 
         colStore,
-        onHeaderresize: e => this.onColumnResize(val, e, colStore),
+        onHeaderresize: (e) => this.onColumnResize(val, e, colStore),
       };
       column.onResizeviewport = (e: CustomEvent<ViewPortResizeEvent>) => {
         const vpState: Partial<ViewportState> = {
           clientSize: e.detail.size,
         };
         const dimension = getViewportResizeDimension(val, e.detail.dimension);
-        const isVirtualColumn = columnTypes.includes(dimension as DimensionCols)
-          && isVirtualXDimension(
+        const isVirtualColumn =
+          columnTypes.includes(dimension as DimensionCols) &&
+          isVirtualXDimension(
             dimension as DimensionCols,
             config.disableVirtualX,
             config.virtualX,
@@ -144,12 +159,18 @@ export default class ViewportService {
         let shrunk = false;
         let grewPinnedColumn = false;
         // Keep virtual dimensions in sync with their viewport size.
-        if ((dimension === 'rgRow' && !config.disableVirtualY) || isVirtualColumn) {
+        if (
+          (dimension === 'rgRow' && !config.disableVirtualY) ||
+          isVirtualColumn
+        ) {
           const viewport = config.viewportProvider.stores[dimension].store;
           const previousSize = viewport.get('virtualSize');
           if (previousSize !== e.detail.size) {
             shrunk = e.detail.size < previousSize;
-            grewPinnedColumn = isVirtualColumn && dimension !== 'rgCol' && e.detail.size > previousSize;
+            grewPinnedColumn =
+              isVirtualColumn &&
+              dimension !== 'rgCol' &&
+              e.detail.size > previousSize;
             vpState.virtualSize = e.detail.size;
             // Keep the rendered window until coordinate synchronization updates
             // its coverage; a virtual-size-only update otherwise clears it.
@@ -160,7 +181,10 @@ export default class ViewportService {
         if (shrunk || grewPinnedColumn) {
           // Pinned columns do not emit a follow-up scroll after resize, so fill
           // their new coverage here. Shrink needs a fresh, smaller window.
-          config.dimensionProvider.setViewPortCoordinate({ type: dimension, force: shrunk });
+          config.dimensionProvider.setViewPortCoordinate({
+            type: dimension,
+            force: shrunk,
+          });
         }
       };
       const colData = gatherColumnData(column);
@@ -170,7 +194,10 @@ export default class ViewportService {
       const dataPorts = this.dataViewPort(column).reduce<ViewportData[]>(
         (r, rgRow) => {
           // register selection store for Segment
-          const segmentSelection = this.registerSegment(rgRow.position, rgRow.lastCell);
+          const segmentSelection = this.registerSegment(
+            rgRow.position,
+            rgRow.lastCell,
+          );
 
           // register selection store for Row
           const rowSelectionStore = this.registerRow(
@@ -182,11 +209,11 @@ export default class ViewportService {
             ...rgRow,
             rowSelectionStore,
             selectionStore: segmentSelection.store,
-            onSetrange: e => {
+            onSetrange: (e) => {
               segmentSelection.setRangeArea(e.detail);
             },
-            onSettemprange: e => segmentSelection.setTempArea(e.detail),
-            onFocuscell: e => {
+            onSettemprange: (e) => segmentSelection.setTempArea(e.detail),
+            onFocuscell: (e) => {
               // todo: multi focus
               segmentSelection.clearFocus();
               config.selectionStoreConnector.focus(segmentSelection, e.detail);
@@ -327,9 +354,15 @@ export default class ViewportService {
     };
   }
 
-  getStoreCoordinateByType(colType: DimensionCols, rowType: DimensionRows): Cell | undefined {
+  getStoreCoordinateByType(
+    colType: DimensionCols,
+    rowType: DimensionRows,
+  ): Cell | undefined {
     const stores = this.config.selectionStoreConnector.storesByType;
-    if (typeof stores[colType] === 'undefined' || typeof stores[rowType] === 'undefined') {
+    if (
+      typeof stores[colType] === 'undefined' ||
+      typeof stores[rowType] === 'undefined'
+    ) {
       return;
     }
     return {
@@ -339,18 +372,16 @@ export default class ViewportService {
   }
 
   setFocus(colType: string, rowType: string, start: Cell, end: Cell) {
-    const coordinate = this.getStoreCoordinateByType(colType as DimensionCols, rowType as DimensionRows);
+    const coordinate = this.getStoreCoordinateByType(
+      colType as DimensionCols,
+      rowType as DimensionRows,
+    );
     if (coordinate) {
-      this.config.selectionStoreConnector?.focusByCell(
-        coordinate,
-        start,
-        end,
-      );
+      this.config.selectionStoreConnector?.focusByCell(coordinate, start, end);
     }
   }
 
-  getSelectedRange(): RangeArea & AllDimensionType | null | undefined {
-
+  getSelectedRange(): (RangeArea & AllDimensionType) | null | undefined {
     const focused = this.config.selectionStoreConnector.focusedStore;
     if (!focused) {
       return null;
@@ -371,7 +402,7 @@ export default class ViewportService {
       ...range,
       colType,
       rowType,
-    }
+    };
   }
 
   setEdit(
@@ -380,12 +411,15 @@ export default class ViewportService {
     colType: DimensionCols,
     rowType: DimensionRows,
   ) {
-    const coordinate = this.getStoreCoordinateByType(colType as DimensionCols, rowType as DimensionRows);
+    const coordinate = this.getStoreCoordinateByType(
+      colType as DimensionCols,
+      rowType as DimensionRows,
+    );
     if (coordinate) {
-      this.config.selectionStoreConnector?.setEditByCell(
-        coordinate,
-        { x: colIndex, y: rowIndex },
-      );
+      this.config.selectionStoreConnector?.setEditByCell(coordinate, {
+        x: colIndex,
+        y: rowIndex,
+      });
     }
   }
 }

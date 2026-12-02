@@ -1,7 +1,11 @@
 import { getItemByPosition } from '@store';
 import { DimensionSettingsState, PositionItem, Cell } from '@type';
 
-type EventData = { el: HTMLElement; rows: DimensionSettingsState; cols: DimensionSettingsState };
+type EventData = {
+  el: HTMLElement;
+  rows: DimensionSettingsState;
+  cols: DimensionSettingsState;
+};
 interface Config {
   positionChanged(from: number, to: number): void;
 }
@@ -76,8 +80,14 @@ export default class RowOrderService {
     const { top, left } = el.getBoundingClientRect();
     const topRelative = y - top;
     const leftRelative = x - left;
-    const rgRow = getItemByPosition(rows, topRelative + (rows.renderOffset || 0));
-    const rgCol = getItemByPosition(cols, leftRelative + (cols.renderOffset || 0));
+    const rgRow = getItemByPosition(
+      rows,
+      topRelative + (rows.renderOffset || 0),
+    );
+    const rgCol = getItemByPosition(
+      cols,
+      leftRelative + (cols.renderOffset || 0),
+    );
     return { x: rgCol.itemIndex, y: rgRow.itemIndex };
   }
 }

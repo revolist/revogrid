@@ -41,11 +41,8 @@ type SortingState = {
   sortingOrder: SortingColumnOrder;
 };
 
-function getSortableRowIndexes(
-  indexes: number[],
-  source: DataType[],
-) {
-  return indexes.filter(index => !isGrouping(source[index]));
+function getSortableRowIndexes(indexes: number[], source: DataType[]) {
+  return indexes.filter((index) => !isGrouping(source[index]));
 }
 
 /**
@@ -105,7 +102,14 @@ export class SortingPlugin extends BasePlugin {
       sortingColumns?: SortingColumnMap,
       sortingOrder?: SortingColumnOrder,
       ignoreViewportUpdate?: boolean,
-    ) => this.runSorting(order, comparison, sortingColumns, sortingOrder, ignoreViewportUpdate),
+    ) =>
+      this.runSorting(
+        order,
+        comparison,
+        sortingColumns,
+        sortingOrder,
+        ignoreViewportUpdate,
+      ),
     50,
   );
 
@@ -121,37 +125,48 @@ export class SortingPlugin extends BasePlugin {
     this.addEventListener('sortingconfigchanged', ({ detail }) => {
       config = detail;
       this.applySortingConfig(detail);
-      this.startSorting(this.sorting, this.sortingFunc, this.sortingColumns, this.sortingOrder);
+      this.startSorting(
+        this.sorting,
+        this.sortingFunc,
+        this.sortingColumns,
+        this.sortingOrder,
+      );
     });
 
-    this.addEventListener('beforeheaderrender', ({
-      detail,
-    }) => {
+    this.addEventListener('beforeheaderrender', ({ detail }) => {
       const { data: column } = detail;
       if (column?.sortable) {
         detail.data = {
           ...column,
           order: this.sorting?.[column.prop],
-          sortIndex: getSortingIndex(this.sorting, column.prop, this.sortingOrder),
+          sortIndex: getSortingIndex(
+            this.sorting,
+            column.prop,
+            this.sortingOrder,
+          ),
         };
       }
     });
 
-    this.addEventListener('beforeanysource', ({
-      detail: { type },
-    }) => {
+    this.addEventListener('beforeanysource', ({ detail: { type } }) => {
       // if sorting was provided - sort data
       if (hasActiveSorting(this.sorting) && this.sortingFunc) {
-        const event = this.emit('beforesourcesortingapply', { type, sorting: this.sorting });
+        const event = this.emit('beforesourcesortingapply', {
+          type,
+          sorting: this.sorting,
+        });
         if (event.defaultPrevented) {
           return;
         }
-        this.startSorting(this.sorting, this.sortingFunc, this.sortingColumns, this.sortingOrder);
+        this.startSorting(
+          this.sorting,
+          this.sortingFunc,
+          this.sortingColumns,
+          this.sortingOrder,
+        );
       }
     });
-    this.addEventListener('aftercolumnsset', ({
-      detail: { order },
-    }) => {
+    this.addEventListener('aftercolumnsset', ({ detail: { order } }) => {
       // if config provided - do nothing, read from config
       if (config) {
         return;
@@ -166,10 +181,7 @@ export class SortingPlugin extends BasePlugin {
       for (let prop in order) {
         if (order[prop]) {
           const column = getColumnByProp(columns, prop);
-          const cmp = getComparer(
-            column,
-            order[prop],
-          );
+          const cmp = getComparer(column, order[prop]);
           sorting[prop] = order[prop];
           sortingFunc[prop] = cmp;
           sortingColumns[prop] = column;
@@ -192,10 +204,7 @@ export class SortingPlugin extends BasePlugin {
         return;
       }
 
-      this.headerclick(
-        e.detail.column,
-        e.detail?.originalEvent?.shiftKey,
-      );
+      this.headerclick(e.detail.column, e.detail?.originalEvent?.shiftKey);
     });
   }
 
@@ -239,7 +248,11 @@ export class SortingPlugin extends BasePlugin {
     state.sorting[prop] = order;
     state.sortingFunc[prop] = cmp;
     state.sortingColumns[prop] = column;
-    if (!state.sortingOrder.some(sortingProp => String(sortingProp) === String(prop))) {
+    if (
+      !state.sortingOrder.some(
+        (sortingProp) => String(sortingProp) === String(prop),
+      )
+    ) {
       state.sortingOrder.push(prop);
     }
   }
@@ -251,7 +264,9 @@ export class SortingPlugin extends BasePlugin {
     delete state.sorting[prop];
     delete state.sortingFunc[prop];
     delete state.sortingColumns[prop];
-    const index = state.sortingOrder.findIndex(sortingProp => String(sortingProp) === String(prop));
+    const index = state.sortingOrder.findIndex(
+      (sortingProp) => String(sortingProp) === String(prop),
+    );
     if (index >= 0) {
       state.sortingOrder.splice(index, 1);
     }
@@ -266,7 +281,7 @@ export class SortingPlugin extends BasePlugin {
       return;
     }
     const state = this.createSortingState(cfg.additive);
-    cfg.columns?.forEach(col => {
+    cfg.columns?.forEach((col) => {
       if (col.order) {
         this.setColumnSorting(
           state,
@@ -291,7 +306,11 @@ export class SortingPlugin extends BasePlugin {
     const proxyItems = storeService.store.get('proxyItems');
     // row indexes
     const newItemsOrder = Array.from({ length: source.length }, (_, i) => i); // recover indexes range(0, source.length)
-    this.providers.dimension.updateSizesPositionByNewDataIndexes(type, newItemsOrder, proxyItems);
+    this.providers.dimension.updateSizesPositionByNewDataIndexes(
+      type,
+      newItemsOrder,
+      proxyItems,
+    );
     storeService.setData({ proxyItems: newItemsOrder });
   }
 
@@ -320,7 +339,7 @@ export class SortingPlugin extends BasePlugin {
     );
     const hasGroupingRows = sortedItems.length !== proxyItems.length;
     const newItemsOrder = hasGroupingRows
-      ? gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems
+      ? (gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems)
       : sortedItems;
 
     // take row indexes before trim applied and proxy items
@@ -331,8 +350,11 @@ export class SortingPlugin extends BasePlugin {
     // take currently visible row indexes
     const newItems = storeService.store.get('items');
     if (!ignoreViewportUpdate) {
-      this.providers.dimension
-        .updateSizesPositionByNewDataIndexes(type, newItems, prevItems);
+      this.providers.dimension.updateSizesPositionByNewDataIndexes(
+        type,
+        newItems,
+        prevItems,
+      );
     }
   }
 
@@ -367,16 +389,28 @@ export class SortingPlugin extends BasePlugin {
     if (!this.sortingPromise) {
       // add job before render
       this.revogrid.jobsBeforeRender.push(
-        new Promise<void>(resolve => {
+        new Promise<void>((resolve) => {
           this.sortingPromise = resolve;
         }),
       );
     }
     if (typeof sortingColumns === 'boolean') {
-      this.postponeSort(order, sortingFunc, undefined, undefined, sortingColumns);
+      this.postponeSort(
+        order,
+        sortingFunc,
+        undefined,
+        undefined,
+        sortingColumns,
+      );
       return;
     }
-    this.postponeSort(order, sortingFunc, sortingColumns, sortingOrder, ignoreViewportUpdate);
+    this.postponeSort(
+      order,
+      sortingFunc,
+      sortingColumns,
+      sortingOrder,
+      ignoreViewportUpdate,
+    );
   }
 
   /**
@@ -419,7 +453,10 @@ export class SortingPlugin extends BasePlugin {
     if (beforeApplyEvent.defaultPrevented) {
       return;
     }
-    const cmp = getComparer(beforeApplyEvent.detail.column, beforeApplyEvent.detail.order);
+    const cmp = getComparer(
+      beforeApplyEvent.detail.column,
+      beforeApplyEvent.detail.order,
+    );
     this.applyHeaderSorting(
       beforeApplyEvent.detail.column,
       beforeApplyEvent.detail.additive,
@@ -427,7 +464,12 @@ export class SortingPlugin extends BasePlugin {
       cmp,
     );
 
-    this.startSorting(this.sorting, this.sortingFunc, this.sortingColumns, this.sortingOrder);
+    this.startSorting(
+      this.sorting,
+      this.sortingFunc,
+      this.sortingColumns,
+      this.sortingOrder,
+    );
   }
 
   /**
@@ -440,12 +482,16 @@ export class SortingPlugin extends BasePlugin {
     cmp: CellCompareFunc | undefined,
   ) {
     if (!additive) {
-      this.setSortingState(order ? {
-        sorting: { [column.prop]: order },
-        sortingFunc: { [column.prop]: cmp },
-        sortingColumns: { [column.prop]: column },
-        sortingOrder: [column.prop],
-      } : this.createSortingState());
+      this.setSortingState(
+        order
+          ? {
+              sorting: { [column.prop]: order },
+              sortingFunc: { [column.prop]: cmp },
+              sortingColumns: { [column.prop]: column },
+              sortingOrder: [column.prop],
+            }
+          : this.createSortingState(),
+      );
       return;
     }
 
@@ -484,15 +530,29 @@ export class SortingPlugin extends BasePlugin {
     comparison?: SortingOrderFunction,
     sortingColumns?: SortingColumnMap | boolean,
     sortingOrder?: SortingColumnOrder,
-    ignoreViewportUpdate?: boolean
+    ignoreViewportUpdate?: boolean,
   ) {
     if (typeof sortingColumns === 'boolean') {
-      this.sort(order, comparison, undefined, undefined, undefined, sortingColumns);
+      this.sort(
+        order,
+        comparison,
+        undefined,
+        undefined,
+        undefined,
+        sortingColumns,
+      );
       this.sortingPromise?.();
       this.sortingPromise = null;
       return;
     }
-    this.sort(order, comparison, sortingColumns, sortingOrder, undefined, ignoreViewportUpdate);
+    this.sort(
+      order,
+      comparison,
+      sortingColumns,
+      sortingOrder,
+      undefined,
+      ignoreViewportUpdate,
+    );
     this.sortingPromise?.();
     this.sortingPromise = null;
   }
@@ -530,7 +590,7 @@ export class SortingPlugin extends BasePlugin {
     sortingColumns?: SortingColumnMap | DimensionRows[],
     sortingOrder?: SortingColumnOrder | boolean,
     types: DimensionRows[] = rowTypes,
-    ignoreViewportUpdate = false
+    ignoreViewportUpdate = false,
   ) {
     let activeSortingColumns: SortingColumnMap | undefined;
     let activeSortingOrder: SortingColumnOrder | undefined;
@@ -539,10 +599,13 @@ export class SortingPlugin extends BasePlugin {
 
     if (Array.isArray(sortingColumns)) {
       activeTypes = sortingColumns;
-      activeIgnoreViewportUpdate = typeof sortingOrder === 'boolean' ? sortingOrder : false;
+      activeIgnoreViewportUpdate =
+        typeof sortingOrder === 'boolean' ? sortingOrder : false;
     } else {
       activeSortingColumns = sortingColumns;
-      activeSortingOrder = Array.isArray(sortingOrder) ? sortingOrder : undefined;
+      activeSortingOrder = Array.isArray(sortingOrder)
+        ? sortingOrder
+        : undefined;
     }
 
     // if no sorting - reset

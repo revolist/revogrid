@@ -229,12 +229,17 @@ export class KeyboardService {
       } finally {
         this.applyingKeyChange = false;
       }
-      await new Promise<void>(resolve => requestAnimationFrame(() => {
-        requestAnimationFrame(() => resolve());
-      }));
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve());
+        }),
+      );
       return changed;
     };
-    const queuedChange = this.keyChangeQueue.then(applyKeyChange, applyKeyChange);
+    const queuedChange = this.keyChangeQueue.then(
+      applyKeyChange,
+      applyKeyChange,
+    );
     this.keyChangeQueue = queuedChange.catch(() => false);
     return queuedChange;
   }
@@ -255,7 +260,7 @@ export class KeyboardService {
     const eData: EventData = this.sv.getData();
     if (isMulti) {
       const isOutOfBounds = [data.start, data.end].some(
-        cell => isAfterLast(cell, eData.lastCell) || isBeforeFirst(cell),
+        (cell) => isAfterLast(cell, eData.lastCell) || isBeforeFirst(cell),
       );
       if (isOutOfBounds) {
         return false;

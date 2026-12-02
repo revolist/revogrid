@@ -226,9 +226,9 @@ export class RevogrHeaderComponent {
         renderOffset,
         active: this.resizeHandler,
         additionalData: this.additionalData,
-        onResize: e => this.onResize(e, rgCol.itemIndex),
-        onDblClick: e => this.headerdblClick.emit(e),
-        onClick: e => this.initialHeaderClick.emit(e),
+        onResize: (e) => this.onResize(e, rgCol.itemIndex),
+        onDblClick: (e) => this.headerdblClick.emit(e),
+        onClick: (e) => this.initialHeaderClick.emit(e),
       };
       const event = this.beforeHeaderRender.emit(props);
       if (!event.defaultPrevented) {
@@ -236,7 +236,7 @@ export class RevogrHeaderComponent {
       }
     }
     const duplicateProps = this.getDuplicateHeaderProps(columnsToRender);
-    const cells = columnsToRender.map(detail =>
+    const cells = columnsToRender.map((detail) =>
       h(HeaderRenderer, {
         key: this.getHeaderCellKey(
           detail.data,
@@ -263,7 +263,7 @@ export class RevogrHeaderComponent {
     visibleGroupRange: { start: number; end: number } | undefined,
   ) {
     const groupCells = (this.groups[level] || [])
-      .map(group => this.renderGroupColumn(group, level, visibleGroupRange))
+      .map((group) => this.renderGroupColumn(group, level, visibleGroupRange))
       .filter((cell): cell is VNode => !!cell);
     const exposeRow = this.accessible && groupCells.length > 0;
 
@@ -271,7 +271,9 @@ export class RevogrHeaderComponent {
       <div
         key={`group-row-${level}`}
         class={`${HEADER_ROW_CLASS} group`}
-        data-rg-header-row={exposeRow ? this.headerRowIndices?.groups[level] : undefined}
+        data-rg-header-row={
+          exposeRow ? this.headerRowIndices?.groups[level] : undefined
+        }
       >
         {groupCells}
       </div>
@@ -295,7 +297,7 @@ export class RevogrHeaderComponent {
       active: this.resizeHandler,
       canResize: this.canResize,
       additionalData: this.additionalData,
-      onResize: e =>
+      onResize: (e) =>
         groupRange
           ? this.onResizeGroup(
               e.changedX ?? 0,
@@ -323,7 +325,7 @@ export class RevogrHeaderComponent {
     }
 
     if (event.detail.onResize === props.onResize) {
-      event.detail.onResize = e =>
+      event.detail.onResize = (e) =>
         this.onResizeGroup(
           e.changedX ?? 0,
           renderRange.startIndex,
@@ -442,7 +444,6 @@ function isGroupInVisibleRange(
   visibleRange: { start: number; end: number },
 ) {
   return (
-    groupStartIndex <= visibleRange.end &&
-    groupEndIndex >= visibleRange.start
+    groupStartIndex <= visibleRange.end && groupEndIndex >= visibleRange.start
   );
 }

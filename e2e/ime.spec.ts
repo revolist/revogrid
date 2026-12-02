@@ -9,7 +9,7 @@ import {
 } from './helpers';
 
 async function installImeEditor(page: E2EPage, useColumnType = false) {
-  await page.evaluate(async useColumnType => {
+  await page.evaluate(async (useColumnType) => {
     const loadModule = Function(
       'return import("/build/index.esm.js")',
     ) as () => Promise<Pick<typeof import('../src'), 'ImeTextEditor'>>;
@@ -18,7 +18,7 @@ async function installImeEditor(page: E2EPage, useColumnType = false) {
     if (useColumnType) {
       grid.columnTypes = { ime: { editor: ImeTextEditor } };
     }
-    grid.columns = grid.columns.map(column =>
+    grid.columns = grid.columns.map((column) =>
       'prop' in column && (column.prop === 'name' || column.prop === 'locked')
         ? useColumnType
           ? { ...column, columnType: 'ime' }
@@ -144,7 +144,7 @@ test('IME fast edit respects edit vetoes and readonly grids', async ({
   await page.evaluate(() => {
     document
       .querySelector('revo-grid')!
-      .addEventListener('beforeeditstart', e => e.preventDefault());
+      .addEventListener('beforeeditstart', (e) => e.preventDefault());
   });
   await page.keyboard.type('Rejected');
   await expect(dataCell(page, 0, 0)).toHaveText('Original');
@@ -155,14 +155,16 @@ test('IME fast edit respects edit vetoes and readonly grids', async ({
   await expect(page.locator('revogr-edit input')).toHaveCount(0);
 });
 
-test('IME editor retries composition after a one-time edit veto', async ({ page }) => {
+test('IME editor retries composition after a one-time edit veto', async ({
+  page,
+}) => {
   await readyGrid(page);
   await page.evaluate(() => {
-    document.querySelector('revo-grid')!.addEventListener(
-      'beforeeditstart',
-      event => event.preventDefault(),
-      { once: true },
-    );
+    document
+      .querySelector('revo-grid')!
+      .addEventListener('beforeeditstart', (event) => event.preventDefault(), {
+        once: true,
+      });
   });
   const input = page.locator('revogr-edit input');
   const session = await page.context().newCDPSession(page);
@@ -186,13 +188,17 @@ test('IME editor retries composition after a one-time edit veto', async ({ page 
   await session.detach();
 });
 
-test('IME editor uses beforeeditrender positioning while prepared', async ({ page }) => {
+test('IME editor uses beforeeditrender positioning while prepared', async ({
+  page,
+}) => {
   await readyGrid(page);
   await page.evaluate(() => {
-    document.querySelector('revo-grid')!.addEventListener('beforeeditrender', event => {
-      event.detail.range.x = 1;
-      event.detail.range.x1 = 1;
-    });
+    document
+      .querySelector('revo-grid')!
+      .addEventListener('beforeeditrender', (event) => {
+        event.detail.range.x = 1;
+        event.detail.range.x1 = 1;
+      });
   });
   await setCellsFocus(page, { x: 0, y: 1 });
   const editor = page.locator('revogr-edit');
@@ -334,13 +340,13 @@ for (const { language, segments } of compositionCases) {
         await expect(input).toHaveValue(committed + text);
         await expect(input).toBeFocused();
         expect(
-          await originalInput!.evaluate(el => el === document.activeElement),
+          await originalInput!.evaluate((el) => el === document.activeElement),
         ).toBe(true);
       }
 
       // Candidate-confirmation/navigation keys belong to the IME, including
       // keyboard events that omit isComposing during native composition.
-      await input.evaluate(el => {
+      await input.evaluate((el) => {
         for (const key of ['Enter', 'Tab', 'Escape', 'ArrowLeft']) {
           el.dispatchEvent(
             new KeyboardEvent('keydown', {
@@ -408,12 +414,14 @@ test('IME fast edit autosaves a new session after cancelling the previous one', 
   await input.evaluate((element: HTMLInputElement) => {
     element.value = 'Discarded';
     element.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    element.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Escape',
-      code: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    }));
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
   });
   await expect(input).toHaveValue('');
   await expect(dataCell(page, 0, 0)).toHaveText('Original');

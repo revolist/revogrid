@@ -13,10 +13,7 @@ import LocalScrollService, {
   applyScrollCoordinate,
   getContentSize,
 } from '../../services/local.scroll.service';
-import type {
-  DimensionType,
-  ViewPortScrollEvent,
-} from '@type';
+import type { DimensionType, ViewPortScrollEvent } from '@type';
 import { AutohideScrollPlugin } from './autohide-scroll.plugin';
 import { LocalScrollTimer } from '../../services/local.scroll.timer';
 import type { DimensionStore } from '@store';
@@ -101,7 +98,8 @@ export class RevogrScrollVirtual {
   @Method()
   async changeScroll(e: ViewPortScrollEvent): Promise<ViewPortScrollEvent> {
     if (e.delta) {
-      const scrollProperty = e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
+      const scrollProperty =
+        e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
       const currentPhysicalCoordinate = this.element[scrollProperty];
       return this.localScrollService.setScrollByDelta(
         e,
@@ -117,10 +115,14 @@ export class RevogrScrollVirtual {
       'ontouchstart' in document.documentElement ? 0 : 10,
     );
     this.localScrollService = new LocalScrollService({
-      runScroll: e => this.scrollVirtual.emit(e),
-      applyScroll: e => {
+      runScroll: (e) => this.scrollVirtual.emit(e),
+      applyScroll: (e) => {
         const type = e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
-        const coordinate = applyScrollCoordinate(this.element, type, e.coordinate);
+        const coordinate = applyScrollCoordinate(
+          this.element,
+          type,
+          e.coordinate,
+        );
         this.localScrollTimer.setCoordinate({ ...e, coordinate });
         return coordinate;
       },
@@ -167,9 +169,12 @@ export class RevogrScrollVirtual {
     if (slotted && slotted !== grid && grid?.contains(slotted)) return null;
     // The cached clientSize is updated by a throttled ResizeObserver. Measure
     // only this grid's viewport, excluding pinned areas and nested grids.
-    const viewports = grid?.querySelector(':scope > .main-viewport > .viewports');
-    const viewport = viewports?.querySelector(':scope > revogr-viewport-scroll.rgCol')
-      ?? viewports?.querySelector(':scope > revogr-viewport-scroll');
+    const viewports = grid?.querySelector(
+      ':scope > .main-viewport > .viewports',
+    );
+    const viewport =
+      viewports?.querySelector(':scope > revogr-viewport-scroll.rgCol') ??
+      viewports?.querySelector(':scope > revogr-viewport-scroll');
     return viewport;
   }
 
@@ -180,9 +185,18 @@ export class RevogrScrollVirtual {
     // The body may still reflect the previous source while child components
     // render. Measure available space, excluding headers and pinned rows,
     // instead of the body's temporarily shrunken content height.
-    const header = viewport.querySelector('.inner-content-table > .header-wrapper');
-    const footer = viewport.querySelector('.inner-content-table > .footer-wrapper');
-    return Math.max(0, viewport.clientHeight - (header?.clientHeight ?? 0) - (footer?.clientHeight ?? 0));
+    const header = viewport.querySelector(
+      '.inner-content-table > .header-wrapper',
+    );
+    const footer = viewport.querySelector(
+      '.inner-content-table > .footer-wrapper',
+    );
+    return Math.max(
+      0,
+      viewport.clientHeight -
+        (header?.clientHeight ?? 0) -
+        (footer?.clientHeight ?? 0),
+    );
   }
 
   componentDidRender() {
@@ -191,7 +205,9 @@ export class RevogrScrollVirtual {
     if (viewport && this.dimension === 'rgRow') {
       // Header/pinned-row heights can change without resizing either host.
       for (const area of ['header', 'footer']) {
-        const wrapper = viewport.querySelector(`.inner-content-table > .${area}-wrapper`);
+        const wrapper = viewport.querySelector(
+          `.inner-content-table > .${area}-wrapper`,
+        );
         if (wrapper) elements.push(wrapper);
       }
     }
@@ -199,7 +215,8 @@ export class RevogrScrollVirtual {
       if (!elements.includes(element)) this.resizeObserver?.unobserve(element);
     }
     for (const element of elements) {
-      if (!this.observedViewportElements.includes(element)) this.resizeObserver?.observe(element);
+      if (!this.observedViewportElements.includes(element))
+        this.resizeObserver?.observe(element);
     }
     this.observedViewportElements = elements;
     this.updateScrollSize();
@@ -233,9 +250,10 @@ export class RevogrScrollVirtual {
   }
 
   private getSpacerSize() {
-    const clientSize = this.dimension === 'rgRow'
-      ? this.element.clientHeight
-      : this.element.clientWidth;
+    const clientSize =
+      this.dimension === 'rgRow'
+        ? this.element.clientHeight
+        : this.element.clientWidth;
     const viewportSize = this.getViewportSize();
     // clientWidth/clientHeight round fractional boxes up. A pixel spacer can
     // therefore overflow even when content fits; percentages retain the exact
@@ -267,13 +285,17 @@ export class RevogrScrollVirtual {
       pointerId: event.pointerId,
       position: vertical ? event.clientY : event.clientX,
       scrollOffset: vertical ? element.scrollTop : element.scrollLeft,
-      scale: (vertical ? element.scrollHeight : element.scrollWidth) / trackSize,
+      scale:
+        (vertical ? element.scrollHeight : element.scrollWidth) / trackSize,
     };
   }
 
   private moveOverlayDrag(event: PointerEvent) {
     const drag = this.overlayDrag;
-    if (drag?.pointerId !== event.pointerId || !this.element.hasAttribute('scrollable')) {
+    if (
+      drag?.pointerId !== event.pointerId ||
+      !this.element.hasAttribute('scrollable')
+    ) {
       return;
     }
 
@@ -301,7 +323,11 @@ export class RevogrScrollVirtual {
     if (this.localScrollTimer.isReady(this.dimension, target[type])) {
       setScroll();
     } else {
-      this.localScrollTimer.throttleLastScrollUpdate(this.dimension, target[type] || 0, () => setScroll());
+      this.localScrollTimer.throttleLastScrollUpdate(
+        this.dimension,
+        target[type] || 0,
+        () => setScroll(),
+      );
     }
   }
 

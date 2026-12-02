@@ -97,7 +97,7 @@ export class ResizeDirective {
 
   set($el: HTMLElement) {
     this.$el = $el;
-    this.props.disableAttributes.forEach(attr => {
+    this.props.disableAttributes.forEach((attr) => {
       switch (attr) {
         case 'l':
           this.disableCalcMap &= ~DISABLE_MASK.l;

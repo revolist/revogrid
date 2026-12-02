@@ -28,7 +28,7 @@ export const withHeaderTestId = (
 });
 
 export function buildColumns(columns: ColumnData): ColumnData {
-  return columns.map(column => {
+  return columns.map((column) => {
     if (Array.isArray((column as any).children)) {
       return {
         ...column,
@@ -40,7 +40,12 @@ export function buildColumns(columns: ColumnData): ColumnData {
 }
 
 export function basicColumns(
-  props: Array<'id' | 'name' | 'role' | 'city'> = ['id', 'name', 'role', 'city'],
+  props: Array<'id' | 'name' | 'role' | 'city'> = [
+    'id',
+    'name',
+    'role',
+    'city',
+  ],
 ): ColumnData {
   const names = {
     id: 'ID',
@@ -48,7 +53,7 @@ export function basicColumns(
     role: 'Role',
     city: 'City',
   } as const;
-  return buildColumns(props.map(prop => ({ prop, name: names[prop] })));
+  return buildColumns(props.map((prop) => ({ prop, name: names[prop] })));
 }
 
 export function buildRows(

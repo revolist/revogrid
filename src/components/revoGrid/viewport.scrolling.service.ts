@@ -9,12 +9,20 @@ import {
 
 export default class GridScrollingService {
   private elements: ElementsScroll = {};
-  constructor(private readonly setViewport: (e: ViewPortScrollEvent<MultiDimensionType>) => void) {}
+  constructor(
+    private readonly setViewport: (
+      e: ViewPortScrollEvent<MultiDimensionType>,
+    ) => void,
+  ) {}
 
-  async proxyScroll(e: ViewPortScrollEvent, key?: DimensionColPin | string, skipEvent?: boolean) {
+  async proxyScroll(
+    e: ViewPortScrollEvent,
+    key?: DimensionColPin | string,
+    skipEvent?: boolean,
+  ) {
     let newEventPromise: Promise<ViewPortScrollEvent | undefined> | undefined;
     let event = e;
-    for (const elKey in (skipEvent ? {} : this.elements)) {
+    for (const elKey in skipEvent ? {} : this.elements) {
       // skip
       if (e.dimension === 'rgCol' && elKey === 'headerRow') {
         continue;
@@ -40,7 +48,11 @@ export default class GridScrollingService {
     );
   }
 
-  private changePinnedScroll(elKey: string, e: ViewPortScrollEvent, key: DimensionColPin) {
+  private changePinnedScroll(
+    elKey: string,
+    e: ViewPortScrollEvent,
+    key: DimensionColPin,
+  ) {
     if (elKey === key || !e.delta) {
       return;
     }

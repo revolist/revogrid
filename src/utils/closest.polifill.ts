@@ -1,7 +1,11 @@
 (function closest() {
   if (!Element.prototype.matches) {
     Element.prototype.matches =
-      ((Element.prototype as unknown) as { msMatchesSelector: (selectors: string) => boolean }).msMatchesSelector || Element.prototype.webkitMatchesSelector;
+      (
+        Element.prototype as unknown as {
+          msMatchesSelector: (selectors: string) => boolean;
+        }
+      ).msMatchesSelector || Element.prototype.webkitMatchesSelector;
   }
 
   if (!Element.prototype.closest) {

@@ -43,5 +43,5 @@ export function gatherTrimmedItems(trimmedItems: Trimmed) {
  */
 export function getVisibleItems(proxyItems: number[], trimmedItems: Trimmed) {
   const trimmed = gatherTrimmedItems(trimmedItems);
-  return proxyItems.filter(index => !trimmed[index]);
+  return proxyItems.filter((index) => !trimmed[index]);
 }

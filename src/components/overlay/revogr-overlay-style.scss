@@ -29,7 +29,6 @@ revogr-overlay-selection {
   position: relative;
   width: 100%;
 
-
   @include autofill-handle;
 
   &.mobile {
@@ -55,7 +54,7 @@ revogr-overlay-selection {
       $btn-size: 20px;
       $handler-w: 15px;
       $handler-h: 5px;
-      
+
       > span {
         pointer-events: auto;
         height: $btn-size;
@@ -64,8 +63,8 @@ revogr-overlay-selection {
         left: 50%;
         transform: translateX(-50%);
 
-
-        &:before, &:after {
+        &:before,
+        &:after {
           position: absolute;
           border-radius: 5px;
           width: $handler-w;
@@ -76,14 +75,14 @@ revogr-overlay-selection {
         }
         &:first-child {
           top: -($handler-h + 2px);
-          &:before{
+          &:before {
             content: '';
             top: 0;
           }
         }
         &:last-child {
           bottom: -($handler-h + 2px);
-          &:after{
+          &:after {
             content: '';
             bottom: 0;
           }

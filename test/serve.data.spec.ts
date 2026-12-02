@@ -30,7 +30,7 @@ describe('serve demo data generation', () => {
       },
       {
         maxCellsPerChunk: 4,
-        onProgress: event => progress.push(event),
+        onProgress: (event) => progress.push(event),
       },
     );
 
@@ -52,7 +52,7 @@ describe('serve demo data generation', () => {
       },
       {
         maxCellsPerChunk: 4,
-        onProgress: event => progress.push(event),
+        onProgress: (event) => progress.push(event),
       },
     );
 
@@ -73,7 +73,7 @@ describe('serve demo data generation', () => {
       },
       {
         maxCellsPerChunk: 4,
-        onProgress: event => progress.push(event),
+        onProgress: (event) => progress.push(event),
       },
     );
 
@@ -91,7 +91,7 @@ describe('serve demo data generation', () => {
       },
       {
         maxCellsPerChunk: 4,
-        onProgress: event => progress.push(event),
+        onProgress: (event) => progress.push(event),
       },
     );
 
@@ -111,7 +111,7 @@ describe('serve demo data generation', () => {
       {
         maxCellsPerChunk: 2,
         isCanceled: () => canceled,
-        onProgress: event => {
+        onProgress: (event) => {
           progress.push(event);
           canceled = true;
         },

@@ -102,7 +102,7 @@ export class FilterPlugin extends BasePlugin {
     }
 
     const existingNodes = this.revogrid.registerVNode.filter(
-      node => typeof node === 'function' || node.$tag$ !== FILTE_PANEL,
+      (node) => typeof node === 'function' || node.$tag$ !== FILTE_PANEL,
     );
     this.revogrid.registerVNode = [
       ...existingNodes,
@@ -110,12 +110,12 @@ export class FilterPlugin extends BasePlugin {
         filterNames={this.filterNameIndexByType}
         filterEntities={this.filterFunctionsIndexedByType}
         filterCaptions={config?.localization?.captions}
-        onFilterChange={e => this.onFilterChange(e.detail)}
-        onResetChange={e => this.onFilterReset(e.detail)}
+        onFilterChange={(e) => this.onFilterChange(e.detail)}
+        onResetChange={(e) => this.onFilterReset(e.detail)}
         disableDynamicFiltering={config?.disableDynamicFiltering}
         closeOnOutsideClick={config?.closeFilterPanelOnOutsideClick}
         allowDuplicateOperators={this.allowDuplicateOperators}
-        ref={e => (this.pop = e)}
+        ref={(e) => (this.pop = e)}
       >
         {' '}
         {this.extraContent()}
@@ -138,12 +138,16 @@ export class FilterPlugin extends BasePlugin {
         this.deferFiltering();
       }
     });
-    this.addEventListener('headerclick', e => {
+    this.addEventListener('headerclick', (e) => {
       void this.headerclick(e);
     });
     this.addEventListener('beforeheaderrender', ({ target, detail }) => {
       const label = this.config?.localization?.captions?.filterButton;
-      if (label && target instanceof Element && target.closest('revo-grid') === this.revogrid) {
+      if (
+        label &&
+        target instanceof Element &&
+        target.closest('revo-grid') === this.revogrid
+      ) {
         detail.filterButtonLabel = label;
       }
     });
@@ -217,7 +221,9 @@ export class FilterPlugin extends BasePlugin {
       this.pop.allowDuplicateOperators = this.allowDuplicateOperators;
     }
     this.multiFilterItems = Object.fromEntries(
-      Object.entries(config.multiFilterItems ?? {}).filter(([, conditions]) => conditions.length > 0),
+      Object.entries(config.multiFilterItems ?? {}).filter(
+        ([, conditions]) => conditions.length > 0,
+      ),
     );
     // Add custom filters
     if (config.customFilters) {
@@ -225,7 +231,10 @@ export class FilterPlugin extends BasePlugin {
         const cFilter = config.customFilters[customFilterType];
         const operators = this.filterByType[cFilter.columnFilterType] ?? [];
         if (!operators.includes(customFilterType)) {
-          this.filterByType[cFilter.columnFilterType] = [...operators, customFilterType];
+          this.filterByType[cFilter.columnFilterType] = [
+            ...operators,
+            customFilterType,
+          ];
         }
         // add custom filter function
         this.filterFunctionsIndexedByType[customFilterType] = cFilter.func;
@@ -250,7 +259,7 @@ export class FilterPlugin extends BasePlugin {
       for (let t in this.filterByType) {
         // validate filters, if appropriate function present
         const newTypes = this.filterByType[t].filter(
-          f => cfgInlcude.indexOf(f) > -1,
+          (f) => cfgInlcude.indexOf(f) > -1,
         );
         if (newTypes.length) {
           filters[t] = newTypes;
@@ -280,7 +289,8 @@ export class FilterPlugin extends BasePlugin {
         const filterNames = config.localization.filterNames;
         Object.keys(filterNames).forEach((k) => {
           if (this.filterNameIndexByType[k] != void 0) {
-            this.filterNameIndexByType[k] = filterNames[k as keyof typeof filterNames];
+            this.filterNameIndexByType[k] =
+              filterNames[k as keyof typeof filterNames];
           }
         });
       }
@@ -387,7 +397,7 @@ export class FilterPlugin extends BasePlugin {
      * Loop through the columns and update the columns that need to be updated with the `hasFilter` property.
      */
     const columnByProp: Record<string, ColumnRegular> = {};
-    columns.forEach(rgCol => {
+    columns.forEach((rgCol) => {
       const column = { ...rgCol };
       const hasFilter = filterItems[column.prop];
       columnByProp[column.prop] = column;
@@ -410,8 +420,10 @@ export class FilterPlugin extends BasePlugin {
       }
     });
     let itemsToTrim: TrimmedEntity | undefined;
-    const hasFilters = Object.keys(filterItems).length > 0 || this.hasActiveFilters();
-    const isLargeSource = hasFilters && source.length >= ASYNC_FILTER_ROW_THRESHOLD;
+    const hasFilters =
+      Object.keys(filterItems).length > 0 || this.hasActiveFilters();
+    const isLargeSource =
+      hasFilters && source.length >= ASYNC_FILTER_ROW_THRESHOLD;
     if (isLargeSource) {
       this.providers.data.setItemsPending(true);
       await timeout();
@@ -443,7 +455,9 @@ export class FilterPlugin extends BasePlugin {
       return;
     }
 
-    this.providers.data.setTrimmed({ [FILTER_TRIMMED_TYPE]: detail.itemsToFilter });
+    this.providers.data.setTrimmed({
+      [FILTER_TRIMMED_TYPE]: detail.itemsToFilter,
+    });
     this.releaseFiltering(runId);
 
     // applies the hasFilter to the columns to show filter icon

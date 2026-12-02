@@ -12,7 +12,10 @@ const INITIAL: CSVFormat = {
   encoding: '',
 };
 
-export type CSVFormatter = (options: Partial<CSVFormat>, data: DataInput) => string;
+export type CSVFormatter = (
+  options: Partial<CSVFormat>,
+  data: DataInput,
+) => string;
 
 // The ASCII character code 13 is called a Carriage Return or CR.
 const CARRIAGE_RETURN = String.fromCharCode(13);
@@ -46,7 +49,7 @@ export class ExportCsv implements Formatter {
 
     // any header
     if (headers?.length > 0) {
-      headers.forEach(header => {
+      headers.forEach((header) => {
         // ignore empty
         if (!header.length) {
           return;
@@ -62,10 +65,15 @@ export class ExportCsv implements Formatter {
       }
       // support grouping
       if (isGrouping(rgRow)) {
-        result += this.parseCell(getGroupingName(rgRow), this.options.columnDelimiter);
+        result += this.parseCell(
+          getGroupingName(rgRow),
+          this.options.columnDelimiter,
+        );
         return;
       }
-      result += props.map(p => this.parseCell(rgRow[p], this.options.columnDelimiter)).join(this.options.columnDelimiter);
+      result += props
+        .map((p) => this.parseCell(rgRow[p], this.options.columnDelimiter))
+        .join(this.options.columnDelimiter);
     });
 
     return result;
@@ -73,7 +81,9 @@ export class ExportCsv implements Formatter {
 
   private prepareHeader(columnHeaders: string[], columnDelimiter: string) {
     let result = '';
-    const newColumnHeaders = columnHeaders.map(v => this.parseCell(v, columnDelimiter, true));
+    const newColumnHeaders = columnHeaders.map((v) =>
+      this.parseCell(v, columnDelimiter, true),
+    );
     result += newColumnHeaders.join(columnDelimiter);
     return result;
   }
@@ -93,7 +103,10 @@ export class ExportCsv implements Formatter {
     if (typeof escape === 'undefined') {
       return '';
     }
-    if (escape !== '' && (force || toEscape.some(i => escape.indexOf(i) >= 0))) {
+    if (
+      escape !== '' &&
+      (force || toEscape.some((i) => escape.indexOf(i) >= 0))
+    ) {
       return `"${escape.replace(escapeRegex, '""')}"`;
     }
 

@@ -200,7 +200,6 @@ export class OverlaySelection {
   @Event({ eventName: 'beforeeditrender' })
   beforeEditRender: EventEmitter<FocusRenderEvent>;
 
-
   /** Select all cells from keyboard. */
   @Event({ eventName: 'selectall' }) selectAll: EventEmitter;
   /**
@@ -233,7 +232,9 @@ export class OverlaySelection {
    * Cell get focused.
    * To prevent the default behavior of applying the edit data, you can call `e.preventDefault()`.
    */
-  @Event({ eventName: 'focuscell' }) focusCell: EventEmitter<ApplyFocusEvent & FocusRenderEvent>;
+  @Event({ eventName: 'focuscell' }) focusCell: EventEmitter<
+    ApplyFocusEvent & FocusRenderEvent
+  >;
   /** Range data apply. */
   @Event({ eventName: 'beforerangedataapply' })
   beforeRangeDataApply: EventEmitter<FocusRenderEvent>;
@@ -354,11 +355,14 @@ export class OverlaySelection {
    * This event is fired when keyboard key is pressed.
    */
   @Listen('keydown', { target: 'document' }) onKeyDown(e: KeyboardEvent) {
-    const keyboardArea = e.composedPath().find(
-      (target): target is HTMLElement =>
-        target instanceof HTMLElement &&
-        (target.localName === 'revogr-header' || target.localName === 'revo-grid'),
-    );
+    const keyboardArea = e
+      .composedPath()
+      .find(
+        (target): target is HTMLElement =>
+          target instanceof HTMLElement &&
+          (target.localName === 'revogr-header' ||
+            target.localName === 'revo-grid'),
+      );
     if (keyboardArea?.localName === 'revogr-header') {
       return;
     }
@@ -388,15 +392,15 @@ export class OverlaySelection {
   ) {
     this.keyboardService?.invalidatePendingChanges();
     // clear subscriptions
-    this.unsubscribeSelectionStore.forEach(v => v());
+    this.unsubscribeSelectionStore.forEach((v) => v());
     this.unsubscribeSelectionStore.length = 0;
     this.unsubscribeSelectionStore.push(
-      selectionStore.onChange('nextFocus', v => v && this.doFocus(v, v)),
+      selectionStore.onChange('nextFocus', (v) => v && this.doFocus(v, v)),
     );
 
     this.keyboardService = new KeyboardService({
       selectionStore,
-      range: r => !!r && this.triggerRangeEvent(r),
+      range: (r) => !!r && this.triggerRangeEvent(r),
       focus: (f, changes, focusNextViewport) => {
         if (focusNextViewport) {
           this.beforeNextViewportFocus.emit(f);
@@ -405,12 +409,12 @@ export class OverlaySelection {
           return this.doFocus(f, f, changes);
         }
       },
-      change: val => this.doEdit(val),
+      change: (val) => this.doEdit(val),
       cancel: async () => {
         await this.revogrEdit?.cancelChanges();
         this.closeEdit();
       },
-      appendEditValue: value => {
+      appendEditValue: (value) => {
         if (!this.revogrEdit) {
           return false;
         }
@@ -446,14 +450,14 @@ export class OverlaySelection {
       columnService: this.columnService,
       dataStore: this.dataStore,
 
-      clearRangeDataApply: e =>
+      clearRangeDataApply: (e) =>
         this.beforeRangeDataApply.emit({
           ...e,
           ...this.types,
           rowDimension: { ...this.dimensionRow.state },
           colDimension: { ...this.dimensionCol.state },
         }),
-      setTempRange: e => {
+      setTempRange: (e) => {
         const tempRangeEvent = this.beforeSetTempRange.emit({
           tempRange: e,
           ...this.getData(),
@@ -464,12 +468,12 @@ export class OverlaySelection {
         }
         return this.setTempRange.emit(tempRangeEvent.detail.tempRange);
       },
-      selectionChanged: e => this.selectionChange.emit(e),
+      selectionChanged: (e) => this.selectionChange.emit(e),
 
-      rangeCopy: e => this.beforeRangeCopyApply.emit(e),
-      rangeDataApply: e => this.rangeEditApply.emit(e),
+      rangeCopy: (e) => this.beforeRangeCopyApply.emit(e),
+      rangeDataApply: (e) => this.rangeEditApply.emit(e),
 
-      setRange: e => !!e && this.triggerRangeEvent(e),
+      setRange: (e) => !!e && this.triggerRangeEvent(e),
       getData: () => this.getData(),
     });
   }
@@ -491,7 +495,7 @@ export class OverlaySelection {
   disconnectedCallback() {
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
-    this.unsubscribeSelectionStore.forEach(v => v());
+    this.unsubscribeSelectionStore.forEach((v) => v());
     this.unsubscribeSelectionStore.length = 0;
     this.columnService?.destroy();
   }
@@ -568,7 +572,7 @@ export class OverlaySelection {
         key={editor?.prepareOnFocus ? `${editCell.x}:${editCell.y}` : undefined}
         style={styles}
         requestEdit={ready ? () => this.doEdit('', editCell) : undefined}
-        ref={el => (this.revogrEdit = el)}
+        ref={(el) => (this.revogrEdit = el)}
         additionalData={this.additionalData}
         editCell={editable}
         saveOnClose={this.applyChangesOnClose}
@@ -615,7 +619,7 @@ export class OverlaySelection {
             readonly={this.readonly}
             getCopyData={() => this.getCopyData()}
             onClearregion={() => !this.readonly && this.clearCell()}
-            onPasteregion={e => this.onPaste(e.detail)}
+            onPasteregion={(e) => this.onPaste(e.detail)}
           />,
         );
       }
@@ -626,20 +630,26 @@ export class OverlaySelection {
       }
       // Autofill
       if (focus && !this.readonly && this.range) {
-        nodes.push(this.autoFillService?.renderAutofill(range, focus, this.isMobileDevice));
+        nodes.push(
+          this.autoFillService?.renderAutofill(
+            range,
+            focus,
+            this.isMobileDevice,
+          ),
+        );
       }
 
       // Order
       if (this.canDrag) {
         nodes.push(
           <revogr-order-editor
-            ref={e => (this.orderEditor = e)}
+            ref={(e) => (this.orderEditor = e)}
             dataStore={this.dataStore}
             dimensionRow={this.dimensionRow}
             dimensionCol={this.dimensionCol}
             parent={this.element}
             rowType={this.types.rowType}
-            onRowdragstartinit={e => this.rowDragStart(e)}
+            onRowdragstartinit={(e) => this.rowDragStart(e)}
           />,
         );
       }
@@ -670,12 +680,10 @@ export class OverlaySelection {
     originalEvent?: CellInteractionEvent,
   ) {
     // 1. Trigger beforeFocus event
-    const { defaultPrevented } = this.beforeFocusCell.emit(
-      {
-        ...this.columnService.getSaveData(focus.y, focus.x),
-        originalEvent,
-      },
-    );
+    const { defaultPrevented } = this.beforeFocusCell.emit({
+      ...this.columnService.getSaveData(focus.y, focus.x),
+      originalEvent,
+    });
     if (defaultPrevented) {
       return false;
     }
@@ -811,7 +819,8 @@ export class OverlaySelection {
     const focus = this.selectionStore.get('focus');
     if (
       !focus ||
-      (expectedFocus && (focus.x !== expectedFocus.x || focus.y !== expectedFocus.y)) ||
+      (expectedFocus &&
+        (focus.x !== expectedFocus.x || focus.y !== expectedFocus.y)) ||
       !this.canEdit()
     ) {
       return false;
@@ -947,7 +956,7 @@ export class OverlaySelection {
 
   private rowDragStart({ detail }: CustomEvent<{ cell: Cell; text: string }>) {
     detail.text = getCellData(
-      this.columnService.rowDataModel(detail.cell.y, detail.cell.x).value
+      this.columnService.rowDataModel(detail.cell.y, detail.cell.x).value,
     );
   }
 

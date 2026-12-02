@@ -11,10 +11,7 @@ describe('column grouping', () => {
             children: [
               {
                 name: 'Leaf A',
-                children: [
-                  { prop: 'a1' },
-                  { prop: 'a2' },
-                ],
+                children: [{ prop: 'a1' }, { prop: 'a2' }],
               },
             ],
           },
@@ -23,10 +20,7 @@ describe('column grouping', () => {
             children: [
               {
                 name: 'Leaf B',
-                children: [
-                  { prop: 'b1' },
-                  { prop: 'b2' },
-                ],
+                children: [{ prop: 'b1' }, { prop: 'b2' }],
               },
             ],
           },
@@ -35,13 +29,12 @@ describe('column grouping', () => {
     ];
 
     const collection = getColumns(columns);
-    const groupIndexes = collection.columnGrouping.rgCol.reduce<Record<string, number[]>>(
-      (result, group) => {
-        result[String(group.name)] = group.indexes;
-        return result;
-      },
-      {},
-    );
+    const groupIndexes = collection.columnGrouping.rgCol.reduce<
+      Record<string, number[]>
+    >((result, group) => {
+      result[String(group.name)] = group.indexes;
+      return result;
+    }, {});
 
     expect(groupIndexes.Parent).toEqual([0, 1, 2, 3]);
     expect(groupIndexes['Child A']).toEqual([0, 1]);

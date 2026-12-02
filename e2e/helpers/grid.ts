@@ -4,12 +4,16 @@ import { SELECTORS } from './selectors';
 import type { GridSetupOptions } from './types';
 
 type BrowserGridHelpers = {
-  rowHeaderCellProperties: ({ rowIndex }: { rowIndex: number }) => { 'data-testid': string };
+  rowHeaderCellProperties: ({ rowIndex }: { rowIndex: number }) => {
+    'data-testid': string;
+  };
   toColumnProperties: (testId: string) => () => { 'data-testid': string };
 };
 
 function installBrowserGridHelpers() {
-  const browserGlobals = globalThis as typeof globalThis & { __revoGridE2EHelpers?: BrowserGridHelpers };
+  const browserGlobals = globalThis as typeof globalThis & {
+    __revoGridE2EHelpers?: BrowserGridHelpers;
+  };
   if (browserGlobals.__revoGridE2EHelpers) {
     return;
   }
@@ -24,7 +28,11 @@ function installBrowserGridHelpers() {
   };
 }
 
-export async function mountGrid(page: E2EPage, options: GridSetupOptions, css = '') {
+export async function mountGrid(
+  page: E2EPage,
+  options: GridSetupOptions,
+  css = '',
+) {
   const width = options.width ?? 900;
   const height = options.height ?? 360;
   const initialAttrs = [
@@ -50,7 +58,9 @@ export async function mountGrid(page: E2EPage, options: GridSetupOptions, css = 
   await page.evaluate((config: GridSetupOptions) => {
     const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
     if (!grid) throw new Error('Grid element was not created');
-    const browserGlobals = globalThis as typeof globalThis & { __revoGridE2EHelpers?: BrowserGridHelpers };
+    const browserGlobals = globalThis as typeof globalThis & {
+      __revoGridE2EHelpers?: BrowserGridHelpers;
+    };
     const helpers = browserGlobals.__revoGridE2EHelpers;
     if (!helpers) throw new Error('Grid E2E helpers were not installed');
 
@@ -113,7 +123,9 @@ export async function mountGrid(page: E2EPage, options: GridSetupOptions, css = 
       const { __cellTestIds, ...rowHeaderConfig } = rowHeaders;
       grid.rowHeaders = {
         ...rowHeaderConfig,
-        ...(__cellTestIds && { cellProperties: helpers.rowHeaderCellProperties }),
+        ...(__cellTestIds && {
+          cellProperties: helpers.rowHeaderCellProperties,
+        }),
       } as any;
     } else {
       grid.rowHeaders = rowHeaders ?? false;
@@ -145,12 +157,20 @@ export async function callGridMethod<T = unknown>(
   ) as Promise<T>;
 }
 
-export async function scrollToCell(page: E2EPage, x: number, y: number): Promise<void> {
+export async function scrollToCell(
+  page: E2EPage,
+  x: number,
+  y: number,
+): Promise<void> {
   await callGridMethod(page, 'scrollToCoordinate', { x, y });
   await page.waitForChanges();
 }
 
-export async function setCellEdit(page: E2EPage, rowIndex: number, prop: string | number): Promise<void> {
+export async function setCellEdit(
+  page: E2EPage,
+  rowIndex: number,
+  prop: string | number,
+): Promise<void> {
   await callGridMethod(page, 'setCellEdit', rowIndex, prop);
   await page.waitForChanges();
 }
@@ -185,6 +205,9 @@ export async function getSelectedRange(page: E2EPage) {
   } | null>(page, 'getSelectedRange');
 }
 
-export async function getVisibleSource<T = Record<string, unknown>>(page: E2EPage, type = 'rgRow') {
+export async function getVisibleSource<T = Record<string, unknown>>(
+  page: E2EPage,
+  type = 'rgRow',
+) {
   return callGridMethod<T[]>(page, 'getVisibleSource', type);
 }

@@ -12,7 +12,10 @@ import {
 } from '@stencil/core';
 
 import GridResizeService from '../revoGrid/viewport.resize.service';
-import LocalScrollService, { applyScrollCoordinate, getContentSize } from '../../services/local.scroll.service';
+import LocalScrollService, {
+  applyScrollCoordinate,
+  getContentSize,
+} from '../../services/local.scroll.service';
 import { LocalScrollTimer } from '../../services/local.scroll.timer';
 import {
   CONTENT_SLOT,
@@ -142,10 +145,12 @@ export class RevogrViewportScroll implements ElementScroll {
           currentPhysicalCoordinate = this.verticalScroll?.scrollTop ?? 0;
           break;
       }
-      return this.localScrollService?.setScrollByDelta(
-        e,
-        currentPhysicalCoordinate,
-      ) ?? e;
+      return (
+        this.localScrollService?.setScrollByDelta(
+          e,
+          currentPhysicalCoordinate,
+        ) ?? e
+      );
     }
     return e;
   }
@@ -199,16 +204,24 @@ export class RevogrViewportScroll implements ElementScroll {
     this.localScrollService = new LocalScrollService({
       // to improve safari smoothnes on scroll
       // skipAnimationFrame: isSafariDesktop(),
-      runScroll: e => this.scrollViewport.emit(e),
-      applyScroll: e => {
+      runScroll: (e) => this.scrollViewport.emit(e),
+      applyScroll: (e) => {
         let coordinate = e.coordinate;
         switch (e.dimension) {
           case 'rgCol':
-            coordinate = applyScrollCoordinate(this.horizontalScroll, 'scrollLeft', e.coordinate);
+            coordinate = applyScrollCoordinate(
+              this.horizontalScroll,
+              'scrollLeft',
+              e.coordinate,
+            );
             break;
           case 'rgRow':
             if (this.verticalScroll) {
-              coordinate = applyScrollCoordinate(this.verticalScroll, 'scrollTop', e.coordinate);
+              coordinate = applyScrollCoordinate(
+                this.verticalScroll,
+                'scrollTop',
+                e.coordinate,
+              );
               // for mobile devices to skip negative scroll loop. only on vertical scroll
               if (this.verticalScroll.style.transform) {
                 this.verticalScroll.style.transform = '';
@@ -251,8 +264,7 @@ export class RevogrViewportScroll implements ElementScroll {
         let calculatedHeight = entry.height || 0;
         if (calculatedHeight) {
           calculatedHeight -=
-            (this.header?.clientHeight ?? 0) +
-            (this.footer?.clientHeight ?? 0);
+            (this.header?.clientHeight ?? 0) + (this.footer?.clientHeight ?? 0);
         }
         els.rgRow = {
           size: calculatedHeight,
@@ -377,9 +389,10 @@ export class RevogrViewportScroll implements ElementScroll {
     // rowPinEnd (footer) to the bottom instead of letting it follow the data rows.
     // For large/compressed grids (content > clientHeight), physicalContentHeight handles
     // the browser scroll-size compression correctly.
-    const physicalContentHeight = this.contentHeight < clientHeight
-      ? Math.max(this.contentHeight, 0)
-      : getContentSize(this.contentHeight, clientHeight);
+    const physicalContentHeight =
+      this.contentHeight < clientHeight
+        ? Math.max(this.contentHeight, 0)
+        : getContentSize(this.contentHeight, clientHeight);
     const physicalContentWidth = getContentSize(this.contentWidth, 0);
     const keyboardScrollable = this.accessible && this.hasVerticalScroll;
     return (
@@ -391,13 +404,15 @@ export class RevogrViewportScroll implements ElementScroll {
           class="inner-content-table"
           style={{ width: `${physicalContentWidth}px` }}
         >
-          <div class="header-wrapper" ref={e => (this.header = e)}>
+          <div class="header-wrapper" ref={(e) => (this.header = e)}>
             <slot name={HEADER_SLOT} />
           </div>
           <div
             class="vertical-inner"
-            tabIndex={keyboardScrollable ? 0 : undefined} /* NOSONAR: Overflowing panes need focus for native keyboard scrolling. */
-            ref={el => (this.verticalScroll = el)}
+            tabIndex={
+              keyboardScrollable ? 0 : undefined
+            } /* NOSONAR: Overflowing panes need focus for native keyboard scrolling. */
+            ref={(el) => (this.verticalScroll = el)}
             onWheel={this.verticalMouseWheel}
             onScroll={(e: MouseEvent) => this.applyScroll('rgRow', e)}
           >
@@ -408,7 +423,7 @@ export class RevogrViewportScroll implements ElementScroll {
               <slot name={CONTENT_SLOT} />
             </div>
           </div>
-          <div class="footer-wrapper" ref={e => (this.footer = e)}>
+          <div class="footer-wrapper" ref={(e) => (this.footer = e)}>
             <slot name={FOOTER_SLOT} />
           </div>
         </div>
@@ -457,13 +472,18 @@ export class RevogrViewportScroll implements ElementScroll {
         undefined,
         outside,
       );
-      this.localScrollTimer.setCoordinateFromScroll({ dimension: type, coordinate });
+      this.localScrollTimer.setCoordinateFromScroll({
+        dimension: type,
+        coordinate,
+      });
     };
     // apply after throttling
     if (this.localScrollTimer.isReady(type, coordinate)) {
       lastScrollUpdate();
     } else {
-      this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () => lastScrollUpdate());
+      this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () =>
+        lastScrollUpdate(),
+      );
     }
   }
 

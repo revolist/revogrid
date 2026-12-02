@@ -71,7 +71,7 @@ for (const axis of ['vertical', 'horizontal'] as const) {
     await expect.poll(size).toBe(8);
 
     // No hit area should cover the cells once this axis has no overflow.
-    await page.evaluate(vertical => {
+    await page.evaluate((vertical) => {
       const grid = document.querySelector('revo-grid')!;
       if (vertical) grid.source = [{ c0: 0 }];
       else grid.columns = [{ prop: 'c0', size: 150 }];
@@ -80,8 +80,14 @@ for (const axis of ['vertical', 'horizontal'] as const) {
     await expect.poll(size).toBeLessThanOrEqual(1);
   });
 
-  test(`overlay ${axis} scrollbar can be dragged with a pen`, async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Pen input emulation requires Chromium CDP');
+  test(`overlay ${axis} scrollbar can be dragged with a pen`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'Pen input emulation requires Chromium CDP',
+    );
     await mountOverlayGrid(page);
     const scrollbar = page.locator(`revogr-scroll-virtual.${axis}`);
     await expect(scrollbar).toHaveCSS('scrollbar-width', 'none');
@@ -91,22 +97,42 @@ for (const axis of ['vertical', 'horizontal'] as const) {
     const start = vertical
       ? { x: bounds.x + bounds.width - 4, y: bounds.y + bounds.height / 2 }
       : { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height - 4 };
-    const end = { x: start.x + (vertical ? 0 : 30), y: start.y + (vertical ? 30 : 0) };
+    const end = {
+      x: start.x + (vertical ? 0 : 30),
+      y: start.y + (vertical ? 30 : 0),
+    };
 
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1, pointerType: 'pen',
+      type: 'mousePressed',
+      ...start,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+      pointerType: 'pen',
     });
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseMoved', ...end, button: 'left', buttons: 1, pointerType: 'pen',
+      type: 'mouseMoved',
+      ...end,
+      button: 'left',
+      buttons: 1,
+      pointerType: 'pen',
     });
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseReleased', ...end, button: 'left', clickCount: 1, pointerType: 'pen',
+      type: 'mouseReleased',
+      ...end,
+      button: 'left',
+      clickCount: 1,
+      pointerType: 'pen',
     });
 
-    await expect.poll(() => scrollbar.evaluate(
-      (el, vertical) => vertical ? el.scrollTop : el.scrollLeft,
-      vertical,
-    )).toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        scrollbar.evaluate(
+          (el, vertical) => (vertical ? el.scrollTop : el.scrollLeft),
+          vertical,
+        ),
+      )
+      .toBeGreaterThan(0);
   });
 }

@@ -37,7 +37,9 @@ export function calculateDimensionData(
   const indexToItem: { [index: number]: PositionItem } = {};
 
   // prepare order sorted new sizes and calculate changed real size
-  const newIndexes = Object.keys(newSizes).map(Number).sort((a, b) => a - b);
+  const newIndexes = Object.keys(newSizes)
+    .map(Number)
+    .sort((a, b) => a - b);
   let previous: PositionItem | undefined;
   for (let i = 0; i < newIndexes.length; i++) {
     const itemIndex = newIndexes[i];
@@ -76,7 +78,10 @@ export const getItemByPosition = (
     positionIndexes,
     originItemSize,
     positionIndexToItem,
-  }: Pick<DimensionPosition, 'indexes' | 'positionIndexes' | 'originItemSize' | 'positionIndexToItem'>,
+  }: Pick<
+    DimensionPosition,
+    'indexes' | 'positionIndexes' | 'originItemSize' | 'positionIndexToItem'
+  >,
   pos: number,
 ) => {
   const item: PositionItem = {

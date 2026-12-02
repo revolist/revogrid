@@ -1,9 +1,20 @@
-import { LogicFunction, LogicFunctionExtraParam, LogicFunctionParam } from '../../filter.types';
+import {
+  LogicFunction,
+  LogicFunctionExtraParam,
+  LogicFunctionParam,
+} from '../../filter.types';
 
-const gtThan: LogicFunction = function (value: LogicFunctionParam, extra?: LogicFunctionExtraParam) {
+const gtThan: LogicFunction = function (
+  value: LogicFunctionParam,
+  extra?: LogicFunctionExtraParam,
+) {
   let conditionValue: number;
 
-  if (typeof value === 'number' && typeof extra !== 'undefined' && extra !== null) {
+  if (
+    typeof value === 'number' &&
+    typeof extra !== 'undefined' &&
+    extra !== null
+  ) {
     conditionValue = parseFloat(extra?.toString());
     return value > conditionValue;
   }

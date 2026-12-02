@@ -1,5 +1,16 @@
-module.exports = {
-  trailingComma: 'es5',
+export default {
   tabWidth: 2,
+  useTabs: false,
+  printWidth: 80,
+  semi: true,
   singleQuote: true,
+  jsxSingleQuote: false,
+  quoteProps: 'as-needed',
+  trailingComma: 'all',
+  bracketSpacing: true,
+  bracketSameLine: false,
+  arrowParens: 'always',
+  endOfLine: 'lf',
+  proseWrap: 'preserve',
+  singleAttributePerLine: false,
 };

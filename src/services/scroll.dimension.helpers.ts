@@ -42,7 +42,11 @@ export type ScrollDimension = {
   getRenderOffset(coordinate: number): number;
 };
 
-export function getMaxScrollSize(doc: Document | undefined = typeof document === 'undefined' ? undefined : document): number {
+export function getMaxScrollSize(
+  doc: Document | undefined = typeof document === 'undefined'
+    ? undefined
+    : document,
+): number {
   if (typeof detectedMaxScrollSize === 'number') {
     return detectedMaxScrollSize;
   }
@@ -67,7 +71,8 @@ export function getMaxScrollSize(doc: Document | undefined = typeof document ===
 
     detectedMaxScrollSize = Math.max(
       0,
-      Math.min(element.scrollHeight, FALLBACK_MAX_SCROLL_SIZE * 4) - SCROLL_SIZE_GUARD,
+      Math.min(element.scrollHeight, FALLBACK_MAX_SCROLL_SIZE * 4) -
+        SCROLL_SIZE_GUARD,
     );
     element.remove();
 
@@ -95,7 +100,8 @@ export function getScrollDimension({
   const maxPhysicalScrollSize = Math.max(0, safeContentSize - client);
   const physicalScrollSize = Math.min(logicalScrollSize, maxPhysicalScrollSize);
   const physicalContentSize = client + physicalScrollSize;
-  const isCompressed = logicalScrollSize > physicalScrollSize && physicalScrollSize > 0;
+  const isCompressed =
+    logicalScrollSize > physicalScrollSize && physicalScrollSize > 0;
 
   const clampLogical = (coordinate: number) =>
     Math.min(Math.max(0, coordinate || 0), logicalScrollSize);
@@ -108,7 +114,9 @@ export function getScrollDimension({
     if (!isCompressed) {
       return clampLogical(coordinate);
     }
-    return clampLogical((clampPhysical(coordinate) / physicalScrollSize) * logicalScrollSize);
+    return clampLogical(
+      (clampPhysical(coordinate) / physicalScrollSize) * logicalScrollSize,
+    );
   };
   const toPhysicalCoordinate = (coordinate: number) => {
     if (!logicalScrollSize || !physicalScrollSize) {
@@ -117,7 +125,9 @@ export function getScrollDimension({
     if (!isCompressed) {
       return clampPhysical(coordinate);
     }
-    return clampPhysical((clampLogical(coordinate) / logicalScrollSize) * physicalScrollSize);
+    return clampPhysical(
+      (clampLogical(coordinate) / logicalScrollSize) * physicalScrollSize,
+    );
   };
 
   return {

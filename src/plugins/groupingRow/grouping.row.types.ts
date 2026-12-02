@@ -47,13 +47,14 @@ interface GroupTemplateProp {
   model?: DataType;
 }
 
-export type RowGroupingProps = GroupRowPros & PositionItem & {
-  /**
-   * Visible columns in the grid, can be used to get the width of the column and position of the column
-   * to calculate the position of the cells in the grouping row
-   */
-  columnItems: VirtualPositionItem[];
-};
+export type RowGroupingProps = GroupRowPros &
+  PositionItem & {
+    /**
+     * Visible columns in the grid, can be used to get the width of the column and position of the column
+     * to calculate the position of the cells in the grouping row
+     */
+    columnItems: VirtualPositionItem[];
+  };
 export interface GroupRowPros extends RowProps {
   model: DataType;
   hasExpand: boolean;
@@ -69,8 +70,10 @@ export type GroupLabelTemplateFunc = (
   ...args: any[]
 ) => any;
 
-export interface GroupCellTemplateProp
-  extends Omit<CellTemplateProp, 'colType'> {
+export interface GroupCellTemplateProp extends Omit<
+  CellTemplateProp,
+  'colType'
+> {
   /**
    * Column viewport type that owns the cell.
    */

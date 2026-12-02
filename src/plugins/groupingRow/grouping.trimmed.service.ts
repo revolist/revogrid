@@ -26,7 +26,9 @@ export function convertGroupingIndex(
     return firstConversionIndex;
   }
   const secondConversionKey =
-    typeof firstConversionIndex === 'number' ? firstConversionIndex : sourceIndex;
+    typeof firstConversionIndex === 'number'
+      ? firstConversionIndex
+      : sourceIndex;
   return secondLevelMap[secondConversionKey];
 }
 
@@ -36,7 +38,11 @@ export function convertGroupingIndex(
  * @param firstLevelMap
  * @param secondLevelMap
  */
-export function processDoubleConversionTrimmed(initiallyTrimed: Trimmed, firstLevelMap: Record<number, number>, secondLevelMap?: Record<number, number>) {
+export function processDoubleConversionTrimmed(
+  initiallyTrimed: Trimmed,
+  firstLevelMap: Record<number, number>,
+  secondLevelMap?: Record<number, number>,
+) {
   const trimemedOptionsToUpgrade: Trimmed = {};
   /**
    * go through all groups except grouping
@@ -137,12 +143,18 @@ export function filterOutEmptyGroupRows(
  * @param childrenByGroup - Child row indexes keyed by group row index.
  * @returns Grouping trim map that hides groups without visible children.
  */
-export function filterOutEmptyGroups(allTrimmedGroups: Trimmed, childrenByGroup: Record<number, number[]> = {}) {
+export function filterOutEmptyGroups(
+  allTrimmedGroups: Trimmed,
+  childrenByGroup: Record<number, number[]> = {},
+) {
   const trimmedGroup: TrimmedEntity = {};
   const allTrimmed = gatherTrimmedItems(allTrimmedGroups);
   // find is groups are filled
   for (let groupIndex in childrenByGroup) {
-    const hasChidlren = childrenByGroup[groupIndex].filter(childIndex => !allTrimmed[childIndex]).length > 0;
+    const hasChidlren =
+      childrenByGroup[groupIndex].filter(
+        (childIndex) => !allTrimmed[childIndex],
+      ).length > 0;
     if (!hasChidlren) {
       trimmedGroup[groupIndex] = true;
     }

@@ -19,7 +19,12 @@ import { type DSourceState, getSourceItem } from '@store';
 import RowRenderer, { PADDING_DEPTH } from './row-renderer';
 import GroupingRowRenderer from '../../plugins/groupingRow/grouping.row.renderer';
 import { isGrouping } from '../../plugins/groupingRow/grouping.service';
-import type { AllDimensionType, CellTemplateProp, DimensionCols, DimensionRows } from '@type';
+import type {
+  AllDimensionType,
+  CellTemplateProp,
+  DimensionCols,
+  DimensionRows,
+} from '@type';
 import { RowHighlightPlugin } from './row-highlight.plugin';
 import { convertVNodeToHTML } from '../vnode/vnode.utils';
 import { CellRenderer } from './cell-renderer';
@@ -109,7 +114,7 @@ export class RevogrData {
    * Before each row render
    */
   @Event() beforerowrender: EventEmitter<BeforeRowRenderEvent>;
-  
+
   /**
    * When data render finished for the designated type
    */
@@ -141,9 +146,10 @@ export class RevogrData {
     // Stencil tweak to update cell content
     const cells = this.renderedRows.get(e.row)?.$children$;
     const indexedCell = cells?.[e.col];
-    const cell = indexedCell?.$attrs$?.[DATA_COL] === e.col
-      ? indexedCell
-      : cells?.find(child => child.$attrs$?.[DATA_COL] === e.col);
+    const cell =
+      indexedCell?.$attrs$?.[DATA_COL] === e.col
+        ? indexedCell
+        : cells?.find((child) => child.$attrs$?.[DATA_COL] === e.col);
     if (cell?.$attrs$?.redraw) {
       const children = await convertVNodeToHTML(
         this.element,
@@ -208,7 +214,9 @@ export class RevogrData {
       rowType: this.type,
       colType: this.colType as DimensionCols,
     });
-    return Promise.all(this.jobsBeforeRender.map(p => typeof p === 'function' ? p() : p));
+    return Promise.all(
+      this.jobsBeforeRender.map((p) => (typeof p === 'function' ? p() : p)),
+    );
   }
 
   componentDidRender() {
@@ -250,7 +258,8 @@ export class RevogrData {
           groupingCellRenderer,
           additionalData: this.additionalData,
           // Only show expand button if grouping is enabled and not in row headers
-          hasExpand: this.columnService.hasGrouping && this.colType !== 'rowHeaders',
+          hasExpand:
+            this.columnService.hasGrouping && this.colType !== 'rowHeaders',
           columnItems: cols,
           providers: this.providers,
         };
@@ -266,10 +275,7 @@ export class RevogrData {
       // #region Cells
       for (let rgCol of cols) {
         const smodel: CellTemplateProp = {
-          ...this.columnService.rowDataModel(
-            rgRow.itemIndex,
-            rgCol.itemIndex,
-          ),
+          ...this.columnService.rowDataModel(rgRow.itemIndex, rgCol.itemIndex),
           providers: this.providers,
         };
 
@@ -310,14 +316,16 @@ export class RevogrData {
 
         // Never use webcomponent for cell render
         // It's very slow because of webcomponent initialization takes time
-        const cellNode = <CellRenderer
-          renderProps={{
-            schemaModel,
-            additionalData: this.additionalData,
-            dragStartCell: this.dragStartCell,
-          }}
-          cellProps={props}
-        />;
+        const cellNode = (
+          <CellRenderer
+            renderProps={{
+              schemaModel,
+              additionalData: this.additionalData,
+              dragStartCell: this.dragStartCell,
+            }}
+            cellProps={props}
+          />
+        );
         cells.push(cellNode);
       }
       // #endregion

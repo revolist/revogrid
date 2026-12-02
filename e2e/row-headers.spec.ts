@@ -48,7 +48,9 @@ test.describe('row headers', () => {
     await expect(dataCell(page, 2, 1)).toHaveText('Cara');
   });
 
-  test('keeps row headers aligned after compressed deep row scroll', async ({ page }) => {
+  test('keeps row headers aligned after compressed deep row scroll', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const rowCount = 1_200_000;
     const targetRow = 1_100_000;
@@ -59,25 +61,31 @@ test.describe('row headers', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ rowCount, rowSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      grid.columns = [
-        { prop: 'name', name: 'Name', size: 160 },
-        { prop: 'role', name: 'Role', size: 160 },
-      ];
-      grid.source = Array.from({ length: rowCount }, (_, index) => ({
-        name: `Name ${index + 1}`,
-        role: `Role ${index + 1}`,
-      }));
-      grid.rowHeaders = { size: 70 };
-      grid.rowSize = rowSize;
-    }, { rowCount, rowSize });
+    await page.evaluate(
+      ({ rowCount, rowSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        grid.columns = [
+          { prop: 'name', name: 'Name', size: 160 },
+          { prop: 'role', name: 'Role', size: 160 },
+        ];
+        grid.source = Array.from({ length: rowCount }, (_, index) => ({
+          name: `Name ${index + 1}`,
+          role: `Role ${index + 1}`,
+        }));
+        grid.rowHeaders = { size: 70 };
+        grid.rowSize = rowSize;
+      },
+      { rowCount, rowSize },
+    );
     await page.waitForChanges();
 
-    const logicalContentSize = await callGridMethod<{ y: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ y: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollHeight = await page
       .locator(`${SELECTORS.mainViewport} .vertical-inner`)
       .evaluate((el: HTMLElement) => el.scrollHeight);
@@ -86,11 +94,18 @@ test.describe('row headers', () => {
     const scrollEvents = await page.evaluateHandle(() => {
       const coordinates: number[] = [];
       const grid = document.querySelector('revo-grid')!;
-      const onScroll = (event: CustomEvent<{ dimension: string; coordinate: number }>) => {
-        if (event.detail.dimension === 'rgRow') coordinates.push(event.detail.coordinate);
+      const onScroll = (
+        event: CustomEvent<{ dimension: string; coordinate: number }>,
+      ) => {
+        if (event.detail.dimension === 'rgRow')
+          coordinates.push(event.detail.coordinate);
       };
       grid.addEventListener('viewportscroll', onScroll as EventListener);
-      return { coordinates, stop: () => grid.removeEventListener('viewportscroll', onScroll as EventListener) };
+      return {
+        coordinates,
+        stop: () =>
+          grid.removeEventListener('viewportscroll', onScroll as EventListener),
+      };
     });
     await callGridMethod(page, 'scrollToRow', targetRow);
     await page.waitForChanges();
@@ -107,8 +122,10 @@ test.describe('row headers', () => {
     expect(Math.abs(headerBox!.y - cellBox!.y)).toBeLessThan(2);
     // Browser-rounded scrollTop values must not be treated as new user input
     // and shift the requested logical coordinate by one or two pixels.
-    expect(await scrollEvents.evaluate(events => events.coordinates)).toEqual([targetRow * rowSize]);
-    await scrollEvents.evaluate(events => events.stop());
+    expect(await scrollEvents.evaluate((events) => events.coordinates)).toEqual(
+      [targetRow * rowSize],
+    );
+    await scrollEvents.evaluate((events) => events.stop());
     await scrollEvents.dispose();
   });
 });
