@@ -8,26 +8,11 @@ export function getRangeFillClipboardData(
     return null;
   }
 
-  const normalized = trimTrailingEmptyClipboardRows(data);
-  return normalized.length === 1 && normalized[0]?.length === 1
-    ? normalized
-    : null;
+  return data.length === 1 && data[0]?.length === 1 ? data : null;
 }
 
 export function isClipboardRangeFillEnabled(
   useClipboard: boolean | ClipboardConfig,
 ): boolean {
   return typeof useClipboard === 'object' && useClipboard.rangeFill === true;
-}
-
-function trimTrailingEmptyClipboardRows(data: string[][]): string[][] {
-  const rows = [...data];
-  while (rows.length > 1 && isEmptyClipboardRow(rows[rows.length - 1])) {
-    rows.pop();
-  }
-  return rows;
-}
-
-function isEmptyClipboardRow(row: string[] | undefined): boolean {
-  return !row || row.every((cell) => cell === '');
 }
