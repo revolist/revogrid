@@ -35,6 +35,7 @@ import type {
   BeforeSaveDataDetails,
   BeforeRangeSaveDataDetails,
   Cell,
+  CellUpdate,
   ChangedRange,
   RangeArea,
   AfterEditEvent,
@@ -733,6 +734,16 @@ export class RevoGridComponent {
       row,
       col,
     });
+  }
+
+  /**
+   * Update sparse cells using virtual row and column indexes. All values are
+   * written before visible cells are redrawn. Like setDataAt, this bypasses
+   * editing events, validation, sorting and filtering.
+   */
+  @Method() async setDataAtCells(cells: readonly CellUpdate[]): Promise<void> {
+    if (!this.dataProvider || !this.columnProvider) throw new Error('Not connected');
+    await this.dataProvider.setDataAtCells(cells, this.columnProvider);
   }
 
   /**
@@ -2021,6 +2032,7 @@ export class RevoGridComponent {
           >
             <revogr-data
               {...data}
+              rowStore={this.dataProvider?.stores[data.type]}
               {...wcag?.ownership.rowGroupProps(
                 view.type,
                 data.type,
