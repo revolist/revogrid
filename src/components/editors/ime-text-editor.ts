@@ -127,7 +127,7 @@ export class ImeTextEditor extends TextEditor {
       enterKeyHint: 'enter',
       tabIndex: this.mode === 'ready' ? -1 : undefined,
       'aria-label': this.data.column.name ?? String(this.data.prop),
-      value: this.mode === 'ready' ? '' : value ?? '',
+      value: this.mode === 'ready' ? '' : (value ?? ''),
       ref: (input: HTMLInputElement | null) => {
         this.editInput = input;
       },

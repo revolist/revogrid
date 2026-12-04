@@ -14,8 +14,8 @@ function relativeLuminance(hex: string): number {
   const channels = hex
     .slice(1)
     .match(/.{2}/g)!
-    .map(value => parseInt(value, 16) / 255)
-    .map(value =>
+    .map((value) => parseInt(value, 16) / 255)
+    .map((value) =>
       value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4),
     );
   return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
@@ -35,7 +35,7 @@ describe('ThemeService', () => {
 
   it.each(['dark', 'brand-dark', 'mydarkTheme'])(
     'preserves the legacy dark color scheme for CSS-only theme %s',
-    name => {
+    (name) => {
       const service = new ThemeService({ rowSize: 0 });
 
       expect(service.register(name)).toMatchObject({
@@ -287,7 +287,7 @@ describe('ThemeService', () => {
   it('maps every supported token to a namespaced CSS custom property', () => {
     expect(Object.keys(themeTokenCssVariables).length).toBeGreaterThan(40);
     expect(
-      Object.values(themeTokenCssVariables).every(name =>
+      Object.values(themeTokenCssVariables).every((name) =>
         name.startsWith('--revo-grid-'),
       ),
     ).toBe(true);
@@ -307,9 +307,9 @@ describe('ThemeService', () => {
     ]);
     expect(highContrastTheme.tokens.cellVerticalBorder).toBe('#6b7280');
     expect(highContrastDarkTheme.tokens.cellVerticalBorder).toBe('#737b87');
-    expect(new Set(modernThemeDefinitions.map(theme => theme.name)).size).toBe(
-      modernThemeDefinitions.length,
-    );
+    expect(
+      new Set(modernThemeDefinitions.map((theme) => theme.name)).size,
+    ).toBe(modernThemeDefinitions.length);
 
     const tokenNames = new Set(Object.keys(themeTokenCssVariables));
     for (const definition of modernThemeDefinitions) {
@@ -317,7 +317,7 @@ describe('ThemeService', () => {
       expect(definition.extends).toBeUndefined();
       expect(definition.defaultRowSize).toBeGreaterThan(0);
       expect(
-        Object.keys(definition.tokens || {}).every(name =>
+        Object.keys(definition.tokens || {}).every((name) =>
           tokenNames.has(name),
         ),
       ).toBe(true);

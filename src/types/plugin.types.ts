@@ -63,7 +63,7 @@ declare global {
     HTMLRevogrScrollVirtualElementEventMap &
     HTMLRevogrViewportScrollElementEventMap &
     HTMLVnodeHtmlElementEventMap;
-    
+
   interface HTMLRevoGridElementEventMap extends CombinedHTMLRevoGridElementEventMap {
     //
   }

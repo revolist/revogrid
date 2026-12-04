@@ -15,7 +15,7 @@ export const ResizableElement: FunctionalComponent = (
   const resizeEls: VNode[] = [];
   const directive =
     (props.canResize &&
-      new ResizeDirective(props, e => {
+      new ResizeDirective(props, (e) => {
         if (e.eventName === ResizeEvents.end) {
           props.onResize?.(e);
         }
@@ -26,8 +26,8 @@ export const ResizableElement: FunctionalComponent = (
     for (let p in props.active) {
       resizeEls.push(
         <div
-          onClick={e => e.preventDefault()}
-          onDblClick={e => {
+          onClick={(e) => e.preventDefault()}
+          onDblClick={(e) => {
             e.preventDefault();
             props.onDblClick?.(e);
           }}
@@ -39,7 +39,7 @@ export const ResizableElement: FunctionalComponent = (
     }
   }
   return (
-    <div {...props} ref={e => e && directive?.set(e)}>
+    <div {...props} ref={(e) => e && directive?.set(e)}>
       {children}
       {resizeEls}
     </div>

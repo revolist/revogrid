@@ -68,7 +68,7 @@ describe('BasePlugin', () => {
     const values: boolean[] = [];
     const plugin = new BasePlugin(revogrid, {} as never);
 
-    plugin.watch<boolean>('rtl', next => values.push(next), {
+    plugin.watch<boolean>('rtl', (next) => values.push(next), {
       immediate: true,
     });
     revogrid.rtl = false;

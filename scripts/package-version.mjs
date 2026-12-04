@@ -11,7 +11,9 @@ const __dirname = path.dirname(__filename);
 
 // Read version from root package.json
 const rootPackageJsonPath = path.resolve(__dirname, '../package.json');
-const rootPackageJson = JSON.parse(fs.readFileSync(rootPackageJsonPath, 'utf-8'));
+const rootPackageJson = JSON.parse(
+  fs.readFileSync(rootPackageJsonPath, 'utf-8'),
+);
 const newVersion = rootPackageJson.version;
 
 if (!newVersion) {
@@ -31,7 +33,6 @@ async function updateVersionInPackage(packageDir) {
     console.error(error);
   }
 }
-
 
 (async () => {
   for (const packageDir of packageDirs) {

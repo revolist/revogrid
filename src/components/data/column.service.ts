@@ -93,7 +93,7 @@ export default class ColumnService {
     private source: Observable<DSourceState<ColumnRegular, DimensionCols>>,
   ) {
     this.unsubscribe.push(
-      source.onChange('source', s => this.checkGrouping(s)),
+      source.onChange('source', (s) => this.checkGrouping(s)),
     );
     this.checkGrouping(source.get('source'));
     this.type = source.get('type');
@@ -257,11 +257,7 @@ export default class ColumnService {
     };
   }
 
-  getTransformedDataToApply({
-    start,
-    data,
-    targetRange,
-  }: DataToApplyOptions): {
+  getTransformedDataToApply({ start, data, targetRange }: DataToApplyOptions): {
     changed: DataLookup;
     range: RangeArea | null;
   } {
@@ -482,7 +478,7 @@ export default class ColumnService {
   }
 
   destroy() {
-    this.unsubscribe.forEach(f => f());
+    this.unsubscribe.forEach((f) => f());
   }
 }
 

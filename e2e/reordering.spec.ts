@@ -100,7 +100,7 @@ test.describe('reordering', () => {
     await expect
       .poll(async () => {
         const rows = await getVisibleSource<{ a: string }>(page);
-        return rows.map(row => row.a);
+        return rows.map((row) => row.a);
       })
       .toEqual([
         '0:0',
@@ -169,7 +169,7 @@ test.describe('reordering', () => {
     await expect
       .poll(async () => {
         const rows = await getVisibleSource<{ a: string }>(page);
-        return rows.map(row => row.a);
+        return rows.map((row) => row.a);
       })
       .toEqual([
         '0:0',
@@ -235,7 +235,7 @@ test.describe('reordering', () => {
     await expect
       .poll(async () => {
         const rows = await getVisibleSource<{ a: string }>(page);
-        return rows.map(row => row.a);
+        return rows.map((row) => row.a);
       })
       .toEqual([
         '0:0',
@@ -261,7 +261,9 @@ test.describe('reordering', () => {
       ]);
   });
 
-  test('reorders columns by dragging the header after enabling column moves', async ({ page }) => {
+  test('reorders columns by dragging the header after enabling column moves', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Alice', role: 'Engineer' },
       { id: 2, name: 'Ben', role: 'Designer' },

@@ -102,15 +102,11 @@ export interface CellTemplateProp<
 export type ReadOnlyFormat<
   TModel extends DataType = DataType,
   TColumn extends ColumnRegular = ColumnRegular,
-> =
-  | boolean
-  | ((params: ColumnDataSchemaModel<TModel, TColumn>) => boolean);
+> = boolean | ((params: ColumnDataSchemaModel<TModel, TColumn>) => boolean);
 export type RowDrag<
   TModel extends DataType = DataType,
   TColumn extends ColumnRegular = ColumnRegular,
-> =
-  | boolean
-  | ((params: ColumnDataSchemaModel<TModel, TColumn>) => boolean);
+> = boolean | ((params: ColumnDataSchemaModel<TModel, TColumn>) => boolean);
 /**
  * `ColumnGrouping` type is used to define a grouping in a column.
  */
@@ -165,7 +161,9 @@ export interface CellTemplate<TModel extends DataType = DataType> {
  * Interface for regular column definition.
  * Regular column can be any column that is not a grouping column.
  */
-export interface ColumnType<TModel extends DataType = DataType> extends ColumnProperties {
+export interface ColumnType<
+  TModel extends DataType = DataType,
+> extends ColumnProperties {
   /**
    * Represents whether the column or cell is read-only.
    * Can be a boolean or a function that returns a boolean.
@@ -208,7 +206,10 @@ export interface ColumnType<TModel extends DataType = DataType> extends ColumnPr
    * Represents the cell value parse function for custom parsing.
    * Currently only used for filtering.
    */
-  cellParser?: (model: TModel, column: ColumnRegular<ColumnProp, TModel>) => any;
+  cellParser?: (
+    model: TModel,
+    column: ColumnRegular<ColumnProp, TModel>,
+  ) => any;
 }
 export type Order = 'asc' | 'desc' | undefined;
 /**
@@ -220,7 +221,10 @@ export type Order = 'asc' | 'desc' | undefined;
  * ColumnRegular interface represents regular column definition.
  * Regular column can be any column that is not a grouping column.
  */
-export interface ColumnRegular<P extends ColumnProp = ColumnProp, TModel extends DataType = DataType> extends ColumnType<TModel> {
+export interface ColumnRegular<
+  P extends ColumnProp = ColumnProp,
+  TModel extends DataType = DataType,
+> extends ColumnType<TModel> {
   /**
    * Column prop used for mapping value to cell from data source model/row, used for indexing.
    */
@@ -274,7 +278,9 @@ export type ColumnData = (ColumnGrouping | ColumnRegular)[];
  * Column template property.
  * Contains extended properties for column.
  */
-export interface ColumnTemplateProp<P extends ColumnProp = ColumnProp> extends ColumnRegular<P> {
+export interface ColumnTemplateProp<
+  P extends ColumnProp = ColumnProp,
+> extends ColumnRegular<P> {
   /**
    * Providers injected into the template.
    */
@@ -288,13 +294,6 @@ export interface ColumnTemplateProp<P extends ColumnProp = ColumnProp> extends C
 export type ColumnPropProp = ColumnGrouping | ColumnTemplateProp;
 // Column prop used for mapping value to cell from data source model/row, used for indexing.
 export type ColumnProp = string | number;
-
-/** A sparse cell write addressed by virtual indexes within its grid regions. */
-export interface CellUpdate extends Partial<AllDimensionType> {
-  row: number;
-  col: number;
-  val?: DataFormat;
-}
 
 export type DataFormat<T = any> = T;
 
@@ -311,7 +310,9 @@ export type CellProps = JSXBase.HTMLAttributes<HTMLDivElement> & {
 /**
  * Providers for columns which are going to be injected into each header renderer
  */
-export interface ProvidersColumns<T = DimensionCols | 'rowHeaders'> extends Omit<Providers<T>, 'data' | 'columns' | 'colType'> {
+export interface ProvidersColumns<
+  T = DimensionCols | 'rowHeaders',
+> extends Omit<Providers<T>, 'data' | 'columns' | 'colType'> {
   /**
    * Column data source store
    */
@@ -370,7 +371,11 @@ export interface HyperFunc<T> {
  * JSX element. This function is used to create JSX elements in a context where
  * JSX is not valid.
  */
-export type VNodeResponse = (VNode | string | number) | (VNode | string | number)[] | null | undefined;
+export type VNodeResponse =
+  | (VNode | string | number)
+  | (VNode | string | number)[]
+  | null
+  | undefined;
 
 /**
  * `HyperFunc` is a function that takes an HTML tag or component, and returns a
@@ -428,7 +433,9 @@ export interface HyperFunc<T> {
 /**
  * `ExtraNodeFuncConfig` is a configuration object for `External nodes rendered in grid in HTMLRevogrExtraElement`.
  */
-export interface ExtraNodeFuncConfig { refresh: () => void };
+export interface ExtraNodeFuncConfig {
+  refresh: () => void;
+}
 
 /**
  * `FocusTemplateFunc` is a function that takes an HTML tag or component, and
@@ -482,17 +489,11 @@ export type ColPropertiesFunc = (
  * ];
  * ```
  */
-export type DataType<
-  D = any,
-  K extends ColumnProp = ColumnProp,
-> = {
+export type DataType<D = any, K extends ColumnProp = ColumnProp> = {
   [T in K]: DataFormat<D>;
 };
 
-export type DataLookup<
-  T = any,
-  K extends ColumnProp = ColumnProp,
-> = {
+export type DataLookup<T = any, K extends ColumnProp = ColumnProp> = {
   [rowIndex: number]: DataType<T, K>;
 };
 /**
@@ -722,13 +723,13 @@ export interface DimensionCalc {
    * Object containing information about trimmed data.
    * Used for hiding entities from visible data source.
    */
-  trimmed: { [index: number]: number} | null;
+  trimmed: { [index: number]: number } | null;
 
   /**
    * Object containing size for each visible item.
-     * provider stores only changed sizes, not all of them
-     * same as indexes but for sizes and positions
-     * virtual item index to size
+   * provider stores only changed sizes, not all of them
+   * same as indexes but for sizes and positions
+   * virtual item index to size
    */
   sizes: ViewSettingSizeProp;
 }
@@ -812,8 +813,10 @@ export interface BeforeCellRenderEvent<T = any> extends AllDimensionType {
  * Represents the event object that is emitted before row rendering.
  * It includes information about the dimension type, data item, item, and node.
  */
-export interface BeforeRowRenderEvent<T = any>
-  extends Pick<AllDimensionType, 'rowType'> {
+export interface BeforeRowRenderEvent<T = any> extends Pick<
+  AllDimensionType,
+  'rowType'
+> {
   /** Column viewport rendering the row, including the row-header viewport. */
   colType: DimensionCols | 'rowHeaders';
   /**
@@ -889,7 +892,9 @@ export interface FocusRenderEvent extends AllDimensionType {
   originalEvent?: MouseEvent | TouchEvent | KeyboardEvent;
 }
 
-export interface FocusAfterRenderEvent<TModel extends DataType = DataType> extends AllDimensionType {
+export interface FocusAfterRenderEvent<
+  TModel extends DataType = DataType,
+> extends AllDimensionType {
   model?: TModel;
   column?: ColumnRegular;
   /**
@@ -921,14 +926,18 @@ export type ScrollCoordinateEvent = {
 };
 
 /** Range paste. */
-export interface RangeClipboardPasteEvent<TModel extends DataType = DataType> extends AllDimensionType {
+export interface RangeClipboardPasteEvent<
+  TModel extends DataType = DataType,
+> extends AllDimensionType {
   data: { [rowIndex: number]: TModel };
   models: { [rowIndex: number]: TModel | undefined };
   range: RangeArea | null;
 }
 
 /** Range copy. */
-export interface RangeClipboardCopyEventProps<T = any> extends AllDimensionType {
+export interface RangeClipboardCopyEventProps<
+  T = any,
+> extends AllDimensionType {
   data: DataFormat<T>[][];
   range: RangeArea;
   mapping: OldNewRangeMapping;

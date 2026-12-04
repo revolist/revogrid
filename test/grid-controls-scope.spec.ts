@@ -15,7 +15,7 @@ describe('custom grid control lifecycle', () => {
       grid,
       (_target, _grid, currentSignal) => {
         signal = currentSignal;
-        return new Promise<() => void>(done => {
+        return new Promise<() => void>((done) => {
           resolve = done;
         });
       },
@@ -114,7 +114,7 @@ describe('scoped grid readiness and teardown', () => {
     const whenDefined = jest
       .spyOn(window.customElements, 'whenDefined')
       .mockReturnValue(
-        new Promise<CustomElementConstructor>(resolve => {
+        new Promise<CustomElementConstructor>((resolve) => {
           define = resolve;
         }),
       );
@@ -193,14 +193,13 @@ describe('scoped grid readiness and teardown', () => {
     outer.remove();
   });
 
-
   it('waits for lazy component readiness even after the initialization event', async () => {
     const host = document.createElement('div');
     host.setAttribute('data-rv-grid-controls-scope', '');
     const grid = document.createElement('revo-grid') as HTMLRevoGridElement;
     let resolve!: (value: HTMLRevoGridElement) => void;
     grid.componentOnReady = jest.fn(
-      () => new Promise<HTMLRevoGridElement>(done => (resolve = done)),
+      () => new Promise<HTMLRevoGridElement>((done) => (resolve = done)),
     );
     host.append(grid);
     document.body.append(host);
@@ -229,13 +228,19 @@ describe('scoped grid readiness and teardown', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const unmount = mountGridControl(host, grid, target => {
+    const unmount = mountGridControl(host, grid, (target) => {
       target.append(document.createElement('revo-grid'));
     });
     const target = host.lastElementChild!;
     const mutate = (addedNodes: Node[], removedNodes: Node[]) =>
       mutation(
-        [{ target: host, addedNodes, removedNodes } as unknown as MutationRecord],
+        [
+          {
+            target: host,
+            addedNodes,
+            removedNodes,
+          } as unknown as MutationRecord,
+        ],
         {} as MutationObserver,
       );
     mutate([target], []);

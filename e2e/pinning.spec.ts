@@ -44,14 +44,18 @@ async function expectNoPinnedStartGap(page: E2EPage) {
 }
 
 test.describe('pinning', () => {
-  test('keeps pinned rows and pinned columns visible while scrolling', async ({ page }) => {
+  test('keeps pinned rows and pinned columns visible while scrolling', async ({
+    page,
+  }) => {
     const rowSize = 30;
-    const source = buildRows(30, ['left', 'name', 'middle', 'right']).map((row, index) => ({
-      left: `Left ${index + 1}`,
-      name: `Name ${index + 1}`,
-      middle: `Middle ${index + 1}`,
-      right: `Right ${index + 1}`,
-    }));
+    const source = buildRows(30, ['left', 'name', 'middle', 'right']).map(
+      (row, index) => ({
+        left: `Left ${index + 1}`,
+        name: `Name ${index + 1}`,
+        middle: `Middle ${index + 1}`,
+        right: `Right ${index + 1}`,
+      }),
+    );
 
     const columns = [
       { prop: 'left', name: 'Left', pin: 'colPinStart' as const, size: 120 },
@@ -63,8 +67,22 @@ test.describe('pinning', () => {
     await mountGrid(page, {
       columns,
       source,
-      pinnedTopSource: [{ left: 'Pinned Top', name: 'Top', middle: 'Pinned', right: 'Top Right' }],
-      pinnedBottomSource: [{ left: 'Pinned Bottom', name: 'Bottom', middle: 'Pinned', right: 'Bottom Right' }],
+      pinnedTopSource: [
+        {
+          left: 'Pinned Top',
+          name: 'Top',
+          middle: 'Pinned',
+          right: 'Top Right',
+        },
+      ],
+      pinnedBottomSource: [
+        {
+          left: 'Pinned Bottom',
+          name: 'Bottom',
+          middle: 'Pinned',
+          right: 'Bottom Right',
+        },
+      ],
       width: 420,
       height: 320,
       rowSize,
@@ -84,7 +102,9 @@ test.describe('pinning', () => {
     expect(visibleMiddleValues.includes('Middle 21')).toBe(true);
   });
 
-  test('keeps pinned bottom rows directly after short body content', async ({ page }) => {
+  test('keeps pinned bottom rows directly after short body content', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const source = buildRows(3, ['name', 'status']).map((row, index) => ({
       name: `Name ${index + 1}`,
@@ -107,10 +127,14 @@ test.describe('pinning', () => {
     await expect(dataCell(page, 2, 0)).toHaveText('Name 3');
     await expect(pinnedBottomCell(page, 0, 0)).toHaveText('Pinned Bottom');
 
-    const verticalScroll = page.locator(`${SELECTORS.mainViewport} .vertical-inner`);
+    const verticalScroll = page.locator(
+      `${SELECTORS.mainViewport} .vertical-inner`,
+    );
     await expect
       .poll(() =>
-        verticalScroll.evaluate((el: HTMLElement) => el.scrollHeight - el.clientHeight),
+        verticalScroll.evaluate(
+          (el: HTMLElement) => el.scrollHeight - el.clientHeight,
+        ),
       )
       .toBeLessThanOrEqual(0);
 
@@ -124,7 +148,9 @@ test.describe('pinning', () => {
     expect(gap).toBeLessThanOrEqual(2);
   });
 
-  test('shrinks pinned start viewport after removing a pinned column', async ({ page }) => {
+  test('shrinks pinned start viewport after removing a pinned column', async ({
+    page,
+  }) => {
     const columns = [
       { prop: 'index', name: 'Index', pin: 'colPinStart' as const, size: 100 },
       { prop: 'name', name: 'Name', pin: 'colPinStart' as const, size: 100 },
@@ -162,7 +188,9 @@ test.describe('pinning', () => {
     await expectNoPinnedStartGap(page);
   });
 
-  test('distinguishes pinned start and regular selected ranges by column type', async ({ page }) => {
+  test('distinguishes pinned start and regular selected ranges by column type', async ({
+    page,
+  }) => {
     const source = buildRows(3, ['col1', 'col2', 'col3']).map((row, index) => ({
       col1: `A${index + 1}`,
       col2: `B${index + 1}`,
@@ -183,32 +211,40 @@ test.describe('pinning', () => {
     });
 
     await setCellsFocus(page, { x: 0, y: 0 }, { x: 0, y: 0 }, 'colPinStart');
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      x1: 0,
-      y: 0,
-      y1: 0,
-      colType: 'colPinStart',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        x1: 0,
+        y: 0,
+        y1: 0,
+        colType: 'colPinStart',
+        rowType: 'rgRow',
+      });
 
     await setCellsFocus(page, { x: 0, y: 0 }, { x: 0, y: 0 }, 'rgCol');
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      x1: 0,
-      y: 0,
-      y1: 0,
-      colType: 'rgCol',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        x1: 0,
+        y: 0,
+        y1: 0,
+        colType: 'rgCol',
+        rowType: 'rgRow',
+      });
   });
 
-  test('keeps focused cell aligned when its column is pinned left', async ({ page }) => {
-    const source = buildRows(8, ['invoice', 'customer', 'status']).map((row, index) => ({
-      invoice: `invoice-${index + 1}`,
-      customer: `Customer ${index + 1}`,
-      status: `Status ${index + 1}`,
-    }));
+  test('keeps focused cell aligned when its column is pinned left', async ({
+    page,
+  }) => {
+    const source = buildRows(8, ['invoice', 'customer', 'status']).map(
+      (row, index) => ({
+        invoice: `invoice-${index + 1}`,
+        customer: `Customer ${index + 1}`,
+        status: `Status ${index + 1}`,
+      }),
+    );
 
     await mountGrid(page, {
       columns: [
@@ -224,14 +260,16 @@ test.describe('pinning', () => {
     });
 
     await setCellsFocus(page, { x: 1, y: 4 });
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 1,
-      y: 4,
-      x1: 1,
-      y1: 4,
-      colType: 'rgCol',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 1,
+        y: 4,
+        x1: 1,
+        y1: 4,
+        colType: 'rgCol',
+        rowType: 'rgRow',
+      });
 
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
@@ -248,14 +286,16 @@ test.describe('pinning', () => {
 
     await expect(pinnedStartCell(page, 4, 0)).toHaveText('Customer 5');
     await expect(dataCell(page, 4, 0)).toHaveText('invoice-5');
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      y: 4,
-      x1: 0,
-      y1: 4,
-      colType: 'colPinStart',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        y: 4,
+        x1: 0,
+        y1: 4,
+        colType: 'colPinStart',
+        rowType: 'rgRow',
+      });
 
     const focusedBox = await page.locator(SELECTORS.focusedCell).boundingBox();
     const pinnedCellBox = await pinnedStartCell(page, 4, 0).boundingBox();
@@ -280,29 +320,41 @@ test.describe('pinning', () => {
     await expect(dataCell(page, 4, 0)).toHaveText('invoice-5');
     await expect(dataCell(page, 4, 1)).toHaveText('Customer 5');
     await expect(pinnedStartCell(page, 4, 0)).toHaveCount(0);
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 1,
-      y: 4,
-      x1: 1,
-      y1: 4,
-      colType: 'rgCol',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 1,
+        y: 4,
+        x1: 1,
+        y1: 4,
+        colType: 'rgCol',
+        rowType: 'rgRow',
+      });
 
-    const unpinnedFocusedBox = await page.locator(SELECTORS.focusedCell).boundingBox();
+    const unpinnedFocusedBox = await page
+      .locator(SELECTORS.focusedCell)
+      .boundingBox();
     const unpinnedCellBox = await dataCell(page, 4, 1).boundingBox();
     expect(unpinnedFocusedBox).not.toBeNull();
     expect(unpinnedCellBox).not.toBeNull();
-    expect(Math.abs(unpinnedFocusedBox!.x - unpinnedCellBox!.x)).toBeLessThanOrEqual(2);
-    expect(Math.abs(unpinnedFocusedBox!.y - unpinnedCellBox!.y)).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(unpinnedFocusedBox!.x - unpinnedCellBox!.x),
+    ).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(unpinnedFocusedBox!.y - unpinnedCellBox!.y),
+    ).toBeLessThanOrEqual(2);
   });
 
-  test('keeps selected range when regular columns refresh without repartitioning', async ({ page }) => {
-    const source = buildRows(5, ['invoice', 'customer', 'status']).map((row, index) => ({
-      invoice: `invoice-${index + 1}`,
-      customer: `Customer ${index + 1}`,
-      status: `Status ${index + 1}`,
-    }));
+  test('keeps selected range when regular columns refresh without repartitioning', async ({
+    page,
+  }) => {
+    const source = buildRows(5, ['invoice', 'customer', 'status']).map(
+      (row, index) => ({
+        invoice: `invoice-${index + 1}`,
+        customer: `Customer ${index + 1}`,
+        status: `Status ${index + 1}`,
+      }),
+    );
 
     await mountGrid(page, {
       columns: [
@@ -318,14 +370,16 @@ test.describe('pinning', () => {
     });
 
     await setCellsFocus(page, { x: 0, y: 1 }, { x: 1, y: 3 });
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      y: 1,
-      x1: 1,
-      y1: 3,
-      colType: 'rgCol',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        y: 1,
+        x1: 1,
+        y1: 3,
+        colType: 'rgCol',
+        rowType: 'rgRow',
+      });
 
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
@@ -340,17 +394,21 @@ test.describe('pinning', () => {
     });
     await page.waitForChanges();
 
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      y: 1,
-      x1: 1,
-      y1: 3,
-      colType: 'rgCol',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        y: 1,
+        x1: 1,
+        y1: 3,
+        colType: 'rgCol',
+        rowType: 'rgRow',
+      });
   });
 
-  test('keeps pinned areas aligned after compressed deep row scroll', async ({ page }) => {
+  test('keeps pinned areas aligned after compressed deep row scroll', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const rowCount = 1_200_000;
     const targetRow = 1_100_000;
@@ -361,41 +419,51 @@ test.describe('pinning', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ rowCount, rowSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      grid.columns = [
-        { prop: 'left', name: 'Left', pin: 'colPinStart', size: 120 },
-        { prop: 'name', name: 'Name', size: 150 },
-        { prop: 'middle', name: 'Middle', size: 150 },
-        { prop: 'right', name: 'Right', pin: 'colPinEnd', size: 120 },
-      ];
-      grid.source = Array.from({ length: rowCount }, (_, index) => ({
-        left: `Left ${index + 1}`,
-        name: `Name ${index + 1}`,
-        middle: `Middle ${index + 1}`,
-        right: `Right ${index + 1}`,
-      }));
-      grid.pinnedTopSource = [{
-        left: 'Top Left',
-        name: 'Top Name',
-        middle: 'Top Middle',
-        right: 'Top Right',
-      }];
-      grid.pinnedBottomSource = [{
-        left: 'Bottom Left',
-        name: 'Bottom Name',
-        middle: 'Bottom Middle',
-        right: 'Bottom Right',
-      }];
-      grid.rowSize = rowSize;
-      grid.range = true;
-    }, { rowCount, rowSize });
+    await page.evaluate(
+      ({ rowCount, rowSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        grid.columns = [
+          { prop: 'left', name: 'Left', pin: 'colPinStart', size: 120 },
+          { prop: 'name', name: 'Name', size: 150 },
+          { prop: 'middle', name: 'Middle', size: 150 },
+          { prop: 'right', name: 'Right', pin: 'colPinEnd', size: 120 },
+        ];
+        grid.source = Array.from({ length: rowCount }, (_, index) => ({
+          left: `Left ${index + 1}`,
+          name: `Name ${index + 1}`,
+          middle: `Middle ${index + 1}`,
+          right: `Right ${index + 1}`,
+        }));
+        grid.pinnedTopSource = [
+          {
+            left: 'Top Left',
+            name: 'Top Name',
+            middle: 'Top Middle',
+            right: 'Top Right',
+          },
+        ];
+        grid.pinnedBottomSource = [
+          {
+            left: 'Bottom Left',
+            name: 'Bottom Name',
+            middle: 'Bottom Middle',
+            right: 'Bottom Right',
+          },
+        ];
+        grid.rowSize = rowSize;
+        grid.range = true;
+      },
+      { rowCount, rowSize },
+    );
     await page.waitForChanges();
 
-    const logicalContentSize = await callGridMethod<{ y: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ y: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollHeight = await page
       .locator(`${SELECTORS.mainViewport} .vertical-inner`)
       .evaluate((el: HTMLElement) => el.scrollHeight);
@@ -413,10 +481,14 @@ test.describe('pinning', () => {
     await expect(pinnedTopCell(page, 0, 0)).toHaveText('Top Name');
     await expect(pinnedBottomCell(page, 0, 0)).toHaveText('Bottom Name');
     await expect(
-      page.locator(`${SELECTORS.pinnedStartViewport} revogr-data[type="rowPinStart"] [data-rgRow="0"][data-rgCol="0"]`),
+      page.locator(
+        `${SELECTORS.pinnedStartViewport} revogr-data[type="rowPinStart"] [data-rgRow="0"][data-rgCol="0"]`,
+      ),
     ).toHaveText('Top Left');
     await expect(
-      page.locator(`${SELECTORS.pinnedEndViewport} revogr-data[type="rowPinEnd"] [data-rgRow="0"][data-rgCol="0"]`),
+      page.locator(
+        `${SELECTORS.pinnedEndViewport} revogr-data[type="rowPinEnd"] [data-rgRow="0"][data-rgCol="0"]`,
+      ),
     ).toHaveText('Bottom Right');
 
     const mainBox = await mainCell.boundingBox();
@@ -433,14 +505,16 @@ test.describe('pinning', () => {
       pinnedStartBox!.y + pinnedStartBox!.height / 2,
     );
     await page.waitForChanges();
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      y: targetRow,
-      x1: 0,
-      y1: targetRow,
-      colType: 'colPinStart',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        y: targetRow,
+        x1: 0,
+        y1: targetRow,
+        colType: 'colPinStart',
+        rowType: 'rgRow',
+      });
 
     const focus = page.locator(SELECTORS.focusedCell);
     const focusBox = await focus.boundingBox();
@@ -454,21 +528,32 @@ test.describe('pinning', () => {
       { x: 0, y: targetRow + 2 },
       'colPinStart',
     );
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 0,
-      y: targetRow + 1,
-      x1: 0,
-      y1: targetRow + 2,
-      colType: 'colPinStart',
-      rowType: 'rgRow',
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 0,
+        y: targetRow + 1,
+        x1: 0,
+        y1: targetRow + 2,
+        colType: 'colPinStart',
+        rowType: 'rgRow',
+      });
 
-    await setCellsFocus(page, { x: 0, y: targetRow + 3 }, undefined, 'colPinStart');
+    await setCellsFocus(
+      page,
+      { x: 0, y: targetRow + 3 },
+      undefined,
+      'colPinStart',
+    );
     await dispatchClipboardEvent(page, 'paste', 'Pinned Paste');
-    await expect(pinnedStartCell(page, targetRow + 3, 0)).toHaveText('Pinned Paste');
+    await expect(pinnedStartCell(page, targetRow + 3, 0)).toHaveText(
+      'Pinned Paste',
+    );
   });
 
-  test('keeps pinned horizontal wheel transfer logical after compressed deep column scroll', async ({ page }) => {
+  test('keeps pinned horizontal wheel transfer logical after compressed deep column scroll', async ({
+    page,
+  }) => {
     const colSize = 300;
     const colCount = 120_000;
     const targetColumn = 110_000;
@@ -479,34 +564,42 @@ test.describe('pinning', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ colCount, colSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      (window as any).__viewportScrolls = [];
-      grid.addEventListener('viewportscroll', ((event: CustomEvent) => {
-        if (event.detail.dimension === 'rgCol') {
-          (window as any).__viewportScrolls.push(event.detail.coordinate);
+    await page.evaluate(
+      ({ colCount, colSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
         }
-      }) as EventListener);
-      const cellParser = (model: Record<string, number>, column: { prop: string }) =>
-        `${model.row}:${column.prop}`;
-      grid.columns = [
-        { prop: 'pin', name: 'Pin', pin: 'colPinStart', size: 120 },
-        ...Array.from({ length: colCount }, (_, index) => ({
-          prop: `c${index}`,
-          name: `C ${index}`,
-          size: colSize,
-          cellParser,
-        })),
-      ];
-      grid.source = [{ row: 1, pin: 'Pinned' }];
-      grid.colSize = colSize;
-    }, { colCount, colSize });
+        (window as any).__viewportScrolls = [];
+        grid.addEventListener('viewportscroll', ((event: CustomEvent) => {
+          if (event.detail.dimension === 'rgCol') {
+            (window as any).__viewportScrolls.push(event.detail.coordinate);
+          }
+        }) as EventListener);
+        const cellParser = (
+          model: Record<string, number>,
+          column: { prop: string },
+        ) => `${model.row}:${column.prop}`;
+        grid.columns = [
+          { prop: 'pin', name: 'Pin', pin: 'colPinStart', size: 120 },
+          ...Array.from({ length: colCount }, (_, index) => ({
+            prop: `c${index}`,
+            name: `C ${index}`,
+            size: colSize,
+            cellParser,
+          })),
+        ];
+        grid.source = [{ row: 1, pin: 'Pinned' }];
+        grid.colSize = colSize;
+      },
+      { colCount, colSize },
+    );
     await page.waitForChanges();
 
-    const logicalContentSize = await callGridMethod<{ x: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ x: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollWidth = await page
       .locator(SELECTORS.mainViewport)
       .evaluate((el: HTMLElement) => el.scrollWidth);
@@ -514,7 +607,9 @@ test.describe('pinning', () => {
 
     await callGridMethod(page, 'scrollToColumnIndex', targetColumn);
     await page.waitForChanges();
-    await expect(dataCell(page, 0, targetColumn)).toHaveText(`1:c${targetColumn}`);
+    await expect(dataCell(page, 0, targetColumn)).toHaveText(
+      `1:c${targetColumn}`,
+    );
 
     const beforeWheelCoordinate = await page.evaluate(() => {
       const scrolls = (window as any).__viewportScrolls || [];
@@ -538,7 +633,11 @@ test.describe('pinning', () => {
       const scrolls = (window as any).__viewportScrolls || [];
       return scrolls.at(-1) ?? 0;
     });
-    expect(afterWheelCoordinate - beforeWheelCoordinate).toBeGreaterThanOrEqual(100);
-    expect(afterWheelCoordinate - beforeWheelCoordinate).toBeLessThanOrEqual(140);
+    expect(afterWheelCoordinate - beforeWheelCoordinate).toBeGreaterThanOrEqual(
+      100,
+    );
+    expect(afterWheelCoordinate - beforeWheelCoordinate).toBeLessThanOrEqual(
+      140,
+    );
   });
 });

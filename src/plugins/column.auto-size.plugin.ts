@@ -101,9 +101,12 @@ export class AutoSizeColumnPlugin extends BasePlugin {
     switch (config?.mode) {
       case ColumnAutoSizeMode.autoSizeOnTextOverlap:
         this.addEventListener('aftersourceset', aftersourceset);
-        this.addEventListener('afteredit',  ({ detail }: CustomEvent<EditEvent>) => {
-          this.afteredit(detail);
-        });
+        this.addEventListener(
+          'afteredit',
+          ({ detail }: CustomEvent<EditEvent>) => {
+            this.afteredit(detail);
+          },
+        );
         break;
       case ColumnAutoSizeMode.autoSizeAll:
         this.addEventListener('aftersourceset', aftersourceset);
@@ -112,22 +115,25 @@ export class AutoSizeColumnPlugin extends BasePlugin {
         });
         break;
       default:
-        this.addEventListener('headerdblclick', ({ detail }: CustomEvent<InitialHeaderClick>) => {
-          if (!detail.column) {
-            return;
-          }
-          const type = getColumnType(detail.column);
-          const size = this.getColumnSize(detail.index, type);
-          if (size) {
-            this.providers.dimension.setCustomSizes(
-              type,
-              {
-                [detail.index]: size,
-              },
-              true,
-            );
-          }
-        });
+        this.addEventListener(
+          'headerdblclick',
+          ({ detail }: CustomEvent<InitialHeaderClick>) => {
+            if (!detail.column) {
+              return;
+            }
+            const type = getColumnType(detail.column);
+            const size = this.getColumnSize(detail.index, type);
+            if (size) {
+              this.providers.dimension.setCustomSizes(
+                type,
+                {
+                  [detail.index]: size,
+                },
+                true,
+              );
+            }
+          },
+        );
         break;
     }
   }
@@ -156,7 +162,7 @@ export class AutoSizeColumnPlugin extends BasePlugin {
     // calculate sizes
     each(autoSize, (_v, type: DimensionCols) => {
       const sizes: ViewSettingSizeProp = {};
-      each(autoSize[type], rgCol => {
+      each(autoSize[type], (rgCol) => {
         // calculate size
         rgCol.size = sizes[rgCol.index] = source.reduce(
           (prev, rgRow) => Math.max(prev, this.getLength(rgRow[rgCol.prop])),
@@ -196,7 +202,7 @@ export class AutoSizeColumnPlugin extends BasePlugin {
     each(this.autoSizeColumns, (columns, type: DimensionCols) => {
       const sizes: ViewSettingSizeProp = {};
 
-      each(columns, rgCol => {
+      each(columns, (rgCol) => {
         // calculate size
         const size = reduce(
           data,
@@ -221,14 +227,14 @@ export class AutoSizeColumnPlugin extends BasePlugin {
   afterEditAll(e: EditEvent) {
     const props: Record<any, true> = {};
     if (this.isRangeEdit(e)) {
-      each(e.data, r => each(r, (_v, p) => (props[p] = true)));
+      each(e.data, (r) => each(r, (_v, p) => (props[p] = true)));
     } else {
       props[e.prop] = true;
     }
     each(this.autoSizeColumns, (columns, type: DimensionCols) => {
       const sizes: ViewSettingSizeProp = {};
 
-      each(columns, rgCol => {
+      each(columns, (rgCol) => {
         if (props[rgCol.prop]) {
           const size = this.getColumnSize(rgCol.index, type);
           if (size) {

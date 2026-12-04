@@ -90,7 +90,7 @@ export function mergeRowResizeDefinitions(
 ): RowDefinition[] {
   const targetIndexes = new Set(physicalIndexes);
   const existingIndexes = new Set<number>();
-  const merged = definitions.map(definition => {
+  const merged = definitions.map((definition) => {
     if (definition.type !== rowType || !targetIndexes.has(definition.index)) {
       return definition;
     }

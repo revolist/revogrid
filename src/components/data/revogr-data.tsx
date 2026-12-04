@@ -7,7 +7,6 @@ import {
   Event,
   Prop,
   EventEmitter,
-  forceUpdate,
   h,
   Method,
   State,
@@ -17,15 +16,17 @@ import ColumnService from './column.service';
 import { DATA_COL, DATA_ROW, ROW_FOCUSED_CLASS } from '../../utils/consts';
 
 import { type DSourceState, getSourceItem } from '@store';
-import type { ChangedCells, RowDataStore } from '../../store/dataSource/row.data.store';
 import RowRenderer, { PADDING_DEPTH } from './row-renderer';
 import GroupingRowRenderer from '../../plugins/groupingRow/grouping.row.renderer';
 import { isGrouping } from '../../plugins/groupingRow/grouping.service';
-import type { AllDimensionType, CellTemplateProp, DimensionCols, DimensionRows } from '@type';
 import { RowHighlightPlugin } from './row-highlight.plugin';
 import { convertVNodeToHTML } from '../vnode/vnode.utils';
 import { CellRenderer } from './cell-renderer';
 import type {
+  AllDimensionType,
+  CellTemplateProp,
+  DimensionCols,
+  DimensionRows,
   ViewportState,
   DimensionSettingsState,
   BeforeRowRenderEvent,
@@ -89,8 +90,6 @@ export class RevogrData {
    * Data rows source
    */
   @Prop() dataStore!: Observable<DSourceState<DataType, DimensionRows>>;
-  /** @internal Row store that publishes sparse cell changes. */
-  @Prop() rowStore?: RowDataStore;
   /**
    * Row data type
    */
@@ -113,7 +112,7 @@ export class RevogrData {
    * Before each row render
    */
   @Event() beforerowrender: EventEmitter<BeforeRowRenderEvent>;
-  
+
   /**
    * When data render finished for the designated type
    */
@@ -145,9 +144,10 @@ export class RevogrData {
     // Stencil tweak to update cell content
     const cells = this.renderedRows.get(e.row)?.$children$;
     const indexedCell = cells?.[e.col];
-    const cell = indexedCell?.$attrs$?.[DATA_COL] === e.col
-      ? indexedCell
-      : cells?.find(child => child.$attrs$?.[DATA_COL] === e.col);
+    const cell =
+      indexedCell?.$attrs$?.[DATA_COL] === e.col
+        ? indexedCell
+        : cells?.find((child) => child.$attrs$?.[DATA_COL] === e.col);
     if (cell?.$attrs$?.redraw) {
       const children = await convertVNodeToHTML(
         this.element,
@@ -167,36 +167,6 @@ export class RevogrData {
    */
   private renderedRows = new Map<number, VNode>();
   private rangeUnsubscribe: (() => void) | undefined;
-  private cellUpdatesUnsubscribe?: () => void;
-  private pendingCellUpdates: (() => void)[] = [];
-  private runningRenderJobs = false;
-
-  @Watch('rowStore') onRowStoreChange() {
-    this.cellUpdatesUnsubscribe?.();
-    this.cellUpdatesUnsubscribe = this.rowStore?.onCellUpdates(changes => this.renderChangedViewport(changes));
-  }
-
-  private renderChangedViewport(changes: ChangedCells): Promise<void> | void {
-    // Updates from a pre-render job are already included in the upcoming render.
-    if (this.runningRenderJobs || !this.renderedRows.size || !this.element.isConnected) return;
-
-    const visibleProps = this.viewportCol.get('items').map(({ itemIndex }) =>
-      getSourceItem(this.colData, itemIndex)?.prop,
-    );
-    for (const { itemIndex } of this.viewportRow.get('items')) {
-      const props = changes.get(itemIndex);
-      if (props && visibleProps.some(prop => prop !== undefined && props.has(String(prop)))) {
-        return new Promise(resolve => {
-          this.pendingCellUpdates.push(resolve);
-          forceUpdate(this);
-        });
-      }
-    }
-  }
-
-  private completeCellUpdates() {
-    for (const complete of this.pendingCellUpdates.splice(0)) complete();
-  }
 
   @Watch('dataStore') onDataStoreChange() {
     this.onStoreChange();
@@ -230,32 +200,28 @@ export class RevogrData {
   connectedCallback() {
     this.rowHighlightPlugin = new RowHighlightPlugin();
     this.onStoreChange();
-    this.onRowStoreChange();
   }
 
   disconnectedCallback() {
     this.columnService?.destroy();
     this.rangeUnsubscribe?.();
-    this.cellUpdatesUnsubscribe?.();
-    this.completeCellUpdates();
   }
 
   async componentWillRender() {
-    this.runningRenderJobs = this.jobsBeforeRender.length > 0;
     this.beforeDataRender.emit({
       rowType: this.type,
       colType: this.colType as DimensionCols,
     });
-    return Promise.all(this.jobsBeforeRender.map(p => typeof p === 'function' ? p() : p));
+    return Promise.all(
+      this.jobsBeforeRender.map((p) => (typeof p === 'function' ? p() : p)),
+    );
   }
 
   componentDidRender() {
-    this.completeCellUpdates();
     this.afterrender.emit({ type: this.type });
   }
 
   render() {
-    this.runningRenderJobs = false;
     this.renderedRows = new Map();
     const columnsData = this.columnService.columns;
     if (!columnsData.length) {
@@ -290,7 +256,8 @@ export class RevogrData {
           groupingCellRenderer,
           additionalData: this.additionalData,
           // Only show expand button if grouping is enabled and not in row headers
-          hasExpand: this.columnService.hasGrouping && this.colType !== 'rowHeaders',
+          hasExpand:
+            this.columnService.hasGrouping && this.colType !== 'rowHeaders',
           columnItems: cols,
           providers: this.providers,
         };
@@ -306,10 +273,7 @@ export class RevogrData {
       // #region Cells
       for (let rgCol of cols) {
         const smodel: CellTemplateProp = {
-          ...this.columnService.rowDataModel(
-            rgRow.itemIndex,
-            rgCol.itemIndex,
-          ),
+          ...this.columnService.rowDataModel(rgRow.itemIndex, rgCol.itemIndex),
           providers: this.providers,
         };
 
@@ -350,14 +314,16 @@ export class RevogrData {
 
         // Never use webcomponent for cell render
         // It's very slow because of webcomponent initialization takes time
-        const cellNode = <CellRenderer
-          renderProps={{
-            schemaModel,
-            additionalData: this.additionalData,
-            dragStartCell: this.dragStartCell,
-          }}
-          cellProps={props}
-        />;
+        const cellNode = (
+          <CellRenderer
+            renderProps={{
+              schemaModel,
+              additionalData: this.additionalData,
+              dragStartCell: this.dragStartCell,
+            }}
+            cellProps={props}
+          />
+        );
         cells.push(cellNode);
       }
       // #endregion

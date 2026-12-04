@@ -1,3 +1,4 @@
+import { normalizeDeclarationImports } from './node-next-declarations.mjs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 
@@ -34,7 +35,8 @@ export async function makeDeclarationImportsPortable(typesDirectory) {
             () =>
               `import("${localSpecifier(file, 'debounced-callback.js')}").DebouncedCallback`,
           );
-        if (portable !== original) await writeFile(file, portable);
+        const normalized = normalizeDeclarationImports(file, portable);
+        if (normalized !== original) await writeFile(file, normalized);
       }
     }
   }

@@ -7,7 +7,12 @@ export type Row = {
   status: 'Keep' | 'Drop';
 };
 
-export const pinnedRow: Row = { id: -1, name: 'Pinned', team: 'North', status: 'Keep' };
+export const pinnedRow: Row = {
+  id: -1,
+  name: 'Pinned',
+  team: 'North',
+  status: 'Keep',
+};
 export const defaultSize = { width: 520, height: 360 };
 export const largeRowCount = 15000;
 
@@ -32,10 +37,11 @@ export class GridModel {
   focus?: number;
 
   visible(): Row[] {
-    const visible = this.rows.filter(row =>
-      row.id !== this.trimmedId &&
-      (!this.northCollapsed || row.team !== 'North') &&
-      (!this.filtered || row.status === 'Keep')
+    const visible = this.rows.filter(
+      (row) =>
+        row.id !== this.trimmedId &&
+        (!this.northCollapsed || row.team !== 'North') &&
+        (!this.filtered || row.status === 'Keep'),
     );
     return this.order === 'desc' ? visible.reverse() : visible;
   }
@@ -46,7 +52,8 @@ export class GridModel {
         this.order = action.order;
         break;
       case 'trim':
-        this.trimmedId = action.index === null ? undefined : this.rows[action.index]?.id;
+        this.trimmedId =
+          action.index === null ? undefined : this.rows[action.index]?.id;
         break;
       case 'edit':
         if (!action.cancel) this.visible()[action.row].name = action.value;
@@ -59,7 +66,11 @@ export class GridModel {
         break;
       case 'paste':
         if (!this.selected) throw new Error('Paste requires a selection');
-        this.visible().slice(0, 2).forEach((row, index) => { row.name = action.values[index]; });
+        this.visible()
+          .slice(0, 2)
+          .forEach((row, index) => {
+            row.name = action.values[index];
+          });
         break;
       case 'churn':
         this.rows = makeRows(action.generation, largeRowCount);
@@ -79,7 +90,8 @@ export class GridModel {
         this.pin = action.side;
         break;
       case 'key':
-        if (this.focus === undefined) throw new Error('Navigation requires focus');
+        if (this.focus === undefined)
+          throw new Error('Navigation requires focus');
         this.focus++;
         break;
     }

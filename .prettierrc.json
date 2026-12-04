@@ -1,12 +1,16 @@
 {
-  "arrowParens": "avoid",
-  "bracketSpacing": true,
-  "jsxBracketSameLine": false,
-  "jsxSingleQuote": false,
-  "quoteProps": "consistent",
+  "tabWidth": 2,
+  "useTabs": false,
+  "printWidth": 80,
   "semi": true,
   "singleQuote": true,
-  "tabWidth": 2,
+  "jsxSingleQuote": false,
+  "quoteProps": "as-needed",
   "trailingComma": "all",
-  "useTabs": false
+  "bracketSpacing": true,
+  "bracketSameLine": false,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "proseWrap": "preserve",
+  "singleAttributePerLine": false
 }

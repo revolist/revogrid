@@ -62,10 +62,7 @@ export class GroupingRowPlugin extends BasePlugin {
     return this.providers.data.stores[type].store;
   }
 
-  constructor(
-    revogrid: HTMLRevoGridElement,
-    providers: PluginProviders,
-  ) {
+  constructor(revogrid: HTMLRevoGridElement, providers: PluginProviders) {
     super(revogrid, providers);
   }
 
@@ -167,7 +164,9 @@ export class GroupingRowPlugin extends BasePlugin {
     if (type === FILTER_TRIMMED_TYPE) {
       const source = this.getStore().get('source');
       const updatedTrimmed = filterOutEmptyGroupRows(source, trimmed);
-      Object.keys(trimmed).forEach(index => delete trimmed[Number.parseInt(index, 10)]);
+      Object.keys(trimmed).forEach(
+        (index) => delete trimmed[Number.parseInt(index, 10)],
+      );
       Object.assign(trimmed, updatedTrimmed);
     }
   }
@@ -183,7 +182,10 @@ export class GroupingRowPlugin extends BasePlugin {
    * and must be retained when grouping is rebuilt.
    */
   private isSortingActiveOrPending(sortingPlugin?: SortingPlugin) {
-    return !!sortingPlugin?.sortingPromise || hasActiveSorting(sortingPlugin?.sorting);
+    return (
+      !!sortingPlugin?.sortingPromise ||
+      hasActiveSorting(sortingPlugin?.sorting)
+    );
   }
 
   /**
@@ -214,12 +216,11 @@ export class GroupingRowPlugin extends BasePlugin {
      * Group again
      * @param oldNewIndexMap - provides us mapping with new indexes vs old indexes
      */
-    const {
-      sourceWithGroups,
-      depth,
-      trimmed,
-      oldNewIndexMap,
-    } = gatherGrouping(source, this.options?.props ?? [], expanded);
+    const { sourceWithGroups, depth, trimmed, oldNewIndexMap } = gatherGrouping(
+      source,
+      this.options?.props ?? [],
+      expanded,
+    );
 
     const customRenderer = options?.groupLabelTemplate;
     const cellRenderer = options?.groupCellTemplate;
@@ -270,17 +271,16 @@ export class GroupingRowPlugin extends BasePlugin {
     if (this.options?.preserveGroupingOnUpdate !== false) {
       preservedExpanded = prevExpanded;
     }
-    const source = data.source.filter(s => !isGrouping(s));
+    const source = data.source.filter((s) => !isGrouping(s));
     const options: ExpandedOptions = {
       ...this.options,
       prevExpanded: preservedExpanded,
     };
-    const {
-      sourceWithGroups,
-      depth,
-      trimmed,
-      oldNewIndexMap,
-    } = gatherGrouping(source, this.options?.props ?? [], options);
+    const { sourceWithGroups, depth, trimmed, oldNewIndexMap } = gatherGrouping(
+      source,
+      this.options?.props ?? [],
+      options,
+    );
     data.source = sourceWithGroups;
     this.providers.data.setGrouping({
       depth,
@@ -295,13 +295,9 @@ export class GroupingRowPlugin extends BasePlugin {
         sourceWithGroups,
       ),
     );
-    this.updateTrimmed(
-      trimmed,
-      oldNewIndexMap,
-      undefined,
-      sourceWithGroups,
-      { filterTrimmedMode: 'recompute-after-source-set' },
-    );
+    this.updateTrimmed(trimmed, oldNewIndexMap, undefined, sourceWithGroups, {
+      filterTrimmedMode: 'recompute-after-source-set',
+    });
   }
 
   /**
@@ -318,10 +314,7 @@ export class GroupingRowPlugin extends BasePlugin {
     }
     // props exist and source initd
     const store = this.getStore();
-    const { source } = getSource(
-      store.get('source'),
-      store.get('proxyItems'),
-    );
+    const { source } = getSource(store.get('source'), store.get('proxyItems'));
     if (source.length) {
       this.doSourceUpdate({ ...options });
     }
@@ -359,7 +352,7 @@ export class GroupingRowPlugin extends BasePlugin {
       detail.itemsToFilter = this.beforeFilterTrimmed(detail.itemsToFilter);
     });
     // Only group rows rendered as individual cells participate in cell focus.
-    this.addEventListener('beforecellfocus', e => {
+    this.addEventListener('beforecellfocus', (e) => {
       if (
         isGrouping(e.detail.model) &&
         !this.getStore().get('groupingCellRenderer')
@@ -370,21 +363,21 @@ export class GroupingRowPlugin extends BasePlugin {
     /**
      * Prevent rgRow drag outside the group
      */
-    this.addEventListener('roworderchanged', e => this.onDrag(e));
+    this.addEventListener('roworderchanged', (e) => this.onDrag(e));
 
     /**
      * When grouping expand icon was clicked
      */
-    this.addEventListener(GROUP_EXPAND_EVENT, e => this.onExpand(e.detail));
+    this.addEventListener(GROUP_EXPAND_EVENT, (e) => this.onExpand(e.detail));
   }
 
   // clear grouping
   clearGrouping() {
     // clear columns
-    columnTypes.forEach(t => {
+    columnTypes.forEach((t) => {
       const cols = this.providers.column.getColumns(t);
       let deleted = false;
-      cols.forEach(c => {
+      cols.forEach((c) => {
         if (isGroupingColumn(c)) {
           delete c[PSEUDO_GROUP_COLUMN];
           deleted = true;
@@ -442,7 +435,7 @@ export class GroupingRowPlugin extends BasePlugin {
       }
     });
     let changed = false;
-    const remapped = definitions.flatMap(definition => {
+    const remapped = definitions.flatMap((definition) => {
       if (definition.type !== GROUPING_ROW_TYPE) {
         return [definition];
       }
@@ -450,11 +443,7 @@ export class GroupingRowPlugin extends BasePlugin {
       const groupId = previousRow?.[PSEUDO_GROUP_ITEM_ID];
       const index = groupId
         ? nextGroupIndexes.get(groupId)
-        : convertGroupingIndex(
-            definition.index,
-            firstLevelMap,
-            secondLevelMap,
-          );
+        : convertGroupingIndex(definition.index, firstLevelMap, secondLevelMap);
       if (typeof index !== 'number') {
         changed = true;
         return [];

@@ -32,7 +32,10 @@ export class RevogrFocus {
   @Prop() dimensionCol: Observable<DimensionSettingsState>;
 
   el?: HTMLElement;
-  private readonly onChange = throttle((e: HTMLElement) => this.doChange(e), 300);
+  private readonly onChange = throttle(
+    (e: HTMLElement) => this.doChange(e),
+    300,
+  );
 
   private doChange(e: HTMLElement) {
     e?.scrollIntoView({
@@ -66,9 +69,10 @@ export class RevogrFocus {
       derectionX = 'left';
     }
     const directionClass = `${derectionX} ${directionY}`;
-    const cell = getCell(data,
+    const cell = getCell(
+      data,
       this.dimensionRow.state,
-      this.dimensionCol.state
+      this.dimensionCol.state,
     );
     const styles = styleByCellProps(cell);
     const props = {
@@ -77,7 +81,7 @@ export class RevogrFocus {
         [type || '']: true,
       },
       style: styles,
-      hidden: false
+      hidden: false,
     };
     return (
       <Host {...props}>

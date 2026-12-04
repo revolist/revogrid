@@ -41,8 +41,22 @@ export async function clickFilterButton(
 
 export async function dragBetweenLocators(
   page: E2EPage,
-  from: { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> },
-  to: { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> },
+  from: {
+    boundingBox(): Promise<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null>;
+  },
+  to: {
+    boundingBox(): Promise<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null>;
+  },
 ): Promise<void> {
   const fromBox = await from.boundingBox();
   const toBox = await to.boundingBox();
@@ -50,10 +64,17 @@ export async function dragBetweenLocators(
   expect(fromBox).not.toBeNull();
   expect(toBox).not.toBeNull();
 
-  await page.mouse.move(fromBox!.x + fromBox!.width / 2, fromBox!.y + fromBox!.height / 2);
+  await page.mouse.move(
+    fromBox!.x + fromBox!.width / 2,
+    fromBox!.y + fromBox!.height / 2,
+  );
   await page.mouse.down();
-  await page.mouse.move(toBox!.x + toBox!.width / 2, toBox!.y + toBox!.height / 2, {
-    steps: 10,
-  });
+  await page.mouse.move(
+    toBox!.x + toBox!.width / 2,
+    toBox!.y + toBox!.height / 2,
+    {
+      steps: 10,
+    },
+  );
   await page.mouse.up();
 }

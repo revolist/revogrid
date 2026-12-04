@@ -8,11 +8,7 @@ import {
   setSourceByPhysicalIndex,
   setSourceByVirtualIndex,
 } from '@store';
-import type {
-  ColumnProp,
-  ColumnRegular,
-  DimensionCols,
-} from '@type';
+import type { ColumnProp, ColumnRegular, DimensionCols } from '@type';
 import { ColumnCollection, getColumnType } from '../utils/column.utils';
 
 export type ColumnDataSources = Record<
@@ -72,7 +68,10 @@ export default class ColumnDataProvider {
     if (type !== 'all') {
       return columnsByType[type];
     }
-    return columnTypes.reduce((r: ColumnRegular[], t) => [...r, ...columnsByType[t]], []);
+    return columnTypes.reduce(
+      (r: ColumnRegular[], t) => [...r, ...columnsByType[t]],
+      [],
+    );
   }
 
   getColumnIndexByProp(prop: ColumnProp, type: DimensionCols): number {
@@ -91,7 +90,7 @@ export default class ColumnDataProvider {
    * Main method to set columns
    */
   setColumns(data: ColumnCollection): ColumnCollection {
-    columnTypes.forEach(k => {
+    columnTypes.forEach((k) => {
       // set columns data
       this.dataSources[k].updateData(data.columns[k], {
         // max depth level

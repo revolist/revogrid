@@ -35,7 +35,6 @@ import type {
   BeforeSaveDataDetails,
   BeforeRangeSaveDataDetails,
   Cell,
-  CellUpdate,
   ChangedRange,
   RangeArea,
   AfterEditEvent,
@@ -66,9 +65,7 @@ import {
   type AutoSizeColumnConfig,
 } from '../../plugins/column.auto-size.plugin';
 
-import {
-  FilterPlugin,
-} from '../../plugins/filter/filter.plugin';
+import { FilterPlugin } from '../../plugins/filter/filter.plugin';
 import { SortingPlugin } from '../../plugins/sorting/sorting.plugin';
 import { ExportFilePlugin } from '../../plugins/export/export.plugin';
 import { DataInput } from '../../plugins/export/types';
@@ -89,7 +86,11 @@ import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
 import type { Observable } from '../../utils';
 import type { BasePlugin, GridPlugin } from '../../plugins/base.plugin';
-import { ColumnCollection, getColumnByProp, getColumns } from '../../utils/column.utils';
+import {
+  ColumnCollection,
+  getColumnByProp,
+  getColumns,
+} from '../../utils/column.utils';
 import { WCAGPlugin } from '../../plugins/wcag';
 import type {
   AfterFilterApplyEventProps,
@@ -98,7 +99,11 @@ import type {
   ColumnFilterConfig,
 } from '../../plugins/filter/filter.types';
 import { PluginService } from './plugin.service';
-import { AfterSortingApplyEvent, SortingConfig, SortingOrder } from '../../plugins';
+import {
+  AfterSortingApplyEvent,
+  SortingConfig,
+  SortingOrder,
+} from '../../plugins';
 import { RTLPlugin } from '../../plugins/rtl/rtl.plugin';
 import {
   RowResizePlugin,
@@ -117,13 +122,13 @@ function getColumnSize(size: number): number {
  *
  * For a comprehensive events guide, check the [Events API Page](/guide/api/events).
  * All events propagate to the root level of the grid. [Dependency tree](#Dependencies).
- * 
+ *
  * ### Type definitions
  *
  * Read [type definition file](https://github.com/revolist/revogrid/blob/master/src/interfaces.d.ts) for the full interface information.
- * 
+ *
  * All complex property types such as `ColumnRegular`, `ColumnProp`, `ColumnDataSchemaModel` can be found there.
- * 
+ *
  * ### HTMLRevoGridElement
  *
  * @slot data-{column-type}-{row-type}. @example data-rgCol-rgRow - main data slot. Applies extra elements in <revogr-data />.
@@ -131,7 +136,7 @@ function getColumnSize(size: number): number {
  * @slot viewport - Viewport slot.
  * @slot header - Header slot.
  * @slot footer - Footer slot.
-*/
+ */
 @Component({
   tag: 'revo-grid',
   styleUrl: 'revo-grid-style.scss',
@@ -220,7 +225,7 @@ export class RevoGridComponent {
   /**
    * Custom grid plugins. Can be added or removed at runtime.
    * Every plugin should be inherited from BasePlugin class.
-   * 
+   *
    * For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
    */
   @Prop() plugins: GridPlugin[] = [];
@@ -354,11 +359,7 @@ export class RevoGridComponent {
    * Can return VNode result of h() function or a function that returns VNode.
    * Function can be used for performance improvement and additional renders.
    */
-  @Prop() registerVNode: (
-    | VNode
-    | ((c: ExtraNodeFuncConfig) => VNode)
-  )[] = [];
-
+  @Prop() registerVNode: (VNode | ((c: ExtraNodeFuncConfig) => VNode))[] = [];
 
   /**
    * Enable accessibility. If disabled, the grid will not be accessible.
@@ -649,7 +650,6 @@ export class RevoGridComponent {
    */
   @Event() beforegridrender: EventEmitter;
 
-
   /**
    * Emmited after the grid is rendered.
    */
@@ -669,7 +669,6 @@ export class RevoGridComponent {
    * Emmited after the theme is changed
    */
   @Event() afterthemechanged: EventEmitter<string>;
-
 
   /**
    * Emmited after grid created
@@ -694,28 +693,36 @@ export class RevoGridComponent {
    * Refreshes data at specified cell.
    * Useful for performance optimization.
    * No viewport update will be triggered.
-   * 
+   *
    * @example
    * const grid = document.querySelector('revo-grid');
    * grid.setDataAt({ row: 0, col: 0, val: 'test' }); // refresh
    */
-  @Method() async setDataAt(
-    { row, col, colType = 'rgCol', rowType = 'rgRow', val, skipDataUpdate = false }: {
-      row: number; // virtual
-      col: number; // virtual
-      val?: any;
-      skipDataUpdate?: boolean;
-    } & AllDimensionType,
-  ) {
+  @Method() async setDataAt({
+    row,
+    col,
+    colType = 'rgCol',
+    rowType = 'rgRow',
+    val,
+    skipDataUpdate = false,
+  }: {
+    row: number; // virtual
+    col: number; // virtual
+    val?: any;
+    skipDataUpdate?: boolean;
+  } & AllDimensionType) {
     if (this.dataProvider && this.columnProvider && !skipDataUpdate) {
       const columnProp = this.columnProvider.getColumn(col, colType)?.prop;
       if (columnProp !== undefined) {
-        this.dataProvider.setCellData({
-          type: rowType,
-          rowIndex: row,
-          prop: columnProp,
-          val,
-        }, false);
+        this.dataProvider.setCellData(
+          {
+            type: rowType,
+            rowIndex: row,
+            prop: columnProp,
+            val,
+          },
+          false,
+        );
       }
     }
     const dataElement: HTMLRevogrDataElement | null =
@@ -726,16 +733,6 @@ export class RevoGridComponent {
       row,
       col,
     });
-  }
-
-  /**
-   * Update sparse cells using virtual row and column indexes. All values are
-   * written before visible cells are redrawn. Like setDataAt, this bypasses
-   * editing events, validation, sorting and filtering.
-   */
-  @Method() async setDataAtCells(cells: readonly CellUpdate[]): Promise<void> {
-    if (!this.dataProvider || !this.columnProvider) throw new Error('Not connected');
-    await this.dataProvider.setDataAtCells(cells, this.columnProvider);
   }
 
   /**
@@ -909,7 +906,7 @@ export class RevoGridComponent {
    * @param column - column prop and cellCompare
    * @param order - order to apply
    * @param additive - if false will replace current order
-   * 
+   *
    * later passed to SortingPlugin
    */
   @Method() async updateColumnSorting(
@@ -918,11 +915,13 @@ export class RevoGridComponent {
     additive: boolean,
   ) {
     this.sortingconfigchanged.emit({
-      columns: [{
-        prop: column.prop,
-        order,
-        cellCompare: column.cellCompare,
-      }],
+      columns: [
+        {
+          prop: column.prop,
+          order,
+          cellCompare: column.cellCompare,
+        },
+      ],
       additive,
     });
   }
@@ -999,7 +998,9 @@ export class RevoGridComponent {
   /**
    * Get the currently selected Range.
    */
-  @Method() async getSelectedRange(): Promise<RangeArea & AllDimensionType | null> {
+  // Stencil public methods must be asynchronous.
+  // prettier-ignore
+  @Method() async getSelectedRange(): Promise<(RangeArea & AllDimensionType) | null> { // NOSONAR
     return this.viewport?.getSelectedRange() ?? null;
   }
 
@@ -1059,9 +1060,10 @@ export class RevoGridComponent {
     // Check if action finished inside the document
     // if event prevented, or it is current table don't clear focus
     const path = event.composedPath();
-    if (!path.includes(this.element) &&
-        !(this.element.shadowRoot && path.includes(this.element.shadowRoot))
-      ) {
+    if (
+      !path.includes(this.element) &&
+      !(this.element.shadowRoot && path.includes(this.element.shadowRoot))
+    ) {
       // Perform actions if the click is outside the component
       await this.clearFocus();
     }
@@ -1088,7 +1090,9 @@ export class RevoGridComponent {
     this.orderService?.end();
   }
 
-  @Listen('roworderchange') onRowOrderChange(e: CustomEvent<HTMLRevogrOrderEditorElementEventMap['roworderchange']>) {
+  @Listen('roworderchange') onRowOrderChange(
+    e: CustomEvent<HTMLRevogrOrderEditorElementEventMap['roworderchange']>,
+  ) {
     this.dataProvider?.changeOrder(e.detail);
   }
 
@@ -1137,7 +1141,10 @@ export class RevoGridComponent {
   }
 
   @Listen('selectionchangeinit') onRangeChanged(
-    e: CustomEvent<HTMLRevogrOverlaySelectionElementEventMap['selectionchangeinit']>) {
+    e: CustomEvent<
+      HTMLRevogrOverlaySelectionElementEventMap['selectionchangeinit']
+    >,
+  ) {
     const beforeange = this.beforerange.emit(e.detail);
     if (beforeange.defaultPrevented) {
       e.preventDefault();
@@ -1188,7 +1195,7 @@ export class RevoGridComponent {
   // #region Private Properties
   @Element() element: HTMLRevoGridElement;
   extraElements: HTMLRevogrExtraElement['nodes'] = [];
-  /** 
+  /**
    * Service for rendering extra elements as virtual nodes
    * Part of extraElements and registerVNode methods
    */
@@ -1303,12 +1310,17 @@ export class RevoGridComponent {
     if (!this.viewport || !this.columnProvider) {
       return;
     }
-    const column = this.columnProvider.getColumnByProp(pending.prop)?.[0] ?? getColumnByProp(this.columns, pending.prop);
+    const column =
+      this.columnProvider.getColumnByProp(pending.prop)?.[0] ??
+      getColumnByProp(this.columns, pending.prop);
     if (!column) {
       return;
     }
     const colType: DimensionCols = column.pin || 'rgCol';
-    const columnIndex = this.columnProvider.getColumnIndexByProp(pending.prop, colType);
+    const columnIndex = this.columnProvider.getColumnIndexByProp(
+      pending.prop,
+      colType,
+    );
     if (columnIndex < 0) {
       return;
     }
@@ -1317,7 +1329,8 @@ export class RevoGridComponent {
     if (
       colType === pending.colType &&
       columnIndex === pending.colIndex &&
-      pending.prevStoreX === this.selectionStoreConnector?.focusedStore?.position.x
+      pending.prevStoreX ===
+        this.selectionStoreConnector?.focusedStore?.position.x
     ) {
       return;
     }
@@ -1484,7 +1497,7 @@ export class RevoGridComponent {
     const newSource = [...beforesourceset.detail.source];
     this.dataProvider.setData(newSource, type, this.disableVirtualY);
 
-    /** 
+    /**
      * Applied for source only for cross compatability between plugins
      */
     if (watchName === 'source') {
@@ -1572,7 +1585,12 @@ export class RevoGridComponent {
    * Stretch Plugin Apply
    */
   @Watch('stretch') applyStretch(isStretch: boolean | string) {
-    if (!this.dimensionProvider || !this.dataProvider || !this.columnProvider || !this.viewportProvider) {
+    if (
+      !this.dimensionProvider ||
+      !this.dataProvider ||
+      !this.columnProvider ||
+      !this.viewportProvider
+    ) {
       return;
     }
     if (isStretch === 'false') {
@@ -1631,7 +1649,9 @@ export class RevoGridComponent {
   /**
    * Register external VNodes
    */
-  @Watch('registerVNode') registerOutsideVNodes(elements: HTMLRevogrExtraElement['nodes'] = []) {
+  @Watch('registerVNode') registerOutsideVNodes(
+    elements: HTMLRevogrExtraElement['nodes'] = [],
+  ) {
     this.extraElements = elements;
   }
 
@@ -1659,8 +1679,16 @@ export class RevoGridComponent {
   /**
    * User can add plugins via plugins property
    */
-  @Watch('plugins') pluginsChanged(plugins: GridPlugin[] = [], prevPlugins?: GridPlugin[]) {
-    this.pluginService.addUserPluginsAndCreate(this.element, plugins, prevPlugins, this.getPluginData());
+  @Watch('plugins') pluginsChanged(
+    plugins: GridPlugin[] = [],
+    prevPlugins?: GridPlugin[],
+  ) {
+    this.pluginService.addUserPluginsAndCreate(
+      this.element,
+      plugins,
+      prevPlugins,
+      this.getPluginData(),
+    );
     this.syncRowResizeConfig();
   }
   // #endregion
@@ -1680,7 +1708,7 @@ export class RevoGridComponent {
     // register user plugins
     this.pluginsChanged(this.plugins);
   }
-  
+
   private setCorePlugins(pluginData: PluginProviders) {
     if (this.accessible) {
       this.pluginService.add(new WCAGPlugin(this.element, pluginData));
@@ -1691,13 +1719,15 @@ export class RevoGridComponent {
 
     // register auto size plugin
     if (this.autoSizeColumn) {
-      this.pluginService.add(new AutoSizeColumnPlugin(
-        this.element,
-        pluginData,
-        typeof this.autoSizeColumn === 'object'
-          ? this.autoSizeColumn
-          : undefined,
-      ));
+      this.pluginService.add(
+        new AutoSizeColumnPlugin(
+          this.element,
+          pluginData,
+          typeof this.autoSizeColumn === 'object'
+            ? this.autoSizeColumn
+            : undefined,
+        ),
+      );
     }
 
     this.ensureFilterPlugin(this.filter);
@@ -1708,9 +1738,7 @@ export class RevoGridComponent {
 
     // register grouping plugin
     this.pluginService.add(new GroupingRowPlugin(this.element, pluginData));
-    this.pluginService.add(
-      new RowResizePlugin(this.element, pluginData),
-    );
+    this.pluginService.add(new RowResizePlugin(this.element, pluginData));
     this.applyColumnMove();
   }
 
@@ -1718,16 +1746,21 @@ export class RevoGridComponent {
     if (!cfg) {
       return;
     }
-    return this.ensureCorePlugin(FilterPlugin, providers => new FilterPlugin(
-      this.element,
-      providers,
-      typeof cfg === 'object' ? cfg : undefined,
-    ));
+    return this.ensureCorePlugin(
+      FilterPlugin,
+      (providers) =>
+        new FilterPlugin(
+          this.element,
+          providers,
+          typeof cfg === 'object' ? cfg : undefined,
+        ),
+    );
   }
 
   private ensureCorePlugin<T extends BasePlugin>(
     Plugin: new (element: HTMLRevoGridElement, providers: PluginProviders) => T,
-    create = (providers: PluginProviders) => new Plugin(this.element, providers),
+    create = (providers: PluginProviders) =>
+      new Plugin(this.element, providers),
   ): T | undefined {
     if (!this.element.isConnected || this.pluginService.getByClass(Plugin)) {
       return;
@@ -1747,7 +1780,13 @@ export class RevoGridComponent {
   }
 
   getPluginData(): PluginProviders | undefined {
-    if (!this.dimensionProvider || !this.dataProvider || !this.columnProvider || !this.viewportProvider || !this.selectionStoreConnector) {
+    if (
+      !this.dimensionProvider ||
+      !this.dataProvider ||
+      !this.columnProvider ||
+      !this.viewportProvider ||
+      !this.selectionStoreConnector
+    ) {
       return;
     }
 
@@ -1794,7 +1833,7 @@ export class RevoGridComponent {
     this.dimensionProvider = new DimensionProvider(this.viewportProvider, {
       realSizeChanged: (k: MultiDimensionType) =>
         this.contentsizechanged.emit(k),
-      rowDefinitionsChanged: definitions => {
+      rowDefinitionsChanged: (definitions) => {
         this.rowDefinitions = definitions;
       },
     });
@@ -1863,7 +1902,13 @@ export class RevoGridComponent {
   }
 
   render() {
-    if (!this.dimensionProvider || !this.dataProvider || !this.columnProvider || !this.viewportProvider || !this.selectionStoreConnector) {
+    if (
+      !this.dimensionProvider ||
+      !this.dataProvider ||
+      !this.columnProvider ||
+      !this.viewportProvider ||
+      !this.selectionStoreConnector
+    ) {
       return;
     }
     const contentHeight =
@@ -1885,7 +1930,7 @@ export class RevoGridComponent {
         disableVirtualX: this.disableVirtualX,
         virtualX: this.virtualX,
         disableVirtualY: this.disableVirtualY,
-        resize: c => this.aftercolumnresize.emit(c),
+        resize: (c) => this.aftercolumnresize.emit(c),
       },
       contentHeight,
     );
@@ -1955,7 +2000,7 @@ export class RevoGridComponent {
       ];
 
       // Render viewport data (vertical sections)
-      view.dataPorts.forEach(data => {
+      view.dataPorts.forEach((data) => {
         const key = `${data.type}_${view.type}`;
         const dataView = (
           <revogr-overlay-selection
@@ -1970,9 +2015,11 @@ export class RevoGridComponent {
             applyChangesOnClose={this.applyOnClose}
             additionalData={this.additionalData}
             slot={data.slot}
-            onBeforenextvpfocus={(e) => this.selectionStoreConnector?.beforeNextFocusCell(e.detail)}
+            onBeforenextvpfocus={(e) =>
+              this.selectionStoreConnector?.beforeNextFocusCell(e.detail)
+            }
             onCanceledit={() => this.selectionStoreConnector?.setEdit(false)}
-            onSetedit={e => {
+            onSetedit={(e) => {
               const event = this.beforeeditstart.emit(e.detail);
               if (event.defaultPrevented) {
                 e.preventDefault();
@@ -1983,7 +2030,6 @@ export class RevoGridComponent {
           >
             <revogr-data
               {...data}
-              rowStore={this.dataProvider?.stores[data.type]}
               {...wcag?.ownership.rowGroupProps(
                 view.type,
                 data.type,
@@ -2029,17 +2075,17 @@ export class RevoGridComponent {
         <revogr-viewport-scroll
           {...view.prop}
           accessible={accessible}
-          ref={el =>
+          ref={(el) =>
             this.scrollingService.registerElement(el, `${view.prop.key}`)
           }
-          onScrollviewport={e => {
+          onScrollviewport={(e) => {
             void this.scrollingService.proxyScroll(
               e.detail,
               `${view.prop.key}`,
               this.noHorizontalScrollTransfer && e.detail.dimension === 'rgCol',
             );
           }}
-          onScrollviewportsilent={e =>
+          onScrollviewportsilent={(e) =>
             this.scrollingService.scrollSilentService(
               e.detail,
               `${view.prop.key}`,
@@ -2067,21 +2113,21 @@ export class RevoGridComponent {
         clientSize={viewports[typeRow].store.get('clientSize')}
         virtualSize={viewports[typeRow].store.get('virtualSize')}
         realSize={dimensions[typeRow].store.get('realSize')}
-        ref={el => this.scrollingService.registerElement(el, 'rowScroll')}
-        onScrollvirtual={e => this.scrollingService.proxyScroll(e.detail)}
+        ref={(el) => this.scrollingService.registerElement(el, 'rowScroll')}
+        onScrollvirtual={(e) => this.scrollingService.proxyScroll(e.detail)}
       />
     );
 
     const horizontalScroll = (
       <revogr-scroll-virtual
-          class="horizontal"
-          dimension={typeCol}
-          clientSize={viewports[typeCol].store.get('clientSize')}
-          virtualSize={viewports[typeCol].store.get('virtualSize')}
-          dimensionStore={dimensions[typeCol].store}
-          ref={el => this.scrollingService.registerElement(el, 'colScroll')}
-          onScrollvirtual={e => this.scrollingService.proxyScroll(e.detail)}
-        />
+        class="horizontal"
+        dimension={typeCol}
+        clientSize={viewports[typeCol].store.get('clientSize')}
+        virtualSize={viewports[typeCol].store.get('virtualSize')}
+        dimensionStore={dimensions[typeCol].store}
+        ref={(el) => this.scrollingService.registerElement(el, 'colScroll')}
+        onScrollvirtual={(e) => this.scrollingService.proxyScroll(e.detail)}
+      />
     );
 
     return (
@@ -2114,11 +2160,14 @@ export class RevoGridComponent {
             <slot name="viewport" />
             {viewportSections}
             {verticalScroll}
-            <OrderRenderer ref={e => (this.orderService = e)} />
+            <OrderRenderer ref={(e) => (this.orderService = e)} />
           </div>
         </div>
         {horizontalScroll}
-        <revogr-extra ref={el => (this.extraService = el)} nodes={this.extraElements} />
+        <revogr-extra
+          ref={(el) => (this.extraService = el)}
+          nodes={this.extraElements}
+        />
         <slot name="footer" />
       </Host>
     );

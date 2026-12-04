@@ -10,8 +10,10 @@ import beginsWith from './conditions/string/beginswith';
 import contains, { notContains } from './conditions/string/contains';
 import { LogicFunction } from './filter.types';
 
-
-export const filterCoreFunctionsIndexedByType: Record<FilterType, LogicFunction> = {
+export const filterCoreFunctionsIndexedByType: Record<
+  FilterType,
+  LogicFunction
+> = {
   none: () => true,
   empty: notSet,
   notEmpty: set,
@@ -30,7 +32,15 @@ export const filterCoreFunctionsIndexedByType: Record<FilterType, LogicFunction>
 };
 
 export const filterTypes: Record<string, FilterType[]> = {
-  string: ['notEmpty', 'empty', 'eq', 'notEq', 'begins', 'contains', 'notContains'],
+  string: [
+    'notEmpty',
+    'empty',
+    'eq',
+    'notEq',
+    'begins',
+    'contains',
+    'notContains',
+  ],
   number: ['notEmpty', 'empty', 'eqN', 'neqN', 'gt', 'gte', 'lt', 'lte'],
   boolean: ['notEmpty', 'empty'],
   array: ['notEmpty', 'empty'],

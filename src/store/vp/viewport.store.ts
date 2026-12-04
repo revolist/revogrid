@@ -205,7 +205,10 @@ export class ViewportStore {
   setViewport(data: Partial<ViewportState>) {
     // drop items on virtual size change, require a new item set
     // drop items on real size change, require a new item set
-    if (typeof data.realCount === 'number' || typeof data.virtualSize === 'number') {
+    if (
+      typeof data.realCount === 'number' ||
+      typeof data.virtualSize === 'number'
+    ) {
       data = { ...data, items: data.items || [] };
     }
     setStore(this.store, data);

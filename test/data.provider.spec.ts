@@ -30,6 +30,6 @@ describe('DataProvider.refresh', () => {
 
     provider.refresh('all');
 
-    expect(refreshItems.mock.calls).toEqual(rowTypes.map(type => [type]));
+    expect(refreshItems.mock.calls).toEqual(rowTypes.map((type) => [type]));
   });
 });

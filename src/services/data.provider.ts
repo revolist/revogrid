@@ -2,14 +2,12 @@ import reduce from 'lodash/reduce';
 
 import {
   isRowType,
-  columnTypes,
   rowTypes,
+  DataStore,
   getSourceItem,
   Groups,
   Trimmed,
 } from '@store';
-import { RowDataStore } from '../store/dataSource/row.data.store';
-import type ColumnDataProvider from './column.data.provider';
 import DimensionProvider from './dimension.provider';
 import type {
   GroupCellTemplateFunc,
@@ -20,16 +18,15 @@ import type {
   DimensionRows,
   DataType,
   BeforeSaveDataDetails,
-  CellUpdate,
 } from '@type';
 
 export type RowDataSources = {
-  [T in DimensionRows]: RowDataStore;
+  [T in DimensionRows]: DataStore<DataType, DimensionRows>;
 };
 
 /**
  * Data source provider
- * 
+ *
  * @dependsOn DimensionProvider
  */
 
@@ -39,7 +36,7 @@ export class DataProvider {
     this.stores = reduce(
       rowTypes,
       (sources: Partial<RowDataSources>, k: DimensionRows) => {
-        sources[k] = new RowDataStore(k);
+        sources[k] = new DataStore(k);
         return sources;
       },
       {},
@@ -88,7 +85,15 @@ export class DataProvider {
     return getSourceItem(store, virtualIndex);
   }
 
-  changeOrder({ rowType = 'rgRow', from, to }: { rowType: DimensionRows, from: number; to: number }) {
+  changeOrder({
+    rowType = 'rgRow',
+    from,
+    to,
+  }: {
+    rowType: DimensionRows;
+    from: number;
+    to: number;
+  }) {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
@@ -98,18 +103,15 @@ export class DataProvider {
     // take out
     const toMove = newItemsOrder.splice(
       newItemsOrder.indexOf(prevItems[from]), // get index in proxy
-      1
+      1,
     );
     const targetItem = prevItems[from < to ? to + 1 : to];
-    const targetIndex = targetItem === undefined
-      ? newItemsOrder.length
-      : newItemsOrder.indexOf(targetItem);
+    const targetIndex =
+      targetItem === undefined
+        ? newItemsOrder.length
+        : newItemsOrder.indexOf(targetItem);
     // insert before
-    newItemsOrder.splice(
-      targetIndex,
-      0,
-      ...toMove
-    );
+    newItemsOrder.splice(targetIndex, 0, ...toMove);
     storeService.setData({
       proxyItems: newItemsOrder,
     });
@@ -119,51 +121,22 @@ export class DataProvider {
     this.dimensionProvider.updateSizesPositionByNewDataIndexes(
       rowType,
       newItems,
-      prevItems
+      prevItems,
     );
   }
 
   setCellData(
-    { type, rowIndex, prop, val }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>, 
+    {
+      type,
+      rowIndex,
+      prop,
+      val,
+    }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>,
     mutate = true,
   ) {
     const model = this.getModel(rowIndex, type);
     model[prop] = val;
     this.stores[type].setSourceData({ [rowIndex]: model }, mutate);
-  }
-
-  /** Write through the virtual row mapping before publishing any redraws. */
-  async setDataAtCells(
-    cells: readonly CellUpdate[],
-    columns: Pick<ColumnDataProvider, 'getColumn'>,
-  ): Promise<void> {
-    const changes = new Map<RowDataStore, Map<number, Set<string>>>();
-    try {
-      for (const { row, col, val, rowType = 'rgRow', colType = 'rgCol' } of cells) {
-        if (!isRowType(rowType) || !columnTypes.includes(colType)) continue;
-
-        const store = this.stores[rowType];
-        const model = getSourceItem(store.store, row);
-        const prop = columns.getColumn(col, colType)?.prop;
-        if (!model || prop === undefined) continue;
-
-        model[prop] = val;
-        let rows = changes.get(store);
-        if (!rows) {
-          rows = new Map();
-          changes.set(store, rows);
-        }
-        let props = rows.get(row);
-        if (!props) {
-          props = new Set();
-          rows.set(row, props);
-        }
-        props.add(String(prop));
-      }
-    } finally {
-      // Earlier writes still need a redraw if a later assignment throws.
-      await Promise.all(Array.from(changes, ([store, rows]) => store.notifyCellUpdates(rows)));
-    }
   }
 
   setRangeData(data: DataLookup, type: DimensionRows) {
@@ -220,10 +193,7 @@ export class DataProvider {
     store.addTrimmed(trimmed);
     this.dimensionProvider.setTrimmed(trimmed, type);
     if (type === 'rgRow') {
-      this.dimensionProvider.setData(
-        store.store.get('items').length,
-        type,
-      );
+      this.dimensionProvider.setData(store.store.get('items').length, type);
     }
   }
 
