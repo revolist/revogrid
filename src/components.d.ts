@@ -171,6 +171,10 @@ export namespace Components {
          */
         "getFocused": () => Promise<FocusedData | null>;
         /**
+          * Get an active plugin by constructor or case-insensitive stable name.
+         */
+        "getPlugin": <T extends PluginBaseComponent>(plugin: string | (new (...args: any[]) => T)) => Promise<T | undefined>;
+        /**
           * Get all active plugins instances
          */
         "getPlugins": () => Promise<PluginBaseComponent[]>;

@@ -11,6 +11,7 @@ export class PluginService implements PluginServiceBase {
    * Define plugins collection
    */
   internalPlugins: PluginBaseComponent[] = [];
+  private readonly pluginsByName = new Map<string, PluginBaseComponent>();
 
   /**
    * Get all plugins
@@ -23,7 +24,14 @@ export class PluginService implements PluginServiceBase {
    * Add plugin to collection
    */
   add(plugin: PluginBaseComponent) {
+    const name = plugin.name?.toLowerCase();
+    const existing = name !== undefined ? this.pluginsByName.get(name) : undefined;
+    if (existing) {
+      if (existing !== plugin) plugin.destroy?.();
+      throw new Error(`A plugin named "${plugin.name}" is already registered`);
+    }
     this.internalPlugins.push(plugin);
+    if (name !== undefined) this.pluginsByName.set(name, plugin);
   }
 
   /**
@@ -49,8 +57,7 @@ export class PluginService implements PluginServiceBase {
         (createdPlugin) => createdPlugin instanceof plugin,
       );
       if (index !== -1) {
-        this.internalPlugins[index].destroy?.();
-        this.internalPlugins.splice(index, 1); // Remove the plugin
+        this.remove(this.internalPlugins[index]);
       }
     });
 
@@ -65,6 +72,10 @@ export class PluginService implements PluginServiceBase {
       }
       this.add(new userPlugin(element, pluginData));
     });
+  }
+
+  getByName(name: string): PluginBaseComponent | undefined {
+    return this.pluginsByName.get(name.toLowerCase());
   }
 
   /**
@@ -86,6 +97,7 @@ export class PluginService implements PluginServiceBase {
     if (index > -1) {
       this.internalPlugins[index].destroy?.();
       this.internalPlugins.splice(index, 1);
+      if (plugin.name !== undefined) this.pluginsByName.delete(plugin.name.toLowerCase());
     }
   }
 
@@ -96,5 +108,6 @@ export class PluginService implements PluginServiceBase {
   destroy() {
     this.internalPlugins.forEach((p) => p.destroy?.());
     this.internalPlugins = [];
+    this.pluginsByName.clear();
   }
 }

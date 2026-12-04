@@ -969,6 +969,15 @@ export class RevoGridComponent {
     return this.pluginService.get();
   }
 
+  /** Get an active plugin by constructor or case-insensitive stable name. */
+  @Method() getPlugin<T extends PluginBaseComponent>(
+    plugin: string | (new (...args: any[]) => T),
+  ): Promise<T | undefined> {
+    return Promise.resolve((typeof plugin === 'string'
+      ? this.pluginService.getByName(plugin)
+      : this.pluginService.getByClass(plugin)) as T | undefined);
+  }
+
   /**
    * Get the currently focused cell.
    */
