@@ -82,7 +82,7 @@ export class RevogrScrollVirtual {
       return;
     }
     this.localScrollTimer.latestScrollUpdate(e.dimension);
-    this.localScrollService?.setScroll(e);
+    await this.localScrollService?.setScroll(e);
     if (e.coordinate) {
       this.autohideScrollPlugin.checkScroll({
         scrollSize: this.scrollSize,

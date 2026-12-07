@@ -9,6 +9,7 @@ import {
 
 export default class GridScrollingService {
   private elements: ElementsScroll = {};
+  private scrollGeneration: Partial<Record<MultiDimensionType, number>> = {};
   constructor(
     private readonly setViewport: (
       e: ViewPortScrollEvent<MultiDimensionType>,
@@ -16,7 +17,10 @@ export default class GridScrollingService {
   ) {}
 
   async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
-    let newEventPromise: Promise<ViewPortScrollEvent | undefined> | undefined;
+    const dimension = skipEvent && this.isPinnedColumn(key) ? key : e.dimension;
+    const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
+    this.scrollGeneration[dimension] = generation;
+    const scrolls: Promise<ViewPortScrollEvent | void>[] = [];
     let event = e;
     for (const elKey in skipEvent ? {} : this.elements) {
       // skip
@@ -27,20 +31,26 @@ export default class GridScrollingService {
       if (this.isPinnedColumn(key) && e.dimension === 'rgCol') {
         const changedEvent = this.changePinnedScroll(elKey, e, key);
         if (changedEvent) {
-          newEventPromise = changedEvent;
+          scrolls.push(changedEvent);
         }
       } else {
-        await this.setScroll(this.elements[elKey], e);
+        // Schedule every pane and scrollbar before waiting for a frame. A
+        // sequential write leaves later panes free to feed back old geometry
+        // while an earlier pane is already applying the new coordinate.
+        scrolls.push(this.setScroll(this.elements[elKey], e));
       }
     }
-    const newEvent = await newEventPromise;
-    if (newEvent) {
-      event = newEvent;
+    const updates = await Promise.all(scrolls);
+    // A newer request may finish while an older frame is still resolving.
+    // Completion of the older request must not restore its viewport position.
+    if (this.scrollGeneration[dimension] !== generation) {
+      return;
+    }
+    for (const update of updates) {
+      if (update) event = update;
     }
     this.setViewport(
-      skipEvent && this.isPinnedColumn(key)
-        ? { ...event, dimension: key }
-        : event,
+      dimension === e.dimension ? event : { ...event, dimension },
     );
   }
 
@@ -56,19 +66,18 @@ export default class GridScrollingService {
   }
 
   private changeScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
-    let changedEvent: Promise<ViewPortScrollEvent | undefined> | undefined;
+    const scrolls: Promise<ViewPortScrollEvent | undefined>[] = [];
     for (const element of elements) {
       if (element.changeScroll) {
-        changedEvent = element.changeScroll(e);
+        scrolls.push(element.changeScroll(e));
       }
     }
-    return changedEvent;
+    if (!scrolls.length) return;
+    return Promise.all(scrolls).then((events) => events[events.length - 1]);
   }
 
   private async setScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
-    for (const element of elements) {
-      await element.setScroll?.(e);
-    }
+    await Promise.all(elements.map((element) => element.setScroll?.(e)));
   }
 
   /**

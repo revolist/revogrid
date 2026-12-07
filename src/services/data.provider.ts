@@ -191,7 +191,7 @@ export class DataProvider {
   setTrimmed(trimmed: Trimmed, type: DimensionRows = 'rgRow') {
     const store = this.stores[type];
     store.addTrimmed(trimmed);
-    this.dimensionProvider.setTrimmed(trimmed, type);
+    this.dimensionProvider.setTrimmed(store.store.get('trimmed'), type);
     if (type === 'rgRow') {
       this.dimensionProvider.setData(store.store.get('items').length, type);
     }

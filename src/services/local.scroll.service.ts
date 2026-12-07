@@ -82,6 +82,9 @@ export default class LocalScrollService {
     rgRow: 0,
     rgCol: 0,
   };
+  private previousScrollGeometry: Partial<
+    Record<DimensionType, ScrollDimension>
+  > = {};
   private params: Record<DimensionType, Params> = {
     rgRow: { ...initialParams },
     rgCol: { ...initialParams },
@@ -140,6 +143,7 @@ export default class LocalScrollService {
         appliedCoordinate ?? physicalCoordinate,
         params,
       );
+      this.previousScrollGeometry[e.dimension] = params.scrollDimension;
     } catch (id) {
       window.cancelAnimationFrame(id);
     }
@@ -177,6 +181,19 @@ export default class LocalScrollService {
     outside = false,
   ) {
     const nativeScroll = typeof delta !== 'number';
+    const param = this.getParams(dimension);
+    // A column/pane change can clamp the browser's old scroll position before
+    // the frame applying a newer request. That feedback (including resize
+    // reconciliation) must not cancel the requested write. Real wheel input
+    // and explicit focus navigation can still supersede it.
+    if (
+      nativeScroll &&
+      !outside &&
+      this.preventArtificialScroll[dimension] &&
+      this.hasGeometryChanged(dimension, param.scrollDimension)
+    ) {
+      return;
+    }
     // Native feedback must not cancel an unapplied newer scroll. Wheel events
     // can share a DOM coordinate before the next frame and still carry input.
     if (
@@ -188,7 +205,6 @@ export default class LocalScrollService {
     }
     this.cancelScroll(dimension);
 
-    const param = this.getParams(dimension);
     const logicalCoordinate = this.toLogicalScrollCoordinate(
       coordinate,
       dimension,
@@ -205,7 +221,21 @@ export default class LocalScrollService {
     this.previousLogicalScroll[dimension] = logicalCoordinate;
     if (nativeScroll) {
       this.previousScroll[dimension] = coordinate;
+      this.previousScrollGeometry[dimension] = param.scrollDimension;
     }
+  }
+
+  private hasGeometryChanged(
+    dimension: DimensionType,
+    current?: ScrollDimension,
+  ) {
+    const previous = this.previousScrollGeometry[dimension];
+    return (
+      previous?.contentSize !== current?.contentSize ||
+      previous?.clientSize !== current?.clientSize ||
+      previous?.viewportSize !== current?.viewportSize ||
+      previous?.physicalScrollSize !== current?.physicalScrollSize
+    );
   }
 
   private getParams(dimension: DimensionType): Params {

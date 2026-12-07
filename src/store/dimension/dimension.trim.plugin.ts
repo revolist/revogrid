@@ -54,7 +54,7 @@ function removeMultipleAndShift<T1, T2>(
   const lastIndex = sortedIndexes[sortedIndexes.length - 1];
   let shift = 0;
   for (let i = 0; i <= lastIndex; i++) {
-    if (toRemove[i] !== undefined) {
+    if (toRemove[i]) {
       shift++;
 
       // skip already removed

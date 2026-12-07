@@ -818,7 +818,7 @@ export class RevoGridComponent {
 
   /**  Scrolls view port to coordinate */
   @Method() async scrollToCoordinate(cell: Partial<Cell>) {
-    this.viewport?.scrollToCell(cell);
+    await this.viewport?.scrollToCell(cell);
   }
 
   /**  Open editor for cell. */

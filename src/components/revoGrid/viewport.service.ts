@@ -302,16 +302,20 @@ export default class ViewportService {
     }, []);
   }
 
-  scrollToCell(cell: Partial<Cell>) {
+  async scrollToCell(cell: Partial<Cell>) {
+    const scrolls: Promise<void>[] = [];
     for (let key in cell) {
       const coordinate = cell[key as keyof Cell];
       if (typeof coordinate === 'number') {
-        this.config.scrollingService.proxyScroll({
-          dimension: key === 'x' ? 'rgCol' : 'rgRow',
-          coordinate,
-        });
+        scrolls.push(
+          this.config.scrollingService.proxyScroll({
+            dimension: key === 'x' ? 'rgCol' : 'rgRow',
+            coordinate,
+          }),
+        );
       }
     }
+    await Promise.all(scrolls);
   }
 
   /**

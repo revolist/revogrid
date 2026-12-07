@@ -33,3 +33,31 @@ describe('DataProvider.refresh', () => {
     expect(refreshItems.mock.calls).toEqual(rowTypes.map((type) => [type]));
   });
 });
+
+describe('DataProvider trim dimensions', () => {
+  it('projects custom heights through every active trim layer', () => {
+    const dimensions = new DimensionProvider(new ViewportProvider(), {
+      realSizeChanged: jest.fn(),
+    });
+    const provider = new DataProvider(dimensions);
+    provider.setData([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }], 'rgRow');
+    dimensions.setCustomSizes('rgRow', { 2: 50, 3: 70 });
+    provider.setTrimmed({ filter: { 0: true } });
+    expect(dimensions.stores.rgRow.store.get('sizes')).toEqual({
+      1: 50,
+      2: 70,
+    });
+    provider.setTrimmed({ grouping: [false, true] });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([2, 3]);
+    expect(dimensions.stores.rgRow.store.get('sizes')).toEqual({
+      0: 50,
+      1: 70,
+    });
+    provider.setTrimmed({ grouping: [false, false] });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([1, 2, 3]);
+    expect(dimensions.stores.rgRow.store.get('sizes')).toEqual({
+      1: 50,
+      2: 70,
+    });
+  });
+});

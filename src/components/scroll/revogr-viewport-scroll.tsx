@@ -116,7 +116,7 @@ export class RevogrViewportScroll implements ElementScroll {
 
   @Method() async setScroll(e: ViewPortScrollEvent) {
     this.localScrollTimer.latestScrollUpdate(e.dimension);
-    this.localScrollService?.setScroll(e);
+    await this.localScrollService?.setScroll(e);
   }
 
   /**
@@ -463,8 +463,16 @@ export class RevogrViewportScroll implements ElementScroll {
     outside = false,
   ) {
     const lastScrollUpdate = () => {
+      // Native feedback can be throttled past a newer physical write. Read the
+      // current DOM position when delivering it, as the virtual scrollbar does.
+      // Explicit focus navigation still uses its requested coordinate.
+      const current = outside
+        ? coordinate
+        : type === 'rgCol'
+          ? this.horizontalScroll.scrollLeft
+          : this.verticalScroll?.scrollTop ?? coordinate;
       this.localScrollService?.scroll(
-        coordinate,
+        current,
         type,
         undefined,
         undefined,
@@ -472,7 +480,7 @@ export class RevogrViewportScroll implements ElementScroll {
       );
       this.localScrollTimer.setCoordinateFromScroll({
         dimension: type,
-        coordinate,
+        coordinate: current,
       });
     };
     // apply after throttling
