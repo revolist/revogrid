@@ -58,6 +58,9 @@ export class RevogrHeaderComponent {
   /** Enable accessible header semantics. */
   @Prop() accessible = false;
 
+  /** Keep header row heights while rendering waits for grid jobs. */
+  @Prop() layoutOnly = false;
+
   /** Logical ARIA row indices shared by the column panes. */
   @Prop() headerRowIndices?: HeaderRowIndices;
 
@@ -178,11 +181,11 @@ export class RevogrHeaderComponent {
   }
 
   componentDidRender() {
-    this.afterHeaderRender.emit(this.providers);
+    if (!this.layoutOnly) this.afterHeaderRender.emit(this.providers);
   }
 
   render() {
-    const cols = this.viewportCol.get('items');
+    const cols = this.layoutOnly ? [] : this.viewportCol.get('items');
     const range = this.selectionStore?.get('range');
 
     const { cells } = this.renderHeaderColumns(cols, range);
@@ -262,7 +265,8 @@ export class RevogrHeaderComponent {
     level: number,
     visibleGroupRange: { start: number; end: number } | undefined,
   ) {
-    const groupCells = (this.groups[level] || [])
+    const groups = this.layoutOnly ? [] : this.groups[level];
+    const groupCells = (groups || [])
       .map((group) => this.renderGroupColumn(group, level, visibleGroupRange))
       .filter((cell): cell is VNode => !!cell);
     const exposeRow = this.accessible && groupCells.length > 0;

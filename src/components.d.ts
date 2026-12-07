@@ -422,6 +422,11 @@ export namespace Components {
          */
         "jobsBeforeRender": (Promise<any> | (() => Promise<any>))[];
         /**
+          * Keep the pane sized while rendering waits for grid jobs.
+          * @default false
+         */
+        "layoutOnly": boolean;
+        /**
           * Range allowed
          */
         "range": boolean;
@@ -630,6 +635,11 @@ export namespace Components {
          */
         "headerRowIndices"?: HeaderRowIndices;
         /**
+          * Keep header row heights while rendering waits for grid jobs.
+          * @default false
+         */
+        "layoutOnly": boolean;
+        /**
           * Readonly mode
          */
         "readonly": boolean;
@@ -768,6 +778,11 @@ export namespace Components {
           * @default []
          */
         "jobsBeforeRender": Promise<any>[];
+        /**
+          * Keep the scroll geometry while cell rendering waits for grid jobs.
+          * @default false
+         */
+        "layoutOnly": boolean;
         /**
           * Enable resize
          */
@@ -1952,6 +1967,11 @@ declare namespace LocalJSX {
          */
         "jobsBeforeRender"?: (Promise<any> | (() => Promise<any>))[];
         /**
+          * Keep the pane sized while rendering waits for grid jobs.
+          * @default false
+         */
+        "layoutOnly"?: boolean;
+        /**
           * When data render finished for the designated type
          */
         "onAfterrender"?: (event: RevogrDataCustomEvent<{ type: DimensionRows }>) => void;
@@ -2183,6 +2203,11 @@ declare namespace LocalJSX {
           * Logical ARIA row indices shared by the column panes.
          */
         "headerRowIndices"?: HeaderRowIndices;
+        /**
+          * Keep header row heights while rendering waits for grid jobs.
+          * @default false
+         */
+        "layoutOnly"?: boolean;
         /**
           * After all header cells rendered. Finalizes cell rendering.
          */
@@ -2484,6 +2509,11 @@ declare namespace LocalJSX {
          */
         "jobsBeforeRender"?: Promise<any>[];
         /**
+          * Keep the scroll geometry while cell rendering waits for grid jobs.
+          * @default false
+         */
+        "layoutOnly"?: boolean;
+        /**
           * Register element to scroll
          */
         "onRef"?: (event: RevogrRowHeadersCustomEvent<ElementScroll>) => void;
@@ -2649,6 +2679,7 @@ declare namespace LocalJSX {
         "additionalData": string;
         "type": DimensionRows;
         "colType": DimensionCols | 'rowHeaders';
+        "layoutOnly": boolean;
     }
     interface RevogrEditAttributes {
         "saveOnClose": boolean;
@@ -2666,6 +2697,7 @@ declare namespace LocalJSX {
     interface RevogrHeaderAttributes {
         "groupingDepth": number;
         "accessible": boolean;
+        "layoutOnly": boolean;
         "readonly": boolean;
         "canResize": boolean;
         "columnFilter": boolean;
@@ -2690,6 +2722,7 @@ declare namespace LocalJSX {
         "resize": boolean;
         "accessible": boolean;
         "additionalData": string;
+        "layoutOnly": boolean;
     }
     interface RevogrScrollVirtualAttributes {
         "dimension": DimensionType;

@@ -70,6 +70,8 @@ export class RevogrRowHeaders {
    * When several plugins require initial rendering this will prevent double initial rendering.
    */
   @Prop() jobsBeforeRender: Promise<any>[] = [];
+  /** Keep the scroll geometry while cell rendering waits for grid jobs. */
+  @Prop() layoutOnly = false;
   // #endregion
 
   /**
@@ -122,6 +124,7 @@ export class RevogrRowHeaders {
           )}
           key={data.type}
           colType="rowHeaders"
+          layoutOnly={this.layoutOnly}
           jobsBeforeRender={this.jobsBeforeRender}
           rowClass={this.rowClass}
           dataStore={dataStore.store}
@@ -166,6 +169,7 @@ export class RevogrRowHeaders {
         typeof this.rowHeaderColumn === 'object' ? [this.rowHeaderColumn] : [],
       viewportCol: viewport.store,
       canResize: false,
+      layoutOnly: this.layoutOnly,
       type: ROW_HEADER_TYPE,
       // parent,
       slot: HEADER_SLOT,

@@ -106,6 +106,8 @@ export class RevogrData {
    * When several plugins require initial rendering this will prevent double initial rendering.
    */
   @Prop() jobsBeforeRender: (Promise<any> | (() => Promise<any>))[] = [];
+  /** Keep the pane sized while rendering waits for grid jobs. */
+  @Prop() layoutOnly = false;
   // #endregion
 
   /**
@@ -208,6 +210,7 @@ export class RevogrData {
   }
 
   async componentWillRender() {
+    if (this.layoutOnly) return;
     this.beforeDataRender.emit({
       rowType: this.type,
       colType: this.colType as DimensionCols,
@@ -218,11 +221,12 @@ export class RevogrData {
   }
 
   componentDidRender() {
-    this.afterrender.emit({ type: this.type });
+    if (!this.layoutOnly) this.afterrender.emit({ type: this.type });
   }
 
   render() {
     this.renderedRows = new Map();
+    if (this.layoutOnly) return;
     const columnsData = this.columnService.columns;
     if (!columnsData.length) {
       return;

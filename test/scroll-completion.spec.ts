@@ -1,4 +1,6 @@
-import LocalScrollService from '../src/services/local.scroll.service';
+import LocalScrollService, {
+  getResizeScrollFeedback,
+} from '../src/services/local.scroll.service';
 import GridScrollingService from '../src/components/revoGrid/viewport.scrolling.service';
 import ViewportService from '../src/components/revoGrid/viewport.service';
 import { RevoGridComponent } from '../src/components/revoGrid/revo-grid';
@@ -85,6 +87,37 @@ describe('scroll completion during pane changes', () => {
     await Promise.all([first, last]);
     expect(apply.mock.calls.map(([event]) => event.coordinate)).toEqual([
       30_000,
+    ]);
+  });
+
+  it('distinguishes a clamp after a completed scroll from new native input', async () => {
+    const publish = jest.fn();
+    let limit = 500;
+    const service = new LocalScrollService({
+      runScroll: publish,
+      readScrollLimit: () => limit,
+      applyScroll: (event) => event.coordinate,
+    });
+    service.setParams(
+      { contentSize: 600, clientSize: 100, virtualSize: 0 },
+      'rgRow',
+    );
+    const scroll = service.setScroll({ dimension: 'rgRow', coordinate: 500 });
+    await flushFrame();
+    await scroll;
+
+    limit = 400;
+    service.scroll(400, 'rgRow');
+    service.scroll(350, 'rgRow');
+
+    expect(
+      publish.mock.calls.map(([event]) => [
+        event.coordinate,
+        getResizeScrollFeedback(event),
+      ]),
+    ).toEqual([
+      [400, 'resize'],
+      [350, undefined],
     ]);
   });
 

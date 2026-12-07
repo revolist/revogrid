@@ -188,6 +188,7 @@ export default class LocalScrollService {
     const nativeScroll = typeof delta !== 'number';
     const param = this.getParams(dimension);
     const pending = this.pendingScroll[dimension];
+    const previous = this.previousScroll[dimension];
     // The browser can deliver an earlier scroll after navigation is queued, or
     // clamp that earlier position as the viewport changes. Other movement is
     // newer input even when the scroll range has changed.
@@ -195,7 +196,9 @@ export default class LocalScrollService {
       nativeScroll &&
       !outside &&
       pending &&
-      (force || this.isPendingPosition(coordinate, dimension, pending.position))
+      (force ||
+        coordinate === pending.position ||
+        this.isResizeClamp(coordinate, dimension, pending.position))
     ) {
       return;
     }
@@ -206,7 +209,7 @@ export default class LocalScrollService {
       nativeScroll &&
       !outside &&
       !pending &&
-      this.previousScroll[dimension] === coordinate
+      previous === coordinate
     ) {
       return;
     }
@@ -225,10 +228,17 @@ export default class LocalScrollService {
       delta,
       outside,
     };
-    if (force) {
+    // A geometry clamp can arrive after the write it moved has completed.
+    // Publish the new offset without replacing the last scroll intent.
+    const clamped =
+      nativeScroll &&
+      !outside &&
+      !pending &&
+      this.isResizeClamp(coordinate, dimension, previous);
+    if (force || clamped) {
       resizeFeedback.set(
         event,
-        this.previousScroll[dimension] === NO_COORDINATE ? 'initial' : 'resize',
+        previous === NO_COORDINATE ? 'initial' : 'resize',
       );
     }
     this.cfg.runScroll(event);
@@ -238,12 +248,12 @@ export default class LocalScrollService {
     }
   }
 
-  private isPendingPosition(
+  private isResizeClamp(
     coordinate: number,
     dimension: DimensionType,
     position: number,
   ) {
-    if (coordinate === position) return true;
+    if (position <= coordinate) return false;
     const limit =
       this.cfg.readScrollLimit?.(dimension) ??
       this.getParams(dimension).scrollDimension?.physicalScrollSize;
