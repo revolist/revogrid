@@ -59,7 +59,6 @@ function initialState(): DimensionSettingsState {
 export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
   private readonly trim: ReturnType<typeof trimmedPlugin>;
-  private awaitingRowOrder?: number[];
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
     this.trim = trimmedPlugin({
@@ -117,17 +116,12 @@ export class DimensionStore {
     this.trim.setVisibleSizes(finiteSizes);
   }
 
-  applyTrim(trimmed: TrimmedEntity, rowOrder?: readonly number[]) {
-    this.trim.setOrder(rowOrder);
-    this.setStore({ trimmed });
-  }
-
   /** Apply source-indexed row definitions in the full row order before trimming. */
   applyRowDefinitions(
-    order: readonly number[],
     definitions: ViewSettingSizeProp,
     previousDefinitions: ViewSettingSizeProp,
   ) {
+    const order = this.trim.getOrder() ?? [];
     const sizes = { ...this.trim.getUntrimmedSizes() };
     if (
       Object.keys(definitions).length ||
@@ -143,7 +137,6 @@ export class DimensionStore {
         }
       });
     }
-    this.trim.setOrder(order);
     this.trim.setUntrimmedSizes(sizes);
   }
 
@@ -160,12 +153,11 @@ export class DimensionStore {
 
   /** Source replacement restores physical index order, including hidden sizes. */
   resetRowOrder(
-    previousOrder: readonly number[],
     order: readonly number[],
     trimmed: TrimmedEntity | null,
     definitions: readonly RowDefinition[],
   ) {
-    this.awaitingRowOrder = undefined;
+    const previousOrder = this.trim.getOrder() ?? [];
     const sizes = this.trim.getUntrimmedSizes();
     const reordered: ViewSettingSizeProp = {};
     for (const index in sizes) {
@@ -191,67 +183,53 @@ export class DimensionStore {
     }
   }
 
-  updateVisibleRowOrder(
-    newItems: number[],
-    previousItems: number[],
+  /** Reconcile heights with the committed proxy order, regardless of active trims. */
+  commitRowOrder(
     order: number[],
+    change: 'reorder' | 'projection' | 'reindex',
   ) {
     const previousOrder = this.trim.getOrder();
-    if (previousOrder && order !== previousOrder) {
-      this.updateSizesPositionByIndexes(order, previousOrder, true);
+    if (order === previousOrder) return;
+    const sizes = this.trim.getUntrimmedSizes();
+    this.trim.setOrder(order);
+    if (change === 'reindex' || !previousOrder || !Object.keys(sizes).length)
       return;
+
+    const remapped =
+      remapSizes(sizes, previousOrder, order, 'discard') ?? sizes;
+    if (change === 'projection') {
+      // Plugins that supply both item lists can shift visible sizes themselves.
+      // Keep that visible snapshot available until their next size write.
+      this.trim.cacheUntrimmedSizes(remapped);
+    } else {
+      this.trim.setUntrimmedSizes(remapped);
     }
-    // Plugins can update the visible dimensions before committing their row
-    // order. Keep the full snapshot until the row store supplies the new order.
-    if (previousOrder) {
-      this.awaitingRowOrder = newItems;
-      this.trim.cacheUntrimmedSizes(this.trim.getUntrimmedSizes());
-    }
-    this.updateSizesPositionByIndexes(
-      newItems,
-      previousItems,
-      false,
-      !!previousOrder,
-    );
   }
 
-  syncRowOrder(order: number[], items: number[]) {
-    const expected = this.awaitingRowOrder;
-    this.awaitingRowOrder = undefined;
+  previewRowOrder(
+    order: number[],
+    previousOrder: readonly number[],
+    visibleOrder: readonly number[],
+  ) {
+    const sizes = this.store.get('sizes');
+    if (!Object.keys(sizes).length) return;
+    // A caller can use the legacy API on either side of the proxy commit.
     if (
-      expected?.length !== items.length ||
-      expected.some((item, index) => item !== items[index])
+      order.length === visibleOrder.length &&
+      order.every((item, index) => item === visibleOrder[index])
     )
       return;
-    const previousOrder = this.trim.getOrder();
-    if (previousOrder)
-      this.updateSizesPositionByIndexes(order, previousOrder, true);
+
+    const remapped = remapSizes(sizes, previousOrder, order);
+    if (remapped) this.trim.previewVisibleSizes(remapped);
   }
 
   updateSizesPositionByIndexes(
-    newItemsOrder: number[],
-    prevItemsOrder: readonly number[] = [],
-    rowOrder = false,
-    preserveBaseline = false,
+    order: readonly number[],
+    previousOrder: readonly number[] = [],
   ) {
-    if (rowOrder) this.awaitingRowOrder = undefined;
-    // Move custom sizes to new order
-    const customSizes = {
-      ...(rowOrder ? this.trim.getUntrimmedSizes() : this.store.get('sizes')),
-    };
-    if (!Object.keys(customSizes).length) {
-      if (rowOrder) this.trim.setOrder(newItemsOrder);
-      return;
-    }
-    const remapped = remapSizes(customSizes, prevItemsOrder, newItemsOrder);
-    if (rowOrder) {
-      this.trim.setOrder(newItemsOrder);
-      this.trim.setUntrimmedSizes(remapped ?? customSizes);
-    } else if (remapped && preserveBaseline) {
-      this.trim.publishVisibleSizes(remapped);
-    } else if (remapped) {
-      this.setDimensionSize(remapped);
-    }
+    const remapped = remapSizes(this.store.get('sizes'), previousOrder, order);
+    if (remapped) this.setDimensionSize(remapped);
   }
 }
 
@@ -259,32 +237,42 @@ function remapSizes(
   sizes: ViewSettingSizeProp,
   previousOrder: readonly number[],
   order: readonly number[],
+  missing: 'retain' | 'discard' = 'retain',
 ): ViewSettingSizeProp | undefined {
-  // Track duplicate occurrences only for rows that have a custom size.
-  const positionsByRow = new Map<number, { indexes: number[]; next: number }>();
+  const remaining = { ...sizes };
+  // Track occurrences only for physical indexes with a custom size.
+  const positionsByItem = new Map<
+    number,
+    { indexes: number[]; next: number }
+  >();
   for (const index in sizes) {
-    const row = previousOrder[Number(index)];
-    if (row !== undefined && !positionsByRow.has(row)) {
-      positionsByRow.set(row, { indexes: [], next: 0 });
+    const item = previousOrder[Number(index)];
+    if (item === undefined) continue;
+    if (!positionsByItem.has(item)) {
+      positionsByItem.set(item, { indexes: [], next: 0 });
     }
+    if (missing === 'discard') delete remaining[index];
   }
-  previousOrder.forEach((row, index) =>
-    positionsByRow.get(row)?.indexes.push(index),
+  if (!positionsByItem.size) return;
+  previousOrder.forEach((item, index) =>
+    positionsByItem.get(item)?.indexes.push(index),
   );
 
-  const moved: ViewSettingSizeProp = {};
-  order.forEach((row, index) => {
-    const positions = positionsByRow.get(row);
+  const mapped: ViewSettingSizeProp = {};
+  order.forEach((item, index) => {
+    const positions = positionsByItem.get(item);
     if (!positions) return;
     const previousIndex = positions.indexes[positions.next++];
     if (
       previousIndex !== undefined &&
-      previousIndex !== index &&
+      (missing === 'discard' || previousIndex !== index) &&
       typeof sizes[previousIndex] === 'number'
     ) {
-      moved[index] = sizes[previousIndex];
-      delete sizes[previousIndex];
+      mapped[index] = sizes[previousIndex];
+      delete remaining[previousIndex];
     }
   });
-  return Object.keys(moved).length ? { ...sizes, ...moved } : undefined;
+  return missing === 'discard' || Object.keys(mapped).length
+    ? { ...remaining, ...mapped }
+    : undefined;
 }

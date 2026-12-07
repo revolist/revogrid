@@ -2,6 +2,88 @@ import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
 import { mountGrid, mainDataRows, dataCell, scrollToCell } from './helpers';
 
+test('keeps projected detail row heights when a filter clears', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+    rowSize: 30,
+    height: 360,
+  });
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const { data, dimension } = (await grid.getProviders())!;
+    dimension.setCustomSizes('rgRow', { 1: 55, 2: 65 });
+    await grid.addTrimmed({ 1: true }, 'filter');
+
+    const rows = data.stores.rgRow;
+    rows.setData({ items: [0, 0, 2], proxyItems: [0, 0, 1, 2] });
+    const sizes = dimension.stores.rgRow.store.get('sizes');
+    dimension.setCustomSizes('rgRow', { 1: 100, 2: sizes[1] });
+    dimension.setData(3, 'rgRow');
+
+    await grid.addTrimmed({}, 'filter');
+  });
+
+  await expect
+    .poll(() =>
+      mainDataRows(page).evaluateAll((rows) =>
+        rows.map((row) => [
+          row.textContent?.trim(),
+          row.getBoundingClientRect().height,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['A', 30],
+      ['A', 100],
+      ['B', 55],
+      ['C', 65],
+    ]);
+});
+
+test('keeps heights when a filter changes before a plugin reorder commits', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: ['A', 'B', 'C', 'D'].map((name) => ({ name })),
+    rowSize: 30,
+    height: 360,
+  });
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const { data, dimension } = (await grid.getProviders())!;
+    dimension.setCustomSizes('rgRow', { 0: 46, 2: 70 });
+    await grid.addTrimmed({ 0: true }, 'filter');
+    dimension.updateSizesPositionByNewDataIndexes(
+      'rgRow',
+      [2, 1, 3],
+      [1, 2, 3],
+    );
+    await grid.addTrimmed({ 0: true, 3: true }, 'filter');
+    data.stores.rgRow.setData({ proxyItems: [2, 0, 1, 3] });
+    await grid.addTrimmed({}, 'filter');
+  });
+
+  await expect
+    .poll(() =>
+      mainDataRows(page).evaluateAll((rows) =>
+        rows.map((row) => [
+          row.textContent?.trim(),
+          row.getBoundingClientRect().height,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['C', 70],
+      ['A', 46],
+      ['B', 30],
+      ['D', 30],
+    ]);
+});
+
 test('applies declarative row heights when source rows become available', async ({
   page,
 }) => {

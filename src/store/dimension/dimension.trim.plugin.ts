@@ -78,7 +78,10 @@ export const trimmedPlugin = (storeService: {
     getOrder: () => order,
     getUntrimmedSizes,
     cacheUntrimmedSizes,
-    publishVisibleSizes: publish,
+    previewVisibleSizes(sizes: DimensionSettingsState['sizes']) {
+      untrimmedSizes = getUntrimmedSizes();
+      publish(sizes);
+    },
     setVisibleSizes(sizes: DimensionSettingsState['sizes']) {
       const trim = storeService.store.get('trimmed');
       if (!trim || !order || isEmpty(trim)) {

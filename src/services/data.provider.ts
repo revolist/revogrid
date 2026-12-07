@@ -37,19 +37,18 @@ export class DataProvider {
       rowTypes,
       (sources: Partial<RowDataSources>, k: DimensionRows) => {
         const rows = new DataStore<DataType, DimensionRows>(k);
-        rows.store.onChange('proxyItems', (order) =>
-          this.dimensionProvider.stores[k].syncRowOrder(
-            order,
-            rows.store.get('items'),
-          ),
-        );
+        rows.onProxyOrderChange((order, change) => {
+          if (change !== 'source') {
+            this.dimensionProvider.stores[k].commitRowOrder(order, change);
+          }
+        });
         sources[k] = rows;
         return sources;
       },
       {},
     ) as RowDataSources;
-    this.dimensionProvider.connectRowOrder((type) =>
-      this.stores[type].store.get('proxyItems'),
+    this.dimensionProvider.connectVisibleRowOrder((type) =>
+      this.stores[type].store.get('items'),
     );
   }
 
@@ -82,11 +81,9 @@ export class DataProvider {
     preserveTrimmed = false,
   ): DataType[] {
     const rows = this.stores[type];
-    const previousOrder = rows.store.get('proxyItems');
     rows.updateData([...data], grouping, silent, preserveTrimmed);
     this.dimensionProvider.resetRowOrder(
       type,
-      previousOrder,
       rows.store.get('proxyItems'),
       silent && preserveTrimmed ? rows.store.get('trimmed') : undefined,
     );
@@ -118,8 +115,7 @@ export class DataProvider {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
-    const previousOrder = storeService.store.get('proxyItems');
-    const newItemsOrder = [...previousOrder];
+    const newItemsOrder = [...storeService.store.get('proxyItems')];
     const prevItems = storeService.store.get('items');
 
     // take out
@@ -138,12 +134,10 @@ export class DataProvider {
       proxyItems: newItemsOrder,
     });
 
-    this.dimensionProvider.updateSizesPositionByNewDataIndexes(
-      rowType,
-      newItemsOrder,
-      previousOrder,
-      true,
-    );
+    this.dimensionProvider.setViewPortCoordinate({
+      type: rowType,
+      force: true,
+    });
   }
 
   setCellData(
@@ -212,11 +206,7 @@ export class DataProvider {
   setTrimmed(trimmed: Trimmed, type: DimensionRows = 'rgRow') {
     const store = this.stores[type];
     store.addTrimmed(trimmed);
-    this.dimensionProvider.setTrimmed(
-      store.store.get('trimmed'),
-      type,
-      store.store.get('proxyItems'),
-    );
+    this.dimensionProvider.setTrimmed(store.store.get('trimmed'), type);
     if (type === 'rgRow') {
       this.dimensionProvider.setData(store.store.get('items').length, type);
     }

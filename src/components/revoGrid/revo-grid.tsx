@@ -1540,7 +1540,6 @@ export class RevoGridComponent {
     this.dimensionProvider.syncRowDefinitions(newVal);
     const newRows = rowDefinitionByType(newVal);
     const oldRows = rowDefinitionByType(oldVal);
-    const dataProvider = this.dataProvider;
     const dimensionProvider = this.dimensionProvider;
     rowTypes.forEach((t) => {
       const newSizes = newRows[t];
@@ -1550,7 +1549,6 @@ export class RevoGridComponent {
       }
       dimensionProvider.applyRowDefinitions(
         t,
-        dataProvider.stores[t].store.get('proxyItems'),
         newSizes?.sizes ?? {},
         oldSizes?.sizes ?? {},
       );

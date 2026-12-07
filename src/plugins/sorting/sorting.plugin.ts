@@ -302,17 +302,12 @@ export class SortingPlugin extends BasePlugin {
     const storeService = this.providers.data.stores[type];
     // row data
     const source = storeService.store.get('source');
-    // row indexes
-    const proxyItems = storeService.store.get('proxyItems');
-    // row indexes
-    const newItemsOrder = Array.from({ length: source.length }, (_, i) => i); // recover indexes range(0, source.length)
-    this.providers.dimension.updateSizesPositionByNewDataIndexes(
-      type,
-      newItemsOrder,
-      proxyItems,
-      true,
+    const proxyItems = Array.from(
+      { length: source.length },
+      (_, index) => index,
     );
-    storeService.setData({ proxyItems: newItemsOrder });
+    storeService.setData({ proxyItems });
+    this.providers.dimension.setViewPortCoordinate({ type, force: true });
   }
 
   private applySortingForStore(
@@ -340,19 +335,14 @@ export class SortingPlugin extends BasePlugin {
     );
     const hasGroupingRows = sortedItems.length !== proxyItems.length;
     const newItemsOrder = hasGroupingRows
-      ? (gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems)
+      ? gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems
       : sortedItems;
 
     storeService.setData({
       proxyItems: newItemsOrder,
     });
     if (!ignoreViewportUpdate) {
-      this.providers.dimension.updateSizesPositionByNewDataIndexes(
-        type,
-        newItemsOrder,
-        proxyItems,
-        true,
-      );
+      this.providers.dimension.setViewPortCoordinate({ type, force: true });
     }
   }
 

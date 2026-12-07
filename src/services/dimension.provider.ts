@@ -51,7 +51,7 @@ export function isVirtualXDimension(
 export default class DimensionProvider {
   readonly stores: DimensionStoreCollection;
   private rowDefinitions: RowDefinition[] = [];
-  private readRowOrder?: (type: DimensionRows) => number[];
+  private readVisibleRowOrder?: (type: DimensionRows) => number[];
   constructor(
     private viewports: ViewportProvider,
     private config: DimensionConfig,
@@ -128,34 +128,27 @@ export default class DimensionProvider {
 
   applyRowDefinitions(
     type: DimensionRows,
-    order: readonly number[],
     definitions: ViewSettingSizeProp,
     previousDefinitions: ViewSettingSizeProp,
   ) {
-    this.stores[type].applyRowDefinitions(
-      order,
-      definitions,
-      previousDefinitions,
-    );
+    this.stores[type].applyRowDefinitions(definitions, previousDefinitions);
     this.setViewPortCoordinate({ type, force: true });
   }
 
   resetRowOrder(
     type: DimensionRows,
-    previousOrder: readonly number[],
     order: readonly number[],
     preservedTrim?: Trimmed,
   ) {
     this.stores[type].resetRowOrder(
-      previousOrder,
       order,
       preservedTrim ? gatherTrimmedItems(preservedTrim) : null,
       this.rowDefinitions,
     );
   }
 
-  connectRowOrder(readOrder: (type: DimensionRows) => number[]) {
-    this.readRowOrder = readOrder;
+  connectVisibleRowOrder(readOrder: (type: DimensionRows) => number[]) {
+    this.readVisibleRowOrder = readOrder;
   }
 
   setItemCount(realCount: number, type: MultiDimensionType) {
@@ -168,14 +161,10 @@ export default class DimensionProvider {
    * @param trimmed - trimmed items
    * @param type
    */
-  setTrimmed(
-    trimmed: Trimmed,
-    type: MultiDimensionType,
-    rowOrder?: readonly number[],
-  ) {
+  setTrimmed(trimmed: Trimmed, type: MultiDimensionType) {
     const allTrimmed = gatherTrimmedItems(trimmed);
     const dimStoreType = this.stores[type];
-    dimStoreType.applyTrim(allTrimmed, rowOrder);
+    dimStoreType.setStore({ trimmed: allTrimmed });
     this.setViewPortCoordinate({
       type,
       force: true,
@@ -344,22 +333,14 @@ export default class DimensionProvider {
     type: MultiDimensionType,
     newItemsOrder: number[],
     prevItemsOrder: number[] = [],
-    fullRowOrder = false,
   ) {
     // Move custom sizes to new order
     const dimension = this.stores[type];
-    if (!fullRowOrder && isRowType(type) && this.readRowOrder) {
-      dimension.updateVisibleRowOrder(
-        newItemsOrder,
-        prevItemsOrder,
-        this.readRowOrder(type),
-      );
+    const visibleOrder = isRowType(type) && this.readVisibleRowOrder?.(type);
+    if (visibleOrder) {
+      dimension.previewRowOrder(newItemsOrder, prevItemsOrder, visibleOrder);
     } else {
-      dimension.updateSizesPositionByIndexes(
-        newItemsOrder,
-        prevItemsOrder,
-        fullRowOrder,
-      );
+      dimension.updateSizesPositionByIndexes(newItemsOrder, prevItemsOrder);
     }
     this.setViewPortCoordinate({
       type,

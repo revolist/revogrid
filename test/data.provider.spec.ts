@@ -35,14 +35,55 @@ describe('DataProvider.refresh', () => {
 });
 
 describe('DataProvider trim dimensions', () => {
-  it('preserves visible-order plugin calls before and after the proxy reorder', () => {
+  const setup = (count: number) => {
     const dimensions = new DimensionProvider(new ViewportProvider(), {
       realSizeChanged: jest.fn(),
     });
     const provider = new DataProvider(dimensions);
-    provider.setData([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }]);
+    provider.setData(Array.from({ length: count }, (_, id) => ({ id })));
     const rows = provider.stores.rgRow;
     const sizes = () => dimensions.stores.rgRow.store.get('sizes');
+    return { dimensions, provider, rows, sizes };
+  };
+
+  it('keeps a RowMaster detail height on the duplicate row after an active trim clears', () => {
+    const { dimensions, provider, rows, sizes } = setup(3);
+    dimensions.setCustomSizes('rgRow', { 1: 55, 2: 65 });
+    provider.setTrimmed({ filter: { 1: true } });
+    rows.setData({ items: [0, 0, 2], proxyItems: [0, 0, 1, 2] });
+    // Row Master shifts the old visible sizes after writing the projection.
+    expect(sizes()).toEqual({ 1: 65 });
+    dimensions.setCustomSizes('rgRow', { 1: 180, 2: sizes()[1] });
+    provider.setTrimmed({ filter: {} });
+    expect(rows.store.get('items')).toEqual([0, 0, 1, 2]);
+    expect(sizes()).toEqual({ 1: 180, 2: 55, 3: 65 });
+
+    provider.setTrimmed({ filter: { 1: true } });
+    rows.setData({ items: [0, 2], proxyItems: [0, 1, 2] });
+    expect(sizes()).toEqual({ 1: 180, 2: 65 });
+    dimensions.setCustomSizes('rgRow', { 1: sizes()[2] });
+    provider.setTrimmed({ filter: {} });
+    expect(sizes()).toEqual({ 1: 55, 2: 65 });
+  });
+
+  it('keeps the visible height after a filter change between staging and committing a reorder', () => {
+    const { dimensions, provider, rows, sizes } = setup(4);
+    dimensions.setCustomSizes('rgRow', { 0: 46, 2: 70 });
+    provider.setTrimmed({ filter: { 0: true } });
+    dimensions.updateSizesPositionByNewDataIndexes(
+      'rgRow',
+      [2, 1, 3],
+      [1, 2, 3],
+    );
+    provider.setTrimmed({ filter: { 0: true, 3: true } });
+    rows.setData({ proxyItems: [2, 0, 1, 3] });
+    provider.setTrimmed({ filter: {} });
+    expect(rows.store.get('items')).toEqual([2, 0, 1, 3]);
+    expect(sizes()).toEqual({ 0: 70, 1: 46 });
+  });
+
+  it('preserves visible-order plugin calls before and after the proxy reorder', () => {
+    const { dimensions, provider, rows, sizes } = setup(4);
     dimensions.setCustomSizes('rgRow', { 0: 46, 2: 70 });
     provider.setTrimmed({ filter: { 0: true } });
 
@@ -69,12 +110,7 @@ describe('DataProvider trim dimensions', () => {
   });
 
   it('keeps visible provider updates and hidden sizes attached through trim changes', () => {
-    const dimensions = new DimensionProvider(new ViewportProvider(), {
-      realSizeChanged: jest.fn(),
-    });
-    const provider = new DataProvider(dimensions);
-    provider.setData([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }]);
-    const sizes = () => dimensions.stores.rgRow.store.get('sizes');
+    const { dimensions, provider, sizes } = setup(4);
     dimensions.setCustomSizes('rgRow', { 0: 46, 2: 60 });
     provider.setTrimmed({ filter: { 0: true } });
     dimensions.setCustomSizes('rgRow', { 0: 81 }, true);
@@ -88,28 +124,44 @@ describe('DataProvider trim dimensions', () => {
   });
 
   it('projects custom heights through every active trim layer', () => {
-    const dimensions = new DimensionProvider(new ViewportProvider(), {
-      realSizeChanged: jest.fn(),
-    });
-    const provider = new DataProvider(dimensions);
-    provider.setData([{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }], 'rgRow');
+    const { dimensions, provider, sizes } = setup(4);
     dimensions.setCustomSizes('rgRow', { 2: 50, 3: 70 });
     provider.setTrimmed({ filter: { 0: true } });
-    expect(dimensions.stores.rgRow.store.get('sizes')).toEqual({
+    expect(sizes()).toEqual({
       1: 50,
       2: 70,
     });
     provider.setTrimmed({ grouping: [false, true] });
     expect(provider.stores.rgRow.store.get('items')).toEqual([2, 3]);
-    expect(dimensions.stores.rgRow.store.get('sizes')).toEqual({
+    expect(sizes()).toEqual({
       0: 50,
       1: 70,
     });
     provider.setTrimmed({ grouping: [false, false] });
     expect(provider.stores.rgRow.store.get('items')).toEqual([1, 2, 3]);
-    expect(dimensions.stores.rgRow.store.get('sizes')).toEqual({
+    expect(sizes()).toEqual({
       1: 50,
       2: 70,
     });
+  });
+
+  it('keeps the row order when dimensions are trimmed directly', () => {
+    const { dimensions, provider, sizes } = setup(3);
+    dimensions.setCustomSizes('rgRow', { 1: 60 });
+    dimensions.setTrimmed({ filter: { 1: true } }, 'rgRow');
+    dimensions.setCustomSizes('rgRow', { 0: 48, 1: 75 });
+    provider.setTrimmed({ filter: {} });
+    expect(sizes()).toEqual({ 0: 48, 1: 60, 2: 75 });
+  });
+
+  it('keeps row heights by position when a plugin renumbers the physical indexes', () => {
+    const { dimensions, provider, rows, sizes } = setup(3);
+    dimensions.setCustomSizes('rgRow', { 2: 65 });
+    rows.setData({ proxyItems: [2, 0, 1] });
+    const source = rows.store.get('source');
+    rows.store.set('source', [source[2], source[0], source[1]]);
+    rows.store.set('proxyItems', [0, 1, 2]);
+    provider.setTrimmed({ filter: { 1: true } });
+    expect(sizes()).toEqual({ 0: 65 });
   });
 });

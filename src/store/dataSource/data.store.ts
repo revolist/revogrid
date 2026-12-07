@@ -30,6 +30,7 @@ export interface Group extends ColumnProperties {
 export type Groups = Record<number, Group[]>;
 export type GDataType = DataType | ColumnRegular;
 export type GDimension = DimensionRows | DimensionCols;
+type ProxyOrderChange = 'reorder' | 'projection' | 'reindex' | 'source';
 export type DSourceState<
   T1 extends GDataType,
   T2 extends GDimension,
@@ -44,6 +45,7 @@ export type DSourceState<
  */
 export class DataStore<T extends GDataType, ST extends GDimension> {
   private readonly dataStore: Observable<DSourceState<T, ST>>;
+  private proxyOrderChange?: ProxyOrderChange;
   /**
    * The source, proxy order, and trims may continue changing,
    * but visible items must remain empty until the operation finishes.
@@ -68,6 +70,39 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     store.use(proxyPlugin(store));
     store.use(trimmedPlugin(store));
     store.use(pendingItemsPlugin(store, () => this.itemsPending));
+  }
+
+  onProxyOrderChange(
+    callback: (order: number[], change: ProxyOrderChange) => void,
+  ) {
+    let sourceChanged = false;
+    const unsubscribeSource = this.store.onChange('source', () => {
+      sourceChanged = true;
+    });
+    const unsubscribeProxy = this.store.onChange('proxyItems', (order) => {
+      // Direct source and proxy writes can renumber an existing row layout.
+      const change =
+        this.proxyOrderChange ?? (sourceChanged ? 'reindex' : 'reorder');
+      sourceChanged = false;
+      callback(order, change);
+    });
+    return () => {
+      unsubscribeSource();
+      unsubscribeProxy();
+    };
+  }
+
+  private writeData(
+    data: Partial<DSourceState<T, ST>>,
+    change: ProxyOrderChange,
+  ) {
+    const previousChange = this.proxyOrderChange;
+    this.proxyOrderChange = change;
+    try {
+      setStore(this.store, data);
+    } finally {
+      this.proxyOrderChange = previousChange;
+    }
   }
 
   /**
@@ -104,10 +139,13 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     const items = range(0, source?.length || 0);
 
     // set proxy first
-    setStore(this.store, {
-      source,
-      proxyItems: [...items],
-    });
+    this.writeData(
+      {
+        source,
+        proxyItems: [...items],
+      },
+      'source',
+    );
     // Explicit trim preservation is opt-in because physical indexes may change
     // across full data refreshes.
     this.store.set(
@@ -161,7 +199,10 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     const data: Partial<DSourceState<T, ST>> = {
       ...input,
     };
-    setStore(this.store, data);
+    this.writeData(
+      data,
+      data.items && data.proxyItems ? 'projection' : 'reorder',
+    );
   }
 
   refresh() {
