@@ -17,15 +17,14 @@ export default class GridScrollingService {
   ) {}
 
   async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
-    const pinned = e.dimension === 'rgCol' && this.isPinnedColumn(key);
+    const pinned =
+      e.dimension === 'rgCol' && this.isPinnedColumn(key) ? key : undefined;
     const local = pinned && (skipEvent || !e.delta);
-    const dimension = local ? key : e.dimension;
+    const dimension = local ? pinned : e.dimension;
     const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
     this.scrollGeneration[dimension] = generation;
     const updates =
-      local || skipEvent
-        ? []
-        : await this.scrollElements(e, pinned ? key : undefined);
+      local || skipEvent ? [] : await this.scrollElements(e, pinned);
 
     // A newer request may finish while an older frame is still resolving.
     if (this.scrollGeneration[dimension] !== generation) {
