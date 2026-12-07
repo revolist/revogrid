@@ -12,11 +12,9 @@ import {
   DimensionSettingsState,
   ViewSettingSizeProp,
   MultiDimensionType,
-  RowDefinition,
 } from '@type';
 import { recalculateRealSizePlugin } from './dimension.recalculate.plugin';
 import { trimmedPlugin } from './dimension.trim.plugin';
-import type { TrimmedEntity } from '../dataSource';
 
 export type DimensionStoreCollection = {
   [T in MultiDimensionType]: DimensionStore;
@@ -58,16 +56,15 @@ function initialState(): DimensionSettingsState {
 
 export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
-  private readonly trim: ReturnType<typeof trimmedPlugin>;
-  private awaitingRowOrder?: number[];
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
-    this.trim = trimmedPlugin({
-      store: this.store,
-      // Trim projections are already normalized and own their map identity.
-      setSizes: (sizes) => this.applyDimensionSize(sizes),
-    });
-    this.store.use(this.trim.subscription);
+    this.store.use(
+      trimmedPlugin({
+        store: this.store,
+        // Trim projections are already normalized and own their map identity.
+        setSizes: (sizes) => this.applyDimensionSize(sizes),
+      }),
+    );
     this.store.use(
       recalculateRealSizePlugin({
         store: this.store,
@@ -114,37 +111,7 @@ export class DimensionStore {
     const finiteSizes = Object.fromEntries(
       Object.entries(sizes).filter(([, size]) => Number.isFinite(size)),
     );
-    this.trim.setVisibleSizes(finiteSizes);
-  }
-
-  applyTrim(trimmed: TrimmedEntity, rowOrder?: readonly number[]) {
-    this.trim.setOrder(rowOrder);
-    this.setStore({ trimmed });
-  }
-
-  /** Apply source-indexed row definitions in the full row order before trimming. */
-  applyRowDefinitions(
-    order: readonly number[],
-    definitions: ViewSettingSizeProp,
-    previousDefinitions: ViewSettingSizeProp,
-  ) {
-    const sizes = { ...this.trim.getUntrimmedSizes() };
-    if (
-      Object.keys(definitions).length ||
-      Object.keys(previousDefinitions).length
-    ) {
-      order.forEach((physicalIndex, index) => {
-        if (sizes[index] === previousDefinitions[physicalIndex]) {
-          delete sizes[index];
-        }
-        const size = definitions[physicalIndex];
-        if (Number.isFinite(size)) {
-          sizes[index] = size;
-        }
-      });
-    }
-    this.trim.setOrder(order);
-    this.trim.setUntrimmedSizes(sizes);
+    this.applyDimensionSize(finiteSizes);
   }
 
   private applyDimensionSize(sizes: ViewSettingSizeProp) {
@@ -158,133 +125,50 @@ export class DimensionStore {
     });
   }
 
-  /** Source replacement restores physical index order, including hidden sizes. */
-  resetRowOrder(
-    previousOrder: readonly number[],
-    order: readonly number[],
-    trimmed: TrimmedEntity | null,
-    definitions: readonly RowDefinition[],
-  ) {
-    this.awaitingRowOrder = undefined;
-    const sizes = this.trim.getUntrimmedSizes();
-    const reordered: ViewSettingSizeProp = {};
-    for (const index in sizes) {
-      const physicalIndex = previousOrder[Number(index)] ?? Number(index);
-      if (physicalIndex < order.length) reordered[physicalIndex] = sizes[index];
-    }
-    for (const { type, index, size } of definitions) {
-      if (
-        type === this.type &&
-        index >= previousOrder.length &&
-        index < order.length &&
-        Number.isFinite(size)
-      ) {
-        reordered[index] = size;
-      }
-    }
-    this.trim.setOrder(order);
-    if (this.store.get('trimmed') !== trimmed) {
-      this.trim.cacheUntrimmedSizes(reordered);
-      this.setStore({ trimmed });
-    } else if (Object.keys(sizes).length || Object.keys(reordered).length) {
-      this.trim.setUntrimmedSizes(reordered);
-    }
-  }
-
-  updateVisibleRowOrder(
-    newItems: number[],
-    previousItems: number[],
-    order: number[],
-  ) {
-    const previousOrder = this.trim.getOrder();
-    if (previousOrder && order !== previousOrder) {
-      this.updateSizesPositionByIndexes(order, previousOrder, true);
-      return;
-    }
-    // Plugins can update the visible dimensions before committing their row
-    // order. Keep the full snapshot until the row store supplies the new order.
-    if (previousOrder) {
-      this.awaitingRowOrder = newItems;
-      this.trim.cacheUntrimmedSizes(this.trim.getUntrimmedSizes());
-    }
-    this.updateSizesPositionByIndexes(
-      newItems,
-      previousItems,
-      false,
-      !!previousOrder,
-    );
-  }
-
-  syncRowOrder(order: number[], items: number[]) {
-    const expected = this.awaitingRowOrder;
-    this.awaitingRowOrder = undefined;
-    if (
-      expected?.length !== items.length ||
-      expected.some((item, index) => item !== items[index])
-    )
-      return;
-    const previousOrder = this.trim.getOrder();
-    if (previousOrder)
-      this.updateSizesPositionByIndexes(order, previousOrder, true);
-  }
-
   updateSizesPositionByIndexes(
     newItemsOrder: number[],
-    prevItemsOrder: readonly number[] = [],
-    rowOrder = false,
-    preserveBaseline = false,
+    prevItemsOrder: number[] = [],
   ) {
-    if (rowOrder) this.awaitingRowOrder = undefined;
     // Move custom sizes to new order
-    const customSizes = {
-      ...(rowOrder ? this.trim.getUntrimmedSizes() : this.store.get('sizes')),
-    };
+    const customSizes = { ...this.store.get('sizes') };
     if (!Object.keys(customSizes).length) {
-      if (rowOrder) this.trim.setOrder(newItemsOrder);
       return;
     }
-    const remapped = remapSizes(customSizes, prevItemsOrder, newItemsOrder);
-    if (rowOrder) {
-      this.trim.setOrder(newItemsOrder);
-      this.trim.setUntrimmedSizes(remapped ?? customSizes);
-    } else if (remapped && preserveBaseline) {
-      this.trim.publishVisibleSizes(remapped);
-    } else if (remapped) {
-      this.setDimensionSize(remapped);
+    // Step 1: Create a map of original indices, but allow duplicates by storing arrays of indices
+    const originalIndices: Record<number, number[]> = {};
+    prevItemsOrder.forEach((physIndex, virtIndex) => {
+      if (!originalIndices[physIndex]) {
+        originalIndices[physIndex] = [];
+      }
+      originalIndices[physIndex].push(virtIndex); // Store all indices for each value
+    });
+
+    // Step 2: Create new sizes based on new item order
+    const newSizes: Record<number, number> = {};
+
+    newItemsOrder.forEach((physIndex, virtIndex) => {
+      const indices = originalIndices[physIndex]; // Get all original indices for this value
+
+      if (indices && indices.length > 0) {
+        const originalIndex = indices.shift(); // Get the first available original index
+
+        if (
+          originalIndex !== undefined &&
+          originalIndex !== virtIndex &&
+          typeof customSizes[originalIndex] === 'number'
+        ) {
+          newSizes[virtIndex] = customSizes[originalIndex];
+          delete customSizes[originalIndex];
+        }
+      }
+    });
+
+    // Step 3: Set new sizes if there are changes
+    if (Object.keys(newSizes).length) {
+      this.setDimensionSize({
+        ...customSizes,
+        ...newSizes,
+      });
     }
   }
-}
-
-function remapSizes(
-  sizes: ViewSettingSizeProp,
-  previousOrder: readonly number[],
-  order: readonly number[],
-): ViewSettingSizeProp | undefined {
-  // Track duplicate occurrences only for rows that have a custom size.
-  const positionsByRow = new Map<number, { indexes: number[]; next: number }>();
-  for (const index in sizes) {
-    const row = previousOrder[Number(index)];
-    if (row !== undefined && !positionsByRow.has(row)) {
-      positionsByRow.set(row, { indexes: [], next: 0 });
-    }
-  }
-  previousOrder.forEach((row, index) =>
-    positionsByRow.get(row)?.indexes.push(index),
-  );
-
-  const moved: ViewSettingSizeProp = {};
-  order.forEach((row, index) => {
-    const positions = positionsByRow.get(row);
-    if (!positions) return;
-    const previousIndex = positions.indexes[positions.next++];
-    if (
-      previousIndex !== undefined &&
-      previousIndex !== index &&
-      typeof sizes[previousIndex] === 'number'
-    ) {
-      moved[index] = sizes[previousIndex];
-      delete sizes[previousIndex];
-    }
-  });
-  return Object.keys(moved).length ? { ...sizes, ...moved } : undefined;
 }

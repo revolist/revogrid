@@ -652,32 +652,8 @@ test.describe('row resize plugin', () => {
     await expect
       .poll(() => visibleColumnValues(page, 0))
       .toEqual(['Alice', 'Ben', 'Cara', 'Dan']);
-    expect((await rowHeightsByText(page, 'Alice')).data).toBeCloseTo(36, 0);
-    expect((await rowHeightsByText(page, 'Ben')).data).toBeCloseTo(81, 0);
+    expect((await rowHeightsByText(page, 'Alice')).data).toBeCloseTo(81, 0);
     expect((await rowHeightsByText(page, 'Dan')).data).toBeCloseTo(72, 0);
-  });
-
-  test('resizes only the targeted row while an earlier row is hidden', async ({
-    page,
-  }) => {
-    await mountGrid(page, {
-      columns: buildColumns([{ prop: 'name', name: 'Name' }]),
-      source: ['Alice', 'Ben', 'Cara', 'Dan'].map((name) => ({ name })),
-      rowHeaders: true,
-      rowSize: 36,
-    });
-    await enableRowResize(page);
-    await page.evaluate(async () => {
-      await document
-        .querySelector('revo-grid')!
-        .addTrimmed({ 0: true }, 'custom');
-    });
-    await expect
-      .poll(() => visibleColumnValues(page, 0))
-      .toEqual(['Ben', 'Cara', 'Dan']);
-    await dragHandle(page, resizeHandle(page, 1), 34);
-    expect((await rowHeightsByText(page, 'Ben')).data).toBeCloseTo(36, 0);
-    expect((await rowHeightsByText(page, 'Cara')).data).toBeCloseTo(70, 0);
   });
 
   test('keeps a row resized while filtered attached to its physical row', async ({

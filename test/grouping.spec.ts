@@ -227,38 +227,6 @@ describe('row grouping', () => {
       expect(revogrid.addTrimmed).not.toHaveBeenCalled();
       expect(providers.data.setData).not.toHaveBeenCalled();
     });
-
-    it('toggles a nested group after bulk collapse without mutating earlier trim snapshots', () => {
-      const { plugin, revogrid, state } = createGroupingPlugin([
-        { name: 'Alice', team: 'North', role: 'Dev' },
-        { name: 'Ben', team: 'North', role: 'QA' },
-        { name: 'Cara', team: 'South', role: 'Dev' },
-      ]);
-      plugin.setGrouping({ props: ['team', 'role'], expandedAll: true });
-      plugin.setAllGroupsExpanded(false);
-      state.trimmed.filter = { 2: true };
-      const collapsed = Object.freeze(state.trimmed.grouping);
-      revogrid.dispatchEvent(
-        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 0 } }),
-      );
-      expect(state.items).toEqual([0, 1, 3, 5]);
-      expect(collapsed[1]).toBe(true);
-      expect(collapsed[3]).toBe(true);
-      const expanded = Object.freeze(state.trimmed.grouping);
-      revogrid.dispatchEvent(
-        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 1 } }),
-      );
-      expect(state.items).toEqual([0, 1, 3, 5]);
-      expect(state.trimmed.filter).toEqual({ 2: true });
-      expect(expanded[2]).toBe(true);
-      expect(state.trimmed.grouping[2]).toBe(false);
-      revogrid.dispatchEvent(
-        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 0 } }),
-      );
-      expect(state.items).toEqual([0, 5]);
-      expect(expanded[1]).toBe(false);
-      expect(state.trimmed.grouping[1]).toBe(true);
-    });
   });
 
   describe('gatherGrouping', () => {

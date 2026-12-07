@@ -36,21 +36,11 @@ export class DataProvider {
     this.stores = reduce(
       rowTypes,
       (sources: Partial<RowDataSources>, k: DimensionRows) => {
-        const rows = new DataStore<DataType, DimensionRows>(k);
-        rows.store.onChange('proxyItems', (order) =>
-          this.dimensionProvider.stores[k].syncRowOrder(
-            order,
-            rows.store.get('items'),
-          ),
-        );
-        sources[k] = rows;
+        sources[k] = new DataStore(k);
         return sources;
       },
       {},
     ) as RowDataSources;
-    this.dimensionProvider.connectRowOrder((type) =>
-      this.stores[type].store.get('proxyItems'),
-    );
   }
 
   /**
@@ -81,23 +71,12 @@ export class DataProvider {
     silent = false,
     preserveTrimmed = false,
   ): DataType[] {
-    const rows = this.stores[type];
-    const previousOrder = rows.store.get('proxyItems');
-    rows.updateData([...data], grouping, silent, preserveTrimmed);
-    this.dimensionProvider.resetRowOrder(
-      type,
-      previousOrder,
-      rows.store.get('proxyItems'),
-      silent && preserveTrimmed ? rows.store.get('trimmed') : undefined,
-    );
+    // set rgRow data
+    this.stores[type].updateData([...data], grouping, silent, preserveTrimmed);
 
     // for pinned row no need virtual data
     const noVirtual = type !== 'rgRow' || disableVirtualRows;
-    this.dimensionProvider.setData(
-      rows.store.get('items').length,
-      type,
-      noVirtual,
-    );
+    this.dimensionProvider.setData(data.length, type, noVirtual);
     return data;
   }
 
@@ -118,8 +97,7 @@ export class DataProvider {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
-    const previousOrder = storeService.store.get('proxyItems');
-    const newItemsOrder = [...previousOrder];
+    const newItemsOrder = [...storeService.store.get('proxyItems')];
     const prevItems = storeService.store.get('items');
 
     // take out
@@ -138,11 +116,12 @@ export class DataProvider {
       proxyItems: newItemsOrder,
     });
 
+    // take currently visible row indexes
+    const newItems = storeService.store.get('items');
     this.dimensionProvider.updateSizesPositionByNewDataIndexes(
       rowType,
-      newItemsOrder,
-      previousOrder,
-      true,
+      newItems,
+      prevItems,
     );
   }
 
@@ -212,11 +191,7 @@ export class DataProvider {
   setTrimmed(trimmed: Trimmed, type: DimensionRows = 'rgRow') {
     const store = this.stores[type];
     store.addTrimmed(trimmed);
-    this.dimensionProvider.setTrimmed(
-      store.store.get('trimmed'),
-      type,
-      store.store.get('proxyItems'),
-    );
+    this.dimensionProvider.setTrimmed(trimmed, type);
     if (type === 'rgRow') {
       this.dimensionProvider.setData(store.store.get('items').length, type);
     }

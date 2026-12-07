@@ -71,13 +71,6 @@ export class GroupingRowPlugin extends BasePlugin {
     const store = this.getStore();
     const source = store.get('source');
     let newTrimmed = store.get('trimmed')[TRIMMED_GROUPING];
-    // Bulk collapse keeps a dense indexed map. Preserve that representation so
-    // toggling one group does not enumerate millions of string property keys.
-    const mergeTrimmed = (changes: TrimmedEntity) =>
-      Object.assign(
-        Array.isArray(newTrimmed) ? newTrimmed.slice() : { ...newTrimmed },
-        changes,
-      );
 
     const i = getPhysical(store, virtualIndex);
     const isExpanded = getExpanded(source[i]);
@@ -87,13 +80,13 @@ export class GroupingRowPlugin extends BasePlugin {
         source,
         store.get('items'),
       );
-      newTrimmed = mergeTrimmed(trimmed);
+      newTrimmed = { ...newTrimmed, ...trimmed };
       if (expandedItems) {
         setItems(store, expandedItems);
       }
     } else {
       const { trimmed } = doCollapse(i, source);
-      newTrimmed = mergeTrimmed(trimmed);
+      newTrimmed = { ...newTrimmed, ...trimmed };
       this.revogrid.clearFocus();
     }
 
@@ -112,9 +105,7 @@ export class GroupingRowPlugin extends BasePlugin {
     this.options = { ...this.options, expandedAll: expanded, prevExpanded: {} };
     const store = this.getStore();
     const source = store.get('source');
-    // A collapsed group projection is dense. An indexed array still satisfies
-    // the numeric trim-map API and can be copied without allocating string keys.
-    const trimmed: TrimmedEntity = expanded ? {} : [];
+    const trimmed: TrimmedEntity = {};
     let inGroup = false;
     for (let index = 0; index < source.length; index++) {
       const row = source[index];

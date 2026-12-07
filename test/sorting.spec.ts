@@ -864,7 +864,7 @@ describe('SortingPlugin regressions', () => {
     expect(rowStore.state.items).toEqual([2, 0]);
     expect(
       providers.dimension.updateSizesPositionByNewDataIndexes,
-    ).toHaveBeenCalledWith('rgRow', [1, 2, 3, 0], [0, 1, 2, 3], true);
+    ).toHaveBeenCalledWith('rgRow', [2, 0], [0, 2]);
     expect(rowStore.state.source).toBe(source);
   });
 

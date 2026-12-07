@@ -4,7 +4,6 @@ import { RESIZE_INTERVAL } from '../utils/consts';
 
 import {
   columnTypes,
-  isRowType,
   rowTypes,
   getItemByIndex,
   DimensionStore,
@@ -22,7 +21,6 @@ import type {
   ViewSettingSizeProp,
   ViewportState,
   RowDefinition,
-  DimensionRows,
 } from '@type';
 import { getColumnSizes } from '../utils/column.utils';
 import { getScrollDimension } from './scroll.dimension.helpers';
@@ -51,7 +49,6 @@ export function isVirtualXDimension(
 export default class DimensionProvider {
   readonly stores: DimensionStoreCollection;
   private rowDefinitions: RowDefinition[] = [];
-  private readRowOrder?: (type: DimensionRows) => number[];
   constructor(
     private viewports: ViewportProvider,
     private config: DimensionConfig,
@@ -103,8 +100,8 @@ export default class DimensionProvider {
   /**
    * Apply new custom sizes to dimension and view port
    * @param type - dimension type
-   * @param sizes - new custom sizes keyed by visible dimension index
-   * @param keepOld - merge with current visible sizes. Hidden row sizes are retained.
+   * @param sizes - new custom sizes
+   * @param keepOld - keep old sizes merge new with old
    */
   setCustomSizes(
     type: MultiDimensionType,
@@ -126,38 +123,6 @@ export default class DimensionProvider {
     });
   }
 
-  applyRowDefinitions(
-    type: DimensionRows,
-    order: readonly number[],
-    definitions: ViewSettingSizeProp,
-    previousDefinitions: ViewSettingSizeProp,
-  ) {
-    this.stores[type].applyRowDefinitions(
-      order,
-      definitions,
-      previousDefinitions,
-    );
-    this.setViewPortCoordinate({ type, force: true });
-  }
-
-  resetRowOrder(
-    type: DimensionRows,
-    previousOrder: readonly number[],
-    order: readonly number[],
-    preservedTrim?: Trimmed,
-  ) {
-    this.stores[type].resetRowOrder(
-      previousOrder,
-      order,
-      preservedTrim ? gatherTrimmedItems(preservedTrim) : null,
-      this.rowDefinitions,
-    );
-  }
-
-  connectRowOrder(readOrder: (type: DimensionRows) => number[]) {
-    this.readRowOrder = readOrder;
-  }
-
   setItemCount(realCount: number, type: MultiDimensionType) {
     this.viewports.stores[type].setViewport({ realCount });
     this.stores[type].setStore({ count: realCount });
@@ -168,14 +133,10 @@ export default class DimensionProvider {
    * @param trimmed - trimmed items
    * @param type
    */
-  setTrimmed(
-    trimmed: Trimmed,
-    type: MultiDimensionType,
-    rowOrder?: readonly number[],
-  ) {
+  setTrimmed(trimmed: Trimmed, type: MultiDimensionType) {
     const allTrimmed = gatherTrimmedItems(trimmed);
     const dimStoreType = this.stores[type];
-    dimStoreType.applyTrim(allTrimmed, rowOrder);
+    dimStoreType.setStore({ trimmed: allTrimmed });
     this.setViewPortCoordinate({
       type,
       force: true,
@@ -344,23 +305,12 @@ export default class DimensionProvider {
     type: MultiDimensionType,
     newItemsOrder: number[],
     prevItemsOrder: number[] = [],
-    fullRowOrder = false,
   ) {
     // Move custom sizes to new order
-    const dimension = this.stores[type];
-    if (!fullRowOrder && isRowType(type) && this.readRowOrder) {
-      dimension.updateVisibleRowOrder(
-        newItemsOrder,
-        prevItemsOrder,
-        this.readRowOrder(type),
-      );
-    } else {
-      dimension.updateSizesPositionByIndexes(
-        newItemsOrder,
-        prevItemsOrder,
-        fullRowOrder,
-      );
-    }
+    this.stores[type].updateSizesPositionByIndexes(
+      newItemsOrder,
+      prevItemsOrder,
+    );
     this.setViewPortCoordinate({
       type,
       force: true,

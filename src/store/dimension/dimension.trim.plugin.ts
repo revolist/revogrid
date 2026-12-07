@@ -1,130 +1,51 @@
-import isEmpty from 'lodash/isEmpty';
-import type { DimensionSettingsState } from '@type';
+import { DimensionSettingsState } from '@type';
 import type { Observable, PluginSubscribe } from '../../utils';
-/** Retain full-order sizes and publish their visible projection. */
+/**
+ * Plugin for trimming
+ *
+ * 1.a. Retrieves the previous sizes value. Saves the resulting trimmed data as a new sizes value.
+ * 1.b. Stores a reference to the trimmed data to prevent further changes.
+ * 2. Removes multiple and shifts the data based on the trimmed value.
+ */
 export const trimmedPlugin = (storeService: {
   store: Observable<DimensionSettingsState>;
   setSizes: (k: DimensionSettingsState['sizes']) => void;
-}) => {
-  let publishedSizes: DimensionSettingsState['sizes'] | null = null;
-  let untrimmedSizes: DimensionSettingsState['sizes'] | null = null;
-  let order: readonly number[] | undefined;
-  let pendingVisibleSizes:
-    | {
-        sizes: DimensionSettingsState['sizes'];
-        trim: NonNullable<DimensionSettingsState['trimmed']>;
-        order: readonly number[];
-      }
-    | undefined;
+}): PluginSubscribe<DimensionSettingsState> => {
+  let trimmingObject: DimensionSettingsState['sizes'] | null = null;
+  let trimmedPreviousSizes: DimensionSettingsState['sizes'] | null = null;
 
-  const cacheUntrimmedSizes = (sizes: DimensionSettingsState['sizes']) => {
-    untrimmedSizes = sizes;
-    pendingVisibleSizes = undefined;
-  };
-
-  const getUntrimmedSizes = () => {
-    if (pendingVisibleSizes) {
-      cacheUntrimmedSizes(
-        unprojectSizes(
-          pendingVisibleSizes.sizes,
-          untrimmedSizes,
-          pendingVisibleSizes.trim,
-          pendingVisibleSizes.order,
-        ),
-      );
-    }
-    return untrimmedSizes ?? storeService.store.get('sizes');
-  };
-
-  const publish = (sizes: DimensionSettingsState['sizes']) => {
-    publishedSizes = sizes;
-    storeService.setSizes(sizes);
-  };
-
-  const projectSizes = (trim: DimensionSettingsState['trimmed']) => {
-    untrimmedSizes = getUntrimmedSizes();
-    publish(
-      trim && !isEmpty(trim)
-        ? removeMultipleAndShift(untrimmedSizes, trim, order)
-        : { ...untrimmedSizes },
-    );
-  };
-
-  const subscription: PluginSubscribe<DimensionSettingsState> = {
+  return {
     set(key, val) {
       switch (key) {
         case 'sizes': {
           // prevent changes after trimming
-          if (publishedSizes === val) {
-            publishedSizes = null;
+          if (trimmingObject && trimmingObject === val) {
+            trimmingObject = null;
             return;
           }
-          untrimmedSizes = null;
-          pendingVisibleSizes = undefined;
+          trimmedPreviousSizes = null;
           break;
         }
         case 'trimmed': {
-          projectSizes(val as DimensionSettingsState['trimmed']);
+          const trim = val as DimensionSettingsState['trimmed'];
+          trimmedPreviousSizes ??= storeService.store.get('sizes');
+
+          trimmingObject = removeMultipleAndShift(
+            trimmedPreviousSizes,
+            trim || {},
+          );
+          // save a reference to the trimmed object to prevent changes after trimming
+          storeService.setSizes(trimmingObject);
           break;
         }
       }
-    },
-  };
-  return {
-    subscription,
-    setOrder(items?: readonly number[]) {
-      order = items;
-    },
-    getOrder: () => order,
-    getUntrimmedSizes,
-    cacheUntrimmedSizes,
-    publishVisibleSizes: publish,
-    setVisibleSizes(sizes: DimensionSettingsState['sizes']) {
-      const trim = storeService.store.get('trimmed');
-      if (!trim || !order || isEmpty(trim)) {
-        storeService.setSizes(sizes);
-        return;
-      }
-
-      // Resize previews can update every frame. Reconcile only the last write
-      // before a caller needs the full-order sizes again.
-      pendingVisibleSizes = { sizes, trim, order };
-      publish(sizes);
-    },
-    setUntrimmedSizes(sizes: DimensionSettingsState['sizes']) {
-      cacheUntrimmedSizes(sizes);
-      projectSizes(storeService.store.get('trimmed'));
     },
   };
 };
 
-function unprojectSizes(
-  sizes: DimensionSettingsState['sizes'],
-  previous: DimensionSettingsState['sizes'] | null,
-  trim: NonNullable<DimensionSettingsState['trimmed']>,
-  order: readonly number[],
-) {
-  const full: DimensionSettingsState['sizes'] = {};
-  for (const index in previous) {
-    if (trim[order[Number(index)]]) full[index] = previous[index];
-  }
-  let remaining = Object.keys(sizes).length;
-  let visible = 0;
-  for (let index = 0; index < order.length && remaining; index++) {
-    if (trim[order[index]]) continue;
-    const size = sizes[visible++];
-    if (size !== undefined) {
-      full[index] = size;
-      remaining--;
-    }
-  }
-  return full;
-}
-
 function removeMultipleAndShift<T1, T2>(
   items: { [virtialIndex: number]: T1 },
   toRemove: { [virtialIndex: number]: T2 },
-  order?: readonly number[],
 ): { [virtialIndex: number]: T1 } {
   const newItems: { [virtialIndex: number]: T1 } = {};
   const sortedIndexes = Object.keys(items || {})
@@ -133,7 +54,7 @@ function removeMultipleAndShift<T1, T2>(
   const lastIndex = sortedIndexes[sortedIndexes.length - 1];
   let shift = 0;
   for (let i = 0; i <= lastIndex; i++) {
-    if (toRemove[order?.[i] ?? i]) {
+    if (toRemove[i] !== undefined) {
       shift++;
 
       // skip already removed
