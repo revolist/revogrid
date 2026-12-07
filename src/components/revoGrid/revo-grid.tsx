@@ -1932,7 +1932,12 @@ export class RevoGridComponent {
 
   componentDidRender() {
     this.restoreColumnFocusAfterRender();
-    this.finishPaneRender(true);
+    if (
+      this.pendingPaneRender &&
+      !this.viewport?.columns.some((pane) => pane.type === 'rgCol')
+    ) {
+      this.finishPaneRender(true);
+    }
     this.aftergridrender.emit();
   }
 
@@ -2133,6 +2138,16 @@ export class RevoGridComponent {
         <revogr-viewport-scroll
           {...view.prop}
           accessible={accessible}
+          onResizeviewport={(event) => {
+            view.prop.onResizeviewport?.(event);
+            if (
+              this.pendingPaneRender &&
+              view.type === 'rgCol' &&
+              event.detail.dimension === 'rgRow'
+            ) {
+              queueMicrotask(() => this.finishPaneRender(true));
+            }
+          }}
           ref={(el) =>
             this.scrollingService.registerElement(el, `${view.prop.key}`)
           }

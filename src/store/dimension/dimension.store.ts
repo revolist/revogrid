@@ -219,8 +219,7 @@ export class DimensionStore {
     const expected = this.awaitingRowOrder;
     this.awaitingRowOrder = undefined;
     if (
-      !expected ||
-      expected.length !== items.length ||
+      expected?.length !== items.length ||
       expected.some((item, index) => item !== items[index])
     )
       return;

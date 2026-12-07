@@ -31,7 +31,11 @@ export default class GridScrollingService {
     const dimension = local ? pinned : e.dimension;
     const resize = getResizeScrollFeedback(e);
     const request = resize ? this.resizeScroll(e, dimension, resize) : e;
-    if (!request) return;
+    if (!request) {
+      // Geometry changes still need to publish the rendered window.
+      this.setViewport({ ...e, dimension });
+      return;
+    }
     const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
     this.scrollGeneration[dimension] = generation;
     if (!resize) {
