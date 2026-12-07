@@ -532,6 +532,67 @@ test.describe('horizontal navigation and native feedback', () => {
     expect(x).toBe(1800);
   });
 
+  test('renders pane data when a data hook job finishes before measurement', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: 'colPinStart',
+      }));
+    });
+    await expect(page.locator(mainSelector)).toHaveCount(0);
+
+    const position = await page.evaluate(async (mainSelector) => {
+      const grid = document.querySelector('revo-grid')!;
+      let paneMeasured = false;
+      grid.addEventListener('resizeviewport', (event) => {
+        if (
+          (event.target as Element).matches(mainSelector) &&
+          (event as CustomEvent).detail.dimension === 'rgRow'
+        ) {
+          paneMeasured = true;
+        }
+      });
+      const navigation = new Promise<{
+        jobFinishedBeforeMeasurement: boolean;
+        scrollLeft?: number;
+      }>((resolve) => {
+        const onDataRender = (event: Event) => {
+          const { colType, rowType } = (event as CustomEvent).detail;
+          if (colType !== 'rgCol' || rowType !== 'rgRow') return;
+          grid.removeEventListener('beforedatarender', onDataRender);
+          const scroll = grid.scrollToCoordinate({ x: 1800 });
+          const job = new Promise<boolean>((finish) => {
+            setTimeout(() => finish(!paneMeasured), 0);
+          });
+          grid.jobsBeforeRender.push(job);
+          void Promise.all([scroll, job]).then(
+            ([, jobFinishedBeforeMeasurement]) => {
+              resolve({
+                jobFinishedBeforeMeasurement,
+                scrollLeft: grid.querySelector(mainSelector)?.scrollLeft,
+              });
+            },
+          );
+        };
+        grid.addEventListener('beforedatarender', onDataRender);
+      });
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: undefined,
+      }));
+      return navigation;
+    }, mainSelector);
+
+    expect(position).toEqual({
+      jobFinishedBeforeMeasurement: true,
+      scrollLeft: 1800,
+    });
+    await expect(page.locator(`${mainSelector} .rgCell`).first()).toBeVisible();
+  });
+
   test('keeps waiting for a job added by the pane data hook without navigation', async ({
     page,
   }) => {

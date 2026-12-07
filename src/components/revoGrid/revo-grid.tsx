@@ -2037,8 +2037,10 @@ export class RevoGridComponent {
     ]);
     if (!ready) {
       this.renderedLayoutOnly = true;
-      const renderData = () => forceUpdate(this);
-      void jobs.then(renderData, renderData);
+      // The next render must remove the pane's job gate from the data props.
+      void Promise.allSettled([jobs, pending.ready]).then(() =>
+        forceUpdate(this),
+      );
     }
     return ready;
   };
