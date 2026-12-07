@@ -973,6 +973,7 @@ export class RevoGridComponent {
     if (event.defaultPrevented) {
       return;
     }
+    this.pendingColumnFocusRestore = undefined;
     this.selectionStoreConnector?.clearAll();
   }
 
@@ -1244,6 +1245,7 @@ export class RevoGridComponent {
   selectionStoreConnector?: SelectionStoreConnector;
   scrollingService: GridScrollingService;
   private pendingColumnFocusRestore?: PendingColumnFocusRestore & {
+    originalCell: Cell;
     preserveScroll?: boolean;
   };
   private appliedThemeRowSize?: number;
@@ -1329,7 +1331,7 @@ export class RevoGridComponent {
    * Regression case: selecting a regular cell, then pinning that column left,
    * used to let the new pinned viewport reuse the old rgCol selection store.
    */
-  private getColumnFocusRestore(): PendingColumnFocusRestore | undefined {
+  private getColumnFocusRestore(): typeof this.pendingColumnFocusRestore {
     const focused = this.viewport?.getFocused();
     const prevStoreX = this.selectionStoreConnector?.focusedStore?.position.x;
     const prop = focused?.column?.prop;
@@ -1338,6 +1340,7 @@ export class RevoGridComponent {
     }
     return {
       prop,
+      originalCell: focused.cell,
       colType: focused.colType,
       colIndex: focused.cell.x,
       prevStoreX,
@@ -1359,6 +1362,11 @@ export class RevoGridComponent {
     if (!this.viewport || !this.columnProvider) {
       return;
     }
+    const focused = this.selectionStoreConnector?.focusedStore;
+    // Repartitioning can clear focus, but a newly selected cell wins.
+    if (focused && focused.cell !== pending.originalCell) {
+      return;
+    }
     const column =
       this.columnProvider.getColumnByProp(pending.prop)?.[0] ??
       getColumnByProp(this.columns, pending.prop);
@@ -1378,8 +1386,7 @@ export class RevoGridComponent {
     if (
       colType === pending.colType &&
       columnIndex === pending.colIndex &&
-      pending.prevStoreX ===
-        this.selectionStoreConnector?.focusedStore?.position.x
+      pending.prevStoreX === focused?.position.x
     ) {
       return;
     }

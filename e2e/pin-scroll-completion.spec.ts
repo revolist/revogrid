@@ -425,6 +425,78 @@ test.describe('horizontal navigation and native feedback', () => {
     expect(await scrollPositions(page)).toEqual([1800, 1800]);
   });
 
+  for (const clearFocus of [false, true]) {
+    test(`keeps ${clearFocus ? 'focus cleared' : 'newer focus'} after a held render job finishes`, async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        const grid = document.querySelector('revo-grid')!;
+        grid.source = Array.from({ length: 30 }, () => ({}));
+        grid.columns = grid.columns.map((column) => ({
+          ...column,
+          pin: 'colPinStart',
+        }));
+      });
+      await expect(page.locator(mainSelector)).toHaveCount(0);
+      await page.waitForChanges();
+
+      const focus = await page.evaluate(async (clearFocus) => {
+        const grid = document.querySelector('revo-grid')!;
+        const pinned = { x: 0, y: 0 };
+        await grid.setCellsFocus(pinned, pinned, 'colPinStart');
+        const before = await grid.getFocused();
+
+        let release!: () => void;
+        const job = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        grid.addEventListener(
+          'beforegridrender',
+          () => grid.jobsBeforeRender.push(job),
+          {
+            once: true,
+          },
+        );
+        grid.columns = grid.columns.map((column) => ({
+          ...column,
+          pin: undefined,
+        }));
+        await grid.scrollToCoordinate({ x: 1800, y: 300 });
+        if (clearFocus) {
+          await grid.clearFocus();
+        } else {
+          const main = { x: 20, y: 10 };
+          await grid.setCellsFocus(main, main);
+        }
+        const during = await grid.getFocused();
+        const rendered = new Promise<void>((resolve) => {
+          grid.addEventListener('aftergridrender', () => resolve(), {
+            once: true,
+          });
+        });
+        release();
+        await rendered;
+        return { before, during, after: await grid.getFocused() };
+      }, clearFocus);
+      const newerFocus = clearFocus
+        ? null
+        : {
+            colType: 'rgCol',
+            column: { prop: 'c20' },
+            cell: { x: 20, y: 10 },
+          };
+      expect(focus).toMatchObject({
+        before: {
+          colType: 'colPinStart',
+          column: { prop: 'c0' },
+          cell: { x: 0, y: 0 },
+        },
+        during: newerFocus,
+        after: newerFocus,
+      });
+    });
+  }
+
   test('completes navigation added by a data hook during the first pane render', async ({
     page,
   }) => {
