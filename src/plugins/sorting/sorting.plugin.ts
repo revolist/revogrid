@@ -310,6 +310,7 @@ export class SortingPlugin extends BasePlugin {
       type,
       newItemsOrder,
       proxyItems,
+      true,
     );
     storeService.setData({ proxyItems: newItemsOrder });
   }
@@ -350,6 +351,7 @@ export class SortingPlugin extends BasePlugin {
         type,
         newItemsOrder,
         proxyItems,
+        true,
       );
     }
   }

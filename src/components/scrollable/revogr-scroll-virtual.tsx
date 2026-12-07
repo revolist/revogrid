@@ -116,6 +116,14 @@ export class RevogrScrollVirtual {
     );
     this.localScrollService = new LocalScrollService({
       runScroll: (e) => this.scrollVirtual.emit(e),
+      readScrollPosition: (dimension) =>
+        dimension === 'rgRow'
+          ? this.element.scrollTop
+          : this.element.scrollLeft,
+      readScrollLimit: (dimension) =>
+        dimension === 'rgRow'
+          ? this.element.scrollHeight - this.element.clientHeight
+          : this.element.scrollWidth - this.element.clientWidth,
       applyScroll: (e) => {
         const type = e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
         const coordinate = applyScrollCoordinate(

@@ -36,11 +36,21 @@ export class DataProvider {
     this.stores = reduce(
       rowTypes,
       (sources: Partial<RowDataSources>, k: DimensionRows) => {
-        sources[k] = new DataStore(k);
+        const rows = new DataStore<DataType, DimensionRows>(k);
+        rows.store.onChange('proxyItems', (order) =>
+          this.dimensionProvider.stores[k].syncRowOrder(
+            order,
+            rows.store.get('items'),
+          ),
+        );
+        sources[k] = rows;
         return sources;
       },
       {},
     ) as RowDataSources;
+    this.dimensionProvider.connectRowOrder((type) =>
+      this.stores[type].store.get('proxyItems'),
+    );
   }
 
   /**
@@ -71,21 +81,23 @@ export class DataProvider {
     silent = false,
     preserveTrimmed = false,
   ): DataType[] {
-    // set rgRow data
-    this.stores[type].updateData([...data], grouping, silent, preserveTrimmed);
-    // A replacement may reset the row projection without going through addTrimmed.
-    if (this.dimensionProvider.stores[type].store.get('trimmed')) {
-      const store = this.stores[type].store;
-      this.dimensionProvider.setTrimmed(
-        silent && preserveTrimmed ? store.get('trimmed') : {},
-        type,
-        store.get('proxyItems'),
-      );
-    }
+    const rows = this.stores[type];
+    const previousOrder = rows.store.get('proxyItems');
+    rows.updateData([...data], grouping, silent, preserveTrimmed);
+    this.dimensionProvider.resetRowOrder(
+      type,
+      previousOrder,
+      rows.store.get('proxyItems'),
+      silent && preserveTrimmed ? rows.store.get('trimmed') : undefined,
+    );
 
     // for pinned row no need virtual data
     const noVirtual = type !== 'rgRow' || disableVirtualRows;
-    this.dimensionProvider.setData(data.length, type, noVirtual);
+    this.dimensionProvider.setData(
+      rows.store.get('items').length,
+      type,
+      noVirtual,
+    );
     return data;
   }
 
@@ -130,6 +142,7 @@ export class DataProvider {
       rowType,
       newItemsOrder,
       previousOrder,
+      true,
     );
   }
 

@@ -213,3 +213,260 @@ for (const rowCount of [1_000, 10_000]) {
     }
   });
 }
+
+test.describe('horizontal navigation and native feedback', () => {
+  const columns = Array.from({ length: 30 }, (_, index) => ({
+    prop: `c${index}`,
+    size: 100,
+  }));
+  const mainSelector = 'revogr-viewport-scroll.rgCol';
+  const barSelector = 'revogr-scroll-virtual.horizontal';
+
+  async function scrollPositions(page: E2EPage) {
+    return await page.evaluate(
+      ([main, bar]) => [
+        document.querySelector(main)?.scrollLeft,
+        document.querySelector(bar)?.scrollLeft,
+      ],
+      [mainSelector, barSelector],
+    );
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await mountGrid(page, { columns, source: [{}], width: 350, height: 300 });
+  });
+
+  for (const selector of [mainSelector, barSelector]) {
+    test(`keeps navigation newer than queued feedback from ${selector}`, async ({
+      page,
+    }) => {
+      await page.evaluate(async (selector) => {
+        const grid = document.querySelector('revo-grid')!;
+        await grid.scrollToCoordinate({ x: 0 });
+        grid.querySelector(selector)!.scrollLeft = 100;
+        await grid.scrollToCoordinate({ x: 300 });
+      }, selector);
+      expect(await scrollPositions(page)).toEqual([300, 300]);
+    });
+  }
+
+  test('applies navigation when widening the grid at the scroll limit', async ({
+    page,
+  }) => {
+    await page.evaluate(async (mainSelector) => {
+      const grid = document.querySelector('revo-grid')!;
+      const main = grid.querySelector(mainSelector)!;
+      await grid.scrollToCoordinate({ x: main.scrollWidth });
+      grid.style.width = '650px';
+      await grid.scrollToCoordinate({ x: 300 });
+    }, mainSelector);
+    expect(await scrollPositions(page)).toEqual([300, 300]);
+  });
+
+  test('applies navigation to the newly mounted pane after unpinning every column', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: 'colPinStart',
+      }));
+    });
+    await expect(page.locator(mainSelector)).toHaveCount(0);
+    await page.evaluate(async () => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: undefined,
+      }));
+      await grid.scrollToCoordinate({ x: 1800 });
+    });
+    expect(await scrollPositions(page)).toEqual([1800, 1800]);
+  });
+
+  test('replays navigation when a pre-render job depends on the navigation promise', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: 'colPinStart',
+      }));
+      grid.source = Array.from({ length: 100 }, () => ({}));
+    });
+    await expect(page.locator(mainSelector)).toHaveCount(0);
+    await page.evaluate(async () => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: undefined,
+      }));
+      const horizontal = grid.scrollToCoordinate({ x: 1800 });
+      const vertical = grid.scrollToCoordinate({ x: undefined, y: 1200 });
+      grid.addEventListener(
+        'beforegridrender',
+        () => grid.jobsBeforeRender.push(horizontal, vertical),
+        { once: true },
+      );
+      await Promise.all([horizontal, vertical]);
+    });
+    await expect.poll(() => scrollPositions(page)).toEqual([1800, 1800]);
+    await expect
+      .poll(() =>
+        page
+          .locator('revogr-scroll-virtual.vertical')
+          .evaluate((bar) => bar.scrollTop),
+      )
+      .toBe(1200);
+  });
+
+  test('keeps navigation and newer native input responsive while a pin render waits on another job', async ({
+    page,
+  }) => {
+    const position = await page.evaluate(async () => {
+      const grid = document.querySelector('revo-grid')!;
+      const main = grid.querySelector('revogr-viewport-scroll.rgCol')!;
+      const bar = grid.querySelector('revogr-scroll-virtual.horizontal')!;
+      let release!: () => void;
+      const job = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      grid.addEventListener(
+        'beforegridrender',
+        () => grid.jobsBeforeRender.push(job),
+        { once: true },
+      );
+      grid.columns = grid.columns.map((column, index) => ({
+        ...column,
+        pin: index === 29 ? 'colPinEnd' : undefined,
+      }));
+      await grid.scrollToCoordinate({ x: 400 });
+      const applied = main.scrollLeft;
+      const userScroll = new Promise<void>((resolve) => {
+        const onScroll = (event: Event) => {
+          const { dimension, coordinate } = (event as CustomEvent).detail;
+          if (dimension !== 'rgCol' || coordinate !== 150) return;
+          grid.removeEventListener('viewportscroll', onScroll);
+          resolve();
+        };
+        grid.addEventListener('viewportscroll', onScroll);
+      });
+      bar.scrollLeft = 150;
+      await userScroll;
+      release();
+      return applied;
+    });
+    expect(position).toBe(400);
+    await expect(page.locator('revogr-viewport-scroll.colPinEnd')).toHaveCount(
+      1,
+    );
+    expect(await scrollPositions(page)).toEqual([150, 150]);
+  });
+
+  for (const nativeInput of [false, true]) {
+    test(`restores vertical scroll on a newly mounted pane with ${nativeInput ? 'newer native input' : 'resize feedback'}`, async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        const grid = document.querySelector('revo-grid')!;
+        grid.source = Array.from({ length: 100 }, () => ({}));
+        grid.columns = grid.columns.map((column) => ({
+          ...column,
+          pin: 'colPinStart',
+        }));
+      });
+      await expect(page.locator(mainSelector)).toHaveCount(0);
+      const release = await page.evaluateHandle(async (nativeInput) => {
+        const grid = document.querySelector('revo-grid')!;
+        await grid.scrollToCoordinate({ y: 100 });
+        let release!: () => void;
+        grid.jobsBeforeRender = [
+          new Promise<void>((resolve) => {
+            release = resolve;
+          }),
+        ];
+        grid.columns = grid.columns.map((column) => ({
+          ...column,
+          pin: undefined,
+        }));
+        await grid.scrollToCoordinate({ x: 1800, y: 300 });
+        if (nativeInput) {
+          grid.querySelector('revogr-scroll-virtual.vertical')!.scrollTop = 150;
+          return release;
+        }
+        await new Promise<void>((resolve) => {
+          const onResize = (event: Event) => {
+            const { dimension, size } = (event as CustomEvent).detail;
+            if (dimension !== 'rgRow' || size <= 300) return;
+            grid.removeEventListener('resizeviewport', onResize);
+            resolve();
+          };
+          grid.addEventListener('resizeviewport', onResize);
+          grid.style.height = '400px';
+        });
+        return release;
+      }, nativeInput);
+      if (nativeInput) {
+        await expect
+          .poll(() =>
+            page
+              .locator('revogr-viewport-scroll.colPinStart .vertical-inner')
+              .evaluate((pane) => pane.scrollTop),
+          )
+          .toBe(150);
+      }
+      await release.evaluate((finish) => finish());
+      await release.dispose();
+      await expect.poll(() => scrollPositions(page)).toEqual([1800, 1800]);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (mainSelector) => [
+              document
+                .querySelector(mainSelector)
+                ?.querySelector('.vertical-inner')?.scrollTop,
+              document.querySelector('revogr-scroll-virtual.vertical')
+                ?.scrollTop,
+            ],
+            mainSelector,
+          ),
+        )
+        .toEqual(nativeInput ? [150, 150] : [300, 300]);
+    });
+  }
+
+  test('accepts newer native input after growing the scroll range without a clamp', async ({
+    page,
+  }) => {
+    await page.evaluate(async (barSelector) => {
+      const grid = document.querySelector('revo-grid')!;
+      const bar = grid.querySelector(barSelector)!;
+      await grid.scrollToCoordinate({ x: 100 });
+      const initialWidth = bar.scrollWidth;
+      await new Promise<void>((resolve) => {
+        const observer = new ResizeObserver(async () => {
+          if (bar.scrollWidth <= initialWidth) return;
+          observer.disconnect();
+          const navigation = grid.scrollToCoordinate({ x: 300 });
+          // Let navigation enqueue its frame before the native offset changes.
+          await Promise.resolve();
+          await Promise.resolve();
+          bar.scrollLeft = 150;
+          await navigation;
+          resolve();
+        });
+        observer.observe(bar.firstElementChild!);
+        grid.columns = [
+          ...grid.columns,
+          ...grid.columns.map((column) => ({
+            ...column,
+            prop: `extra-${column.prop}`,
+          })),
+        ];
+      });
+    }, barSelector);
+    await expect.poll(() => scrollPositions(page)).toEqual([150, 150]);
+  });
+});

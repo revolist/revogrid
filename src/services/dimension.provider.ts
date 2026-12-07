@@ -4,6 +4,7 @@ import { RESIZE_INTERVAL } from '../utils/consts';
 
 import {
   columnTypes,
+  isRowType,
   rowTypes,
   getItemByIndex,
   DimensionStore,
@@ -50,6 +51,7 @@ export function isVirtualXDimension(
 export default class DimensionProvider {
   readonly stores: DimensionStoreCollection;
   private rowDefinitions: RowDefinition[] = [];
+  private readRowOrder?: (type: DimensionRows) => number[];
   constructor(
     private viewports: ViewportProvider,
     private config: DimensionConfig,
@@ -101,8 +103,8 @@ export default class DimensionProvider {
   /**
    * Apply new custom sizes to dimension and view port
    * @param type - dimension type
-   * @param sizes - new custom sizes
-   * @param keepOld - keep old sizes merge new with old
+   * @param sizes - new custom sizes keyed by visible dimension index
+   * @param keepOld - merge with current visible sizes. Hidden row sizes are retained.
    */
   setCustomSizes(
     type: MultiDimensionType,
@@ -136,6 +138,24 @@ export default class DimensionProvider {
       previousDefinitions,
     );
     this.setViewPortCoordinate({ type, force: true });
+  }
+
+  resetRowOrder(
+    type: DimensionRows,
+    previousOrder: readonly number[],
+    order: readonly number[],
+    preservedTrim?: Trimmed,
+  ) {
+    this.stores[type].resetRowOrder(
+      previousOrder,
+      order,
+      preservedTrim ? gatherTrimmedItems(preservedTrim) : null,
+      this.rowDefinitions,
+    );
+  }
+
+  connectRowOrder(readOrder: (type: DimensionRows) => number[]) {
+    this.readRowOrder = readOrder;
   }
 
   setItemCount(realCount: number, type: MultiDimensionType) {
@@ -324,13 +344,23 @@ export default class DimensionProvider {
     type: MultiDimensionType,
     newItemsOrder: number[],
     prevItemsOrder: number[] = [],
+    fullRowOrder = false,
   ) {
     // Move custom sizes to new order
-    this.stores[type].updateSizesPositionByIndexes(
-      newItemsOrder,
-      prevItemsOrder,
-      rowTypes.includes(type as DimensionRows),
-    );
+    const dimension = this.stores[type];
+    if (!fullRowOrder && isRowType(type) && this.readRowOrder) {
+      dimension.updateVisibleRowOrder(
+        newItemsOrder,
+        prevItemsOrder,
+        this.readRowOrder(type),
+      );
+    } else {
+      dimension.updateSizesPositionByIndexes(
+        newItemsOrder,
+        prevItemsOrder,
+        fullRowOrder,
+      );
+    }
     this.setViewPortCoordinate({
       type,
       force: true,

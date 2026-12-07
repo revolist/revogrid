@@ -1,5 +1,5 @@
 import type { VNode } from '@stencil/core';
-import { getItemByIndex, getViewportMaxCoordinate, rowTypes } from '@store';
+import { getItemByIndex, getViewportMaxCoordinate } from '@store';
 import type {
   BeforeRowRenderEvent,
   DimensionRows,
@@ -51,15 +51,11 @@ export class RowResizePlugin extends BasePlugin {
   private enabled = false;
 
   private active?: ActiveResize;
-  private readonly appliedDefinitionIndexes = new Map<
-    DimensionRows,
-    Set<number>
-  >();
   private animationFrame?: number;
   private pendingHeight?: number;
   private pendingBottomAnchor = false;
   private keepBottomAnchor = false;
-  private rowDefinitionRemapQueued = false;
+  private rowDefinitionPruneQueued = false;
   private readonly pendingSourceCounts = new Map<DimensionRows, number>();
   private previousBodyCursor = '';
 
@@ -84,7 +80,7 @@ export class RowResizePlugin extends BasePlugin {
     });
     this.addEventListener('afteranysource', ({ detail }) => {
       this.pendingSourceCounts.set(detail.type, detail.source.length);
-      this.scheduleRowDefinitionRemap();
+      this.scheduleRowDefinitionPrune();
     });
     this.addEventListener('beforesourcesortingapply', this.cancelForDataChange);
     this.addEventListener('beforesortingapply', this.cancelForDataChange);
@@ -93,21 +89,12 @@ export class RowResizePlugin extends BasePlugin {
       BEFORE_GROUPING_APPLY_EVENT,
       this.cancelForDataChange,
     );
-    this.addEventListener('aftersortingapply', this.scheduleRowDefinitionRemap);
     this.addEventListener('beforefilterapply', this.cancelForDataChange);
-    this.addEventListener('afterfilterapply', this.scheduleRowDefinitionRemap);
-    this.addEventListener('beforerowdefinition', () => {
-      this.cancel('data-change');
-      this.scheduleRowDefinitionRemap();
-    });
-    this.addEventListener('afterthemechanged', this.scheduleRowDefinitionRemap);
-    this.addEventListener('aftertrimmed', this.scheduleRowDefinitionRemap);
-    this.addEventListener('roworderchange', this.scheduleRowDefinitionRemap);
+    this.addEventListener('beforerowdefinition', this.cancelForDataChange);
     this.addEventListener(GROUP_EXPAND_EVENT, () => {
       if (this.keepBottomAnchor) {
         this.pendingBottomAnchor = true;
       }
-      this.scheduleRowDefinitionRemap();
     });
     this.addEventListener('aftergridrender', this.applyPendingBottomAnchor);
     this.addEventListener('viewportscroll', this.updateBottomAnchorState);
@@ -148,7 +135,7 @@ export class RowResizePlugin extends BasePlugin {
       } else {
         this.pendingBottomAnchor = false;
         this.keepBottomAnchor = false;
-        this.rowDefinitionRemapQueued = false;
+        this.rowDefinitionPruneQueued = false;
         this.pendingSourceCounts.clear();
         this.clearSubscriptions();
       }
@@ -408,7 +395,6 @@ export class RowResizePlugin extends BasePlugin {
         active.currentHeight,
       );
       this.providers.dimension.setRowDefinitions(rowDefinitions);
-      this.scheduleRowDefinitionRemap();
       this.keepBottomAnchor = active.bottomAnchored;
       this.requestBottomAnchor(active);
     }
@@ -450,18 +436,17 @@ export class RowResizePlugin extends BasePlugin {
     void this.revogrid.scrollToCoordinate({ y: dimension.get('realSize') });
   };
 
-  private readonly scheduleRowDefinitionRemap = () => {
-    if (this.rowDefinitionRemapQueued) {
+  private readonly scheduleRowDefinitionPrune = () => {
+    if (this.rowDefinitionPruneQueued) {
       return;
     }
-    this.rowDefinitionRemapQueued = true;
+    this.rowDefinitionPruneQueued = true;
     queueMicrotask(() => {
-      if (!this.rowDefinitionRemapQueued) {
+      if (!this.rowDefinitionPruneQueued) {
         return;
       }
       this.pruneRowDefinitions();
-      this.reapplyRowDefinitionSizes();
-      this.rowDefinitionRemapQueued = false;
+      this.rowDefinitionPruneQueued = false;
     });
   };
 
@@ -479,45 +464,6 @@ export class RowResizePlugin extends BasePlugin {
       this.providers.dimension.setRowDefinitions(rowDefinitions);
     }
   }
-
-  /** Map source-indexed row definitions back onto the current virtual order. */
-  private readonly reapplyRowDefinitionSizes = () => {
-    const rowDefinitions = this.providers.dimension.getRowDefinitions();
-    for (const rowType of rowTypes) {
-      const items = this.providers.data.stores[rowType].store.get('items');
-      const definitions = new Map(
-        rowDefinitions
-          .filter((definition) => definition.type === rowType)
-          .map((definition) => [definition.index, definition.size]),
-      );
-      const appliedIndexes = this.appliedDefinitionIndexes.get(rowType);
-      if (!definitions.size && !appliedIndexes?.size) {
-        continue;
-      }
-      const dimension = this.providers.dimension.stores[rowType];
-      const currentSizes = dimension.store.get('sizes');
-      const sizes: ViewSettingSizeProp = { ...currentSizes };
-      for (const index of appliedIndexes || []) {
-        delete sizes[index];
-      }
-      const indexes = new Set<number>();
-      items.forEach((physicalIndex, virtualIndex) => {
-        const size = definitions.get(physicalIndex);
-        if (size !== undefined) {
-          sizes[virtualIndex] = size;
-          indexes.add(virtualIndex);
-        }
-      });
-      this.appliedDefinitionIndexes.set(rowType, indexes);
-      const sizeKeys = Object.keys(sizes);
-      if (
-        sizeKeys.length !== Object.keys(currentSizes).length ||
-        sizeKeys.some((index) => sizes[index] !== currentSizes[index])
-      ) {
-        this.providers.dimension.setCustomSizes(rowType, sizes);
-      }
-    }
-  };
 
   private finishGesture() {
     const doc = this.revogrid.ownerDocument;
@@ -541,7 +487,7 @@ export class RowResizePlugin extends BasePlugin {
   destroy() {
     this.cancel('destroy');
     this.keepBottomAnchor = false;
-    this.rowDefinitionRemapQueued = false;
+    this.rowDefinitionPruneQueued = false;
     this.pendingSourceCounts.clear();
     super.destroy();
   }

@@ -817,6 +817,24 @@ export class RevoGridComponent {
 
   /**  Scrolls view port to coordinate */
   @Method() async scrollToCoordinate(cell: Partial<Cell>) {
+    const pending = this.pendingPaneRender;
+    if (pending) {
+      const generation = {
+        x: this.scrollingService.getScrollIntent('rgCol')?.generation,
+        y: this.scrollingService.getScrollIntent('rgRow')?.generation,
+      };
+      const rendered = await pending.ready;
+      if (!this.element.isConnected) return;
+      if (!rendered && this.pendingPaneRender === pending) {
+        for (const axis of ['x', 'y'] as const) {
+          const coordinate = cell[axis];
+          if (typeof coordinate === 'number') {
+            pending.scroll[axis] = { coordinate, generation: generation[axis] };
+          }
+        }
+        return;
+      }
+    }
     await this.viewport?.scrollToCell(cell);
   }
 
@@ -1199,6 +1217,13 @@ export class RevoGridComponent {
    * Part of extraElements and registerVNode methods
    */
   extraService?: HTMLRevogrExtraElement;
+  private pendingPaneRender?: {
+    ready: Promise<boolean>;
+    finish(rendered: boolean): void;
+    scroll: Partial<
+      Record<keyof Cell, { coordinate: number; generation?: number }>
+    >;
+  };
 
   columnProvider?: ColumnDataProvider;
   dataProvider?: DataProvider;
@@ -1261,6 +1286,19 @@ export class RevoGridComponent {
       return;
     }
     const columns = this.columnProvider.setColumns(beforeApplyEvent.detail);
+    if (
+      this.viewport &&
+      this.element.isConnected &&
+      !this.pendingPaneRender &&
+      this.columnProvider.stores.rgCol.store.get('items').length &&
+      !this.viewport.columns.some((pane) => pane.type === 'rgCol')
+    ) {
+      let finish!: (rendered: boolean) => void;
+      const ready = new Promise<boolean>((resolve) => {
+        finish = resolve;
+      });
+      this.pendingPaneRender = { ready, finish, scroll: {} };
+    }
     if (focusToRestore) {
       this.pendingColumnFocusRestore = focusToRestore;
     }
@@ -1880,12 +1918,45 @@ export class RevoGridComponent {
     if (event.defaultPrevented) {
       return false;
     }
-    return Promise.all(this.jobsBeforeRender);
+    const jobs = Promise.all(this.jobsBeforeRender);
+    const pending = this.pendingPaneRender;
+    if (!pending || !this.jobsBeforeRender.length) return jobs;
+    const view = this.element.ownerDocument.defaultView;
+    if (!view) return jobs;
+
+    // A render job can depend on scroll navigation. Keep its writes queued
+    // when the jobs would otherwise wait on the panes they are blocking.
+    const frame = view.requestAnimationFrame(() => pending.finish(false));
+    return jobs.finally(() => view.cancelAnimationFrame(frame));
   }
 
   componentDidRender() {
     this.restoreColumnFocusAfterRender();
+    this.finishPaneRender(true);
     this.aftergridrender.emit();
+  }
+
+  private finishPaneRender(rendered: boolean) {
+    const pending = this.pendingPaneRender;
+    this.pendingPaneRender = undefined;
+    pending?.finish(rendered);
+    if (!rendered || !pending) return;
+    const { x, y } = pending.scroll;
+    const cell: Partial<Cell> = {};
+    const horizontal = this.scrollingService.getScrollIntent('rgCol');
+    const vertical = this.scrollingService.getScrollIntent('rgRow');
+    if (x) {
+      cell.x = x.generation === horizontal?.generation ? x.coordinate : horizontal?.coordinate;
+    }
+    const currentRow = this.viewportProvider?.stores.rgRow.lastCoordinate;
+    if (y) {
+      cell.y = y.generation === vertical?.generation ? y.coordinate : vertical?.coordinate;
+    } else if (currentRow) {
+      cell.y = currentRow;
+    }
+    if (cell.x !== undefined || cell.y !== undefined) {
+      void this.viewport?.scrollToCell(cell);
+    }
   }
 
   render() {
@@ -2161,6 +2232,7 @@ export class RevoGridComponent {
   }
 
   disconnectedCallback() {
+    this.finishPaneRender(false);
     // Remove all plugins, to avoid memory leaks
     // and unexpected behaviour when the component is removed
     this.removePlugins();

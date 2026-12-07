@@ -1,4 +1,5 @@
 import { columnTypes } from '@store';
+import { isResizeScrollFeedback } from '../../services/local.scroll.service';
 import {
   DimensionColPin,
   ViewPortScrollEvent,
@@ -10,19 +11,34 @@ import {
 export default class GridScrollingService {
   private elements: ElementsScroll = {};
   private scrollGeneration: Partial<Record<MultiDimensionType, number>> = {};
+  private scrollIntent: Partial<
+    Record<MultiDimensionType, { generation: number; coordinate: number }>
+  > = {};
   constructor(
     private readonly setViewport: (
       e: ViewPortScrollEvent<MultiDimensionType>,
     ) => void,
   ) {}
 
+  getScrollIntent(dimension: MultiDimensionType) {
+    return this.scrollIntent[dimension];
+  }
+
   async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
     const pinned =
       e.dimension === 'rgCol' && this.isPinnedColumn(key) ? key : undefined;
     const local = pinned && (skipEvent || !e.delta);
     const dimension = local ? pinned : e.dimension;
+    const resize = isResizeScrollFeedback(e);
+    // Reconciliation at an unchanged coordinate must not write over native
+    // movement that another surface has yet to deliver.
+    if (resize && this.scrollIntent[dimension]?.coordinate === e.coordinate)
+      return;
     const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
     this.scrollGeneration[dimension] = generation;
+    if (!resize) {
+      this.scrollIntent[dimension] = { generation, coordinate: e.coordinate };
+    }
     const updates =
       local || skipEvent ? [] : await this.scrollElements(e, pinned);
 
@@ -34,6 +50,8 @@ export default class GridScrollingService {
       (latest, update) => update ?? latest,
       e,
     );
+    const intent = this.scrollIntent[dimension];
+    if (intent?.generation === generation) intent.coordinate = event.coordinate;
     this.setViewport(
       dimension === e.dimension ? event : { ...event, dimension },
     );

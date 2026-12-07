@@ -2,6 +2,40 @@ import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
 import { mountGrid, mainDataRows, dataCell, scrollToCell } from './helpers';
 
+test('applies declarative row heights when source rows become available', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [],
+    rowSize: 36,
+    height: 300,
+  });
+  await page.evaluate(() => {
+    document.querySelector('revo-grid')!.rowDefinitions = [
+      { type: 'rgRow', index: 2, size: 70 },
+    ];
+  });
+  for (const names of [
+    ['A', 'B', 'C'],
+    ['A', 'B'],
+    ['A', 'B', 'C'],
+  ]) {
+    await page.evaluate((names) => {
+      document.querySelector('revo-grid')!.source = names.map((name) => ({
+        name,
+      }));
+    }, names);
+    await expect
+      .poll(() =>
+        mainDataRows(page).evaluateAll((rows) =>
+          rows.map((row) => Math.round(row.getBoundingClientRect().height)),
+        ),
+      )
+      .toEqual(names.length === 2 ? [36, 36] : [36, 36, 70]);
+  }
+});
+
 test('keeps new row definitions on physical rows across partial trim updates', async ({
   page,
 }) => {

@@ -205,6 +205,18 @@ export class RevogrViewportScroll implements ElementScroll {
       // to improve safari smoothnes on scroll
       // skipAnimationFrame: isSafariDesktop(),
       runScroll: (e) => this.scrollViewport.emit(e),
+      readScrollPosition: (dimension) =>
+        dimension === 'rgCol'
+          ? this.horizontalScroll.scrollLeft
+          : this.verticalScroll?.scrollTop,
+      readScrollLimit: (dimension) => {
+        const element = this.verticalScroll;
+        if (dimension === 'rgRow')
+          return element && element.scrollHeight - element.clientHeight;
+        return (
+          this.horizontalScroll.scrollWidth - this.horizontalScroll.clientWidth
+        );
+      },
       applyScroll: (e) => {
         let coordinate = e.coordinate;
         switch (e.dimension) {

@@ -13,6 +13,8 @@ interface Config {
   // all operation finished, apply scroll values
   // Return the browser-applied physical coordinate when it rounds/clamps a write.
   applyScroll(e: ViewPortScrollEvent): number | void;
+  readScrollPosition?(dimension: DimensionType): number | undefined;
+  readScrollLimit?(dimension: DimensionType): number | undefined;
 }
 
 type Params = {
@@ -32,6 +34,11 @@ const initialParams: Params = {
   maxSize: 0,
 };
 const NO_COORDINATE = -1;
+const resizeFeedback = new WeakSet<ViewPortScrollEvent>();
+
+export function isResizeScrollFeedback(event: ViewPortScrollEvent): boolean {
+  return resizeFeedback.has(event);
+}
 
 /** Apply a physical coordinate and return the browser's actual position. */
 export function applyScrollCoordinate(
@@ -68,10 +75,9 @@ export function getContentSize(
 }
 
 export default class LocalScrollService {
-  private pendingScroll: Record<DimensionType, (() => void) | null> = {
-    rgRow: null,
-    rgCol: null,
-  };
+  private pendingScroll: Partial<
+    Record<DimensionType, { cancel(): void; position: number }>
+  > = {};
   // Last browser-applied or observed physical position, never a proposed wheel position.
   private previousScroll: Record<DimensionType, number> = {
     rgRow: NO_COORDINATE,
@@ -81,9 +87,6 @@ export default class LocalScrollService {
     rgRow: 0,
     rgCol: 0,
   };
-  private previousScrollGeometry: Partial<
-    Record<DimensionType, ScrollDimension>
-  > = {};
   private params: Record<DimensionType, Params> = {
     rgRow: { ...initialParams },
     rgCol: { ...initialParams },
@@ -93,7 +96,6 @@ export default class LocalScrollService {
 
   setParams(params: Params, dimension: DimensionType) {
     const scrollDimension = getScrollDimension(params);
-    this.previousScrollGeometry[dimension] ??= scrollDimension;
     const virtualContentSize = scrollDimension.physicalContentSize;
     this.params[dimension] = {
       ...params,
@@ -104,20 +106,26 @@ export default class LocalScrollService {
   }
 
   hasPendingScroll(dimension: DimensionType): boolean {
-    return this.pendingScroll[dimension] !== null;
+    return !!this.pendingScroll[dimension];
   }
 
   // apply scroll values after scroll done
   async setScroll(e: ViewPortScrollEvent) {
     this.cancelScroll(e.dimension);
+    const position =
+      this.cfg.readScrollPosition?.(e.dimension) ??
+      this.previousScroll[e.dimension];
 
     const frame = new Promise<void>((resolve) => {
       const id = this.cfg.skipAnimationFrame
         ? undefined
         : window.requestAnimationFrame(() => resolve());
-      this.pendingScroll[e.dimension] = () => {
-        if (id !== undefined) window.cancelAnimationFrame(id);
-        resolve();
+      this.pendingScroll[e.dimension] = {
+        position,
+        cancel() {
+          if (id !== undefined) window.cancelAnimationFrame(id);
+          resolve();
+        },
       };
       if (id === undefined) resolve();
     });
@@ -127,7 +135,7 @@ export default class LocalScrollService {
     if (this.pendingScroll[e.dimension] !== cancel) {
       return;
     }
-    this.pendingScroll[e.dimension] = null;
+    delete this.pendingScroll[e.dimension];
 
     const params = this.getParams(e.dimension);
     e.coordinate = Math.ceil(e.coordinate);
@@ -144,7 +152,6 @@ export default class LocalScrollService {
       appliedCoordinate ?? physicalCoordinate,
       params,
     );
-    this.previousScrollGeometry[e.dimension] = params.scrollDimension;
   }
 
   async setScrollByDelta(
@@ -180,17 +187,23 @@ export default class LocalScrollService {
   ) {
     const nativeScroll = typeof delta !== 'number';
     const param = this.getParams(dimension);
-    // A column/pane change can clamp the browser's old scroll position before
-    // the frame applying a newer request. That feedback (including resize
-    // reconciliation) must not cancel the requested write. A delayed forced
-    // reconciliation can also arrive after geometry has already settled.
-    // Real native input at stable geometry, wheel input and explicit focus
-    // navigation can still supersede it.
+    const pending = this.pendingScroll[dimension];
+    // A newly mounted pane's default position is not a resize of an applied
+    // scroll and must not reset other panes that were already synchronized.
+    if (
+      force &&
+      coordinate === 0 &&
+      this.previousScroll[dimension] === NO_COORDINATE
+    )
+      return;
+    // The browser can deliver an earlier scroll after navigation is queued, or
+    // clamp that earlier position as the viewport changes. Other movement is
+    // newer input even when the scroll range has changed.
     if (
       nativeScroll &&
       !outside &&
-      this.hasPendingScroll(dimension) &&
-      (force || this.hasGeometryChanged(dimension, param.scrollDimension))
+      pending &&
+      (force || this.isPendingPosition(coordinate, dimension, pending.position))
     ) {
       return;
     }
@@ -199,6 +212,8 @@ export default class LocalScrollService {
     if (
       !force &&
       nativeScroll &&
+      !outside &&
+      !pending &&
       this.previousScroll[dimension] === coordinate
     ) {
       return;
@@ -212,29 +227,33 @@ export default class LocalScrollService {
       delta,
     );
     // let component know about scroll event started
-    this.cfg.runScroll({
+    const event: ViewPortScrollEvent = {
       dimension: dimension,
       coordinate: logicalCoordinate,
       delta,
       outside,
-    });
+    };
+    if (force) resizeFeedback.add(event);
+    this.cfg.runScroll(event);
     this.previousLogicalScroll[dimension] = logicalCoordinate;
     if (nativeScroll) {
       this.previousScroll[dimension] = coordinate;
-      this.previousScrollGeometry[dimension] = param.scrollDimension;
     }
   }
 
-  private hasGeometryChanged(
+  private isPendingPosition(
+    coordinate: number,
     dimension: DimensionType,
-    current?: ScrollDimension,
+    position: number,
   ) {
-    const previous = this.previousScrollGeometry[dimension];
+    if (coordinate === position) return true;
+    const limit =
+      this.cfg.readScrollLimit?.(dimension) ??
+      this.getParams(dimension).scrollDimension?.physicalScrollSize;
     return (
-      previous?.contentSize !== current?.contentSize ||
-      previous?.clientSize !== current?.clientSize ||
-      previous?.viewportSize !== current?.viewportSize ||
-      previous?.physicalScrollSize !== current?.physicalScrollSize
+      limit !== undefined &&
+      position > limit &&
+      Math.abs(coordinate - limit) < 1
     );
   }
 
@@ -263,8 +282,8 @@ export default class LocalScrollService {
 
   // prevent already started scroll, performance optimization
   private cancelScroll(dimension: DimensionType) {
-    this.pendingScroll[dimension]?.();
-    this.pendingScroll[dimension] = null;
+    this.pendingScroll[dimension]?.cancel();
+    delete this.pendingScroll[dimension];
   }
 
   private toLogicalScrollCoordinate(
