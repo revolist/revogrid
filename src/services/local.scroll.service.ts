@@ -34,10 +34,10 @@ const initialParams: Params = {
   maxSize: 0,
 };
 const NO_COORDINATE = -1;
-const resizeFeedback = new WeakSet<ViewPortScrollEvent>();
+const resizeFeedback = new WeakMap<ViewPortScrollEvent, 'initial' | 'resize'>();
 
-export function isResizeScrollFeedback(event: ViewPortScrollEvent): boolean {
-  return resizeFeedback.has(event);
+export function getResizeScrollFeedback(event: ViewPortScrollEvent) {
+  return resizeFeedback.get(event);
 }
 
 /** Apply a physical coordinate and return the browser's actual position. */
@@ -188,14 +188,6 @@ export default class LocalScrollService {
     const nativeScroll = typeof delta !== 'number';
     const param = this.getParams(dimension);
     const pending = this.pendingScroll[dimension];
-    // A newly mounted pane's default position is not a resize of an applied
-    // scroll and must not reset other panes that were already synchronized.
-    if (
-      force &&
-      coordinate === 0 &&
-      this.previousScroll[dimension] === NO_COORDINATE
-    )
-      return;
     // The browser can deliver an earlier scroll after navigation is queued, or
     // clamp that earlier position as the viewport changes. Other movement is
     // newer input even when the scroll range has changed.
@@ -233,7 +225,12 @@ export default class LocalScrollService {
       delta,
       outside,
     };
-    if (force) resizeFeedback.add(event);
+    if (force) {
+      resizeFeedback.set(
+        event,
+        this.previousScroll[dimension] === NO_COORDINATE ? 'initial' : 'resize',
+      );
+    }
     this.cfg.runScroll(event);
     this.previousLogicalScroll[dimension] = logicalCoordinate;
     if (nativeScroll) {

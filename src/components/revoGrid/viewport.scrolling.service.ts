@@ -1,5 +1,5 @@
 import { columnTypes } from '@store';
-import { isResizeScrollFeedback } from '../../services/local.scroll.service';
+import { getResizeScrollFeedback } from '../../services/local.scroll.service';
 import {
   DimensionColPin,
   ViewPortScrollEvent,
@@ -29,18 +29,19 @@ export default class GridScrollingService {
       e.dimension === 'rgCol' && this.isPinnedColumn(key) ? key : undefined;
     const local = pinned && (skipEvent || !e.delta);
     const dimension = local ? pinned : e.dimension;
-    const resize = isResizeScrollFeedback(e);
-    // Reconciliation at an unchanged coordinate must not write over native
-    // movement that another surface has yet to deliver.
-    if (resize && this.scrollIntent[dimension]?.coordinate === e.coordinate)
-      return;
+    const resize = getResizeScrollFeedback(e);
+    const request = resize ? this.resizeScroll(e, dimension, resize) : e;
+    if (!request) return;
     const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
     this.scrollGeneration[dimension] = generation;
     if (!resize) {
-      this.scrollIntent[dimension] = { generation, coordinate: e.coordinate };
+      this.scrollIntent[dimension] = {
+        generation,
+        coordinate: request.coordinate,
+      };
     }
     const updates =
-      local || skipEvent ? [] : await this.scrollElements(e, pinned);
+      local || skipEvent ? [] : await this.scrollElements(request, pinned);
 
     // A newer request may finish while an older frame is still resolving.
     if (this.scrollGeneration[dimension] !== generation) {
@@ -48,13 +49,30 @@ export default class GridScrollingService {
     }
     const event = updates.reduce<ViewPortScrollEvent>(
       (latest, update) => update ?? latest,
-      e,
+      request,
     );
     const intent = this.scrollIntent[dimension];
     if (intent?.generation === generation) intent.coordinate = event.coordinate;
     this.setViewport(
       dimension === e.dimension ? event : { ...event, dimension },
     );
+  }
+
+  private resizeScroll(
+    e: ViewPortScrollEvent,
+    dimension: MultiDimensionType,
+    cause: 'initial' | 'resize',
+  ) {
+    const intent = this.scrollIntent[dimension];
+    // A pane that has never scrolled should join the current grid position.
+    if (cause === 'initial') {
+      return e.coordinate === 0 && intent
+        ? { ...e, coordinate: intent.coordinate }
+        : e;
+    }
+    // Reconciliation at an unchanged coordinate must not write over input
+    // that another surface has yet to deliver.
+    return intent?.coordinate === e.coordinate ? undefined : e;
   }
 
   private scrollElements(e: ViewPortScrollEvent, pinned?: DimensionColPin) {
