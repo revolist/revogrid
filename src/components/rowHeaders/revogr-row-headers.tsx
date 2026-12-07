@@ -72,6 +72,8 @@ export class RevogrRowHeaders {
   @Prop() jobsBeforeRender: Promise<any>[] = [];
   /** Keep the scroll geometry while cell rendering waits for grid jobs. */
   @Prop() layoutOnly = false;
+  /** Allow a data job to wait for the scroll pane to mount. */
+  @Prop() waitForJobs?: (jobs: Promise<unknown>) => Promise<boolean>;
   // #endregion
 
   /**
@@ -126,6 +128,7 @@ export class RevogrRowHeaders {
           colType="rowHeaders"
           layoutOnly={this.layoutOnly}
           jobsBeforeRender={this.jobsBeforeRender}
+          waitForJobs={this.waitForJobs}
           rowClass={this.rowClass}
           dataStore={dataStore.store}
           colData={colData.store}

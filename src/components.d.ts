@@ -458,6 +458,10 @@ export namespace Components {
           * Viewport Y
          */
         "viewportRow": Observable<ViewportState>;
+        /**
+          * Allow a data job to wait for the scroll pane to mount.
+         */
+        "waitForJobs"?: (jobs: Promise<unknown>) => Promise<boolean>;
     }
     /**
      * Represents a cell editor in a grid.
@@ -799,6 +803,10 @@ export namespace Components {
           * Accessibility ownership of the row-header data panes.
          */
         "treegridOwnership"?: TreegridOwnership;
+        /**
+          * Allow a data job to wait for the scroll pane to mount.
+         */
+        "waitForJobs"?: (jobs: Promise<unknown>) => Promise<boolean>;
     }
     /**
      * Virtual scroll component
@@ -2019,6 +2027,10 @@ declare namespace LocalJSX {
           * Viewport Y
          */
         "viewportRow": Observable<ViewportState>;
+        /**
+          * Allow a data job to wait for the scroll pane to mount.
+         */
+        "waitForJobs"?: (jobs: Promise<unknown>) => Promise<boolean>;
     }
     /**
      * Represents a cell editor in a grid.
@@ -2537,6 +2549,10 @@ declare namespace LocalJSX {
           * Accessibility ownership of the row-header data panes.
          */
         "treegridOwnership"?: TreegridOwnership;
+        /**
+          * Allow a data job to wait for the scroll pane to mount.
+         */
+        "waitForJobs"?: (jobs: Promise<unknown>) => Promise<boolean>;
     }
     /**
      * Virtual scroll component

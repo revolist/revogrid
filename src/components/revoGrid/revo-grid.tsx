@@ -829,6 +829,7 @@ export class RevoGridComponent {
         };
       }
       pending.navigationRequested = true;
+      pending.requestNavigation();
       this.allowPaneRender?.();
       // The row surfaces already exist. Starting their write now guards
       // against native feedback queued before this navigation.
@@ -1223,9 +1224,10 @@ export class RevoGridComponent {
     finish(scroll?: Promise<void>): void;
     horizontal?: { coordinate: number; generation?: number };
     navigationRequested?: boolean;
+    navigation: Promise<void>;
+    requestNavigation(): void;
   };
   private allowPaneRender?: () => void;
-  private renderJobs: Promise<unknown>[] = [];
   private layoutOnly = false;
   private renderedLayoutOnly = false;
 
@@ -1303,7 +1305,11 @@ export class RevoGridComponent {
       const ready = new Promise<void>((resolve) => {
         finish = resolve;
       });
-      this.pendingPaneRender = { ready, finish };
+      let requestNavigation!: () => void;
+      const navigation = new Promise<void>((resolve) => {
+        requestNavigation = resolve;
+      });
+      this.pendingPaneRender = { ready, finish, navigation, requestNavigation };
     }
     if (focusToRestore) {
       this.pendingColumnFocusRestore = focusToRestore;
@@ -1940,14 +1946,13 @@ export class RevoGridComponent {
 
   componentWillRender() {
     const event = this.beforegridrender.emit();
-    this.renderJobs = this.jobsBeforeRender.slice();
     if (event.defaultPrevented) {
       this.layoutOnly = false;
       return false;
     }
-    const jobs = Promise.all(this.renderJobs);
+    const jobs = Promise.all(this.jobsBeforeRender);
     const view = this.element.ownerDocument.defaultView;
-    if (!view || !this.renderJobs.length) {
+    if (!view || !this.jobsBeforeRender.length) {
       this.layoutOnly = false;
       return jobs;
     }
@@ -1997,6 +2002,27 @@ export class RevoGridComponent {
     this.aftergridrender.emit();
   }
 
+  private waitForDataJobs = async (jobs: Promise<unknown>) => {
+    const pending = this.pendingPaneRender;
+    if (!pending) {
+      await jobs;
+      return true;
+    }
+
+    // Data hooks can register jobs after the grid's own render gate runs.
+    // Keep those jobs live, and release the pane if a job needs its scroll.
+    const ready = await Promise.race([
+      jobs.then(() => true),
+      pending.navigation.then(() => false),
+    ]);
+    if (!ready) {
+      this.renderedLayoutOnly = true;
+      const renderData = () => forceUpdate(this);
+      void jobs.then(renderData, renderData);
+    }
+    return ready;
+  };
+
   private finishPaneRender(rendered: boolean) {
     const pending = this.pendingPaneRender;
     this.pendingPaneRender = undefined;
@@ -2035,11 +2061,9 @@ export class RevoGridComponent {
       return;
     }
     this.renderedLayoutOnly = this.layoutOnly;
-    // Data hooks can enqueue work for the next render. A newly mounted pane
-    // must finish loading before those hooks can await its scroll methods.
-    const jobsBeforeRender = this.pendingPaneRender
-      ? this.renderJobs
-      : this.jobsBeforeRender;
+    const waitForDataJobs = this.pendingPaneRender
+      ? this.waitForDataJobs
+      : undefined;
     const contentHeight =
       this.dimensionProvider.stores['rgRow'].store.get('realSize');
     const wcag = this.pluginService.getByClass(WCAGPlugin);
@@ -2087,7 +2111,8 @@ export class RevoGridComponent {
           resize={this.resize}
           dataPorts={anyView.dataPorts}
           headerProp={anyView.headerProp}
-          jobsBeforeRender={jobsBeforeRender}
+          jobsBeforeRender={this.jobsBeforeRender}
+          waitForJobs={waitForDataJobs}
           layoutOnly={this.layoutOnly}
           rowHeaderColumn={
             typeof this.rowHeaders === 'object' ? this.rowHeaders : undefined
@@ -2174,7 +2199,8 @@ export class RevoGridComponent {
               rowSelectionStore={data.rowSelectionStore}
               additionalData={this.additionalData}
               layoutOnly={this.layoutOnly}
-              jobsBeforeRender={jobsBeforeRender}
+              jobsBeforeRender={this.jobsBeforeRender}
+              waitForJobs={waitForDataJobs}
               slot={DATA_SLOT}
             >
               <slot name={`data-${view.type}-${data.type}`} />

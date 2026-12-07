@@ -422,6 +422,49 @@ test.describe('horizontal navigation and native feedback', () => {
     expect(x).toBe(1800);
   });
 
+  test('keeps waiting for a job added by the pane data hook without navigation', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: 'colPinStart',
+      }));
+    });
+    await expect(page.locator(mainSelector)).toHaveCount(0);
+    const cells = await page.evaluate(async (mainSelector) => {
+      const grid = document.querySelector('revo-grid')!;
+      let release!: () => void;
+      const job = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        const onDataRender = (event: Event) => {
+          const { colType, rowType } = (event as CustomEvent).detail;
+          if (colType !== 'rgCol' || rowType !== 'rgRow') return;
+          grid.removeEventListener('beforedatarender', onDataRender);
+          grid.jobsBeforeRender.push(job);
+          resolve();
+        };
+        grid.addEventListener('beforedatarender', onDataRender);
+      });
+      grid.columns = grid.columns.map((column) => ({
+        ...column,
+        pin: undefined,
+      }));
+      await gate;
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      const cells = grid.querySelectorAll(`${mainSelector} .rgCell`).length;
+      release();
+      return cells;
+    }, mainSelector);
+    expect(cells).toBe(0);
+    await expect(page.locator(`${mainSelector} .rgCell`).first()).toBeVisible();
+  });
+
   test('reaches the new vertical scroll limit while a render job is held', async ({
     page,
   }) => {

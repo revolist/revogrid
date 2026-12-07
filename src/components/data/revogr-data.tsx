@@ -108,6 +108,9 @@ export class RevogrData {
   @Prop() jobsBeforeRender: (Promise<any> | (() => Promise<any>))[] = [];
   /** Keep the pane sized while rendering waits for grid jobs. */
   @Prop() layoutOnly = false;
+  /** Allow a data job to wait for the scroll pane to mount. */
+  @Prop() waitForJobs?: (jobs: Promise<unknown>) => Promise<boolean>;
+  private waitingForJobs = false;
   // #endregion
 
   /**
@@ -215,18 +218,25 @@ export class RevogrData {
       rowType: this.type,
       colType: this.colType as DimensionCols,
     });
-    return Promise.all(
+    const jobs = Promise.all(
       this.jobsBeforeRender.map((p) => (typeof p === 'function' ? p() : p)),
     );
+    if (this.waitForJobs && this.jobsBeforeRender.length) {
+      this.waitingForJobs = !(await this.waitForJobs(jobs));
+      return;
+    }
+    this.waitingForJobs = false;
+    return jobs;
   }
 
   componentDidRender() {
-    if (!this.layoutOnly) this.afterrender.emit({ type: this.type });
+    if (!this.layoutOnly && !this.waitingForJobs)
+      this.afterrender.emit({ type: this.type });
   }
 
   render() {
     this.renderedRows = new Map();
-    if (this.layoutOnly) return;
+    if (this.layoutOnly || this.waitingForJobs) return;
     const columnsData = this.columnService.columns;
     if (!columnsData.length) {
       return;
