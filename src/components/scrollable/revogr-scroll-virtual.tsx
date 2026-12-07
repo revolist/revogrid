@@ -124,6 +124,7 @@ export class RevogrScrollVirtual {
         dimension === 'rgRow'
           ? this.element.scrollHeight - this.element.clientHeight
           : this.element.scrollWidth - this.element.clientWidth,
+      prepareHorizontalScroll: () => this.updateScrollSize(),
       applyScroll: (e) => {
         const type = e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
         const coordinate = applyScrollCoordinate(

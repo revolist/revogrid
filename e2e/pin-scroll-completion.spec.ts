@@ -263,6 +263,44 @@ test.describe('horizontal navigation and native feedback', () => {
     expect(await scrollPositions(page)).toEqual([300, 300]);
   });
 
+  test('applies right-edge navigation before returning when unpinning side columns', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      grid.columns = grid.columns.map((column, index, columns) => ({
+        ...column,
+        pin:
+          index === 0
+            ? 'colPinStart'
+            : index === columns.length - 1
+              ? 'colPinEnd'
+              : undefined,
+      }));
+    });
+    await expect(page.locator('revogr-viewport-scroll.colPinEnd')).toHaveCount(
+      1,
+    );
+    await page.waitForChanges();
+    const positions = await page.evaluate(
+      async ([mainSelector, barSelector]) => {
+        const grid = document.querySelector('revo-grid')!;
+        const main = grid.querySelector(mainSelector)!;
+        const bar = grid.querySelector(barSelector)!;
+        grid.columns = grid.columns.map((column) => ({
+          ...column,
+          pin: undefined,
+        }));
+        await grid.scrollToCoordinate({ x: 2900 });
+        return [main.scrollLeft, bar.scrollLeft];
+      },
+      [mainSelector, barSelector],
+    );
+    expect(positions).toEqual([2650, 2650]);
+    await page.waitForChanges();
+    expect(await scrollPositions(page)).toEqual([2650, 2650]);
+  });
+
   test('applies navigation to the newly mounted pane after unpinning every column', async ({
     page,
   }) => {

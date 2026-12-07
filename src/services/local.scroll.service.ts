@@ -13,6 +13,7 @@ interface Config {
   // all operation finished, apply scroll values
   // Return the browser-applied physical coordinate when it rounds/clamps a write.
   applyScroll(e: ViewPortScrollEvent): number | void;
+  prepareHorizontalScroll?(): void;
   readScrollPosition?(dimension: DimensionType): number | undefined;
   readScrollLimit?(dimension: DimensionType): number | undefined;
 }
@@ -137,6 +138,14 @@ export default class LocalScrollService {
     }
     delete this.pendingScroll[e.dimension];
 
+    // Absolute navigation can run before child renders and resize observers.
+    if (
+      e.dimension === 'rgCol' &&
+      e.delta === undefined &&
+      e.outside === undefined
+    ) {
+      this.cfg.prepareHorizontalScroll?.();
+    }
     const params = this.getParams(e.dimension);
     e.coordinate = Math.ceil(e.coordinate);
     this.previousLogicalScroll[e.dimension] = this.wrapLogicalCoordinate(
