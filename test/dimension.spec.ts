@@ -269,6 +269,16 @@ describe('DimensionStore realSize recalculation', () => {
 });
 
 describe('DimensionStore trim size restoration', () => {
+  it('retains custom heights for explicit false entries after expanding a group', () => {
+    const dimension = new DimensionStore('rgRow');
+    dimension.setDimensionSize({ 1: 45, 3: 65 });
+    dimension.store.set('trimmed', { 0: true, 1: false, 2: false });
+    expect(dimension.store.get('sizes')).toEqual({ 0: 45, 2: 65 });
+    dimension.store.set('trimmed', { 0: false, 1: false, 2: false });
+    expect(dimension.store.get('sizes')).toEqual({ 1: 45, 3: 65 });
+    dimension.dispose();
+  });
+
   it('restores detail/custom heights before removing hidden detail slots', () => {
     const dimension = new DimensionStore('rgRow');
     dimension.setDimensionSize({ 1: 180, 3: 180, 4: 65 });

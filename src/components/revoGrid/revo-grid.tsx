@@ -49,7 +49,6 @@ import type {
   AdditionalData,
   PendingColumnFocusRestore,
   ClipboardConfig,
-  ViewSettingSizeProp,
 } from '@type';
 
 import ColumnDataProvider from '../../services/column.data.provider';
@@ -1549,24 +1548,12 @@ export class RevoGridComponent {
       if (!newSizes && !oldSizes && !forceUpdate) {
         return;
       }
-      const sizes: ViewSettingSizeProp = {
-        ...dimensionProvider.stores[t].store.get('sizes'),
-      };
-      const definitionSizes = newSizes?.sizes || {};
-      const previousDefinitionSizes = oldSizes?.sizes || {};
-      const items = dataProvider.stores[t].store.get('items');
-      items.forEach((physicalIndex, virtualIndex) => {
-        if (
-          Object.hasOwn(previousDefinitionSizes, physicalIndex) &&
-          sizes[virtualIndex] === previousDefinitionSizes[physicalIndex]
-        ) {
-          delete sizes[virtualIndex];
-        }
-        if (Object.hasOwn(definitionSizes, physicalIndex)) {
-          sizes[virtualIndex] = definitionSizes[physicalIndex];
-        }
-      });
-      dimensionProvider.setCustomSizes(t, sizes);
+      dimensionProvider.applyRowDefinitions(
+        t,
+        dataProvider.stores[t].store.get('proxyItems'),
+        newSizes?.sizes ?? {},
+        oldSizes?.sizes ?? {},
+      );
     });
   }
 
