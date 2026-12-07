@@ -110,6 +110,38 @@ describe('scroll completion during pane changes', () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
+  it.each(['rgRow', 'rgCol'] as const)(
+    'keeps pending %s navigation when delayed resize reconciliation sees unchanged geometry',
+    async (dimension) => {
+      const publish = jest.fn();
+      const apply = jest.fn((event: ViewPortScrollEvent) => event.coordinate);
+      const service = new LocalScrollService({
+        runScroll: publish,
+        applyScroll: apply,
+      });
+      service.setParams({ contentSize: 59_760, clientSize: 1_638 }, dimension);
+      const initial = service.setScroll({ dimension, coordinate: 0 });
+      await flushFrame();
+      await initial;
+      apply.mockClear();
+
+      const requested = service.setScroll({ dimension, coordinate: 29_880 });
+      // The pane's throttled resize callback can arrive after a new public
+      // navigation starts, even though its dimensions already match the DOM.
+      service.scroll(0, dimension, true);
+      await flushFrame();
+      await requested;
+      expect(apply).toHaveBeenCalledWith({ dimension, coordinate: 29_880 });
+      expect(publish).not.toHaveBeenCalled();
+
+      // Resize still reconciles an idle pane, including an unchanged position.
+      service.scroll(29_880, dimension, true);
+      expect(publish).toHaveBeenCalledWith(
+        expect.objectContaining({ dimension, coordinate: 29_880 }),
+      );
+    },
+  );
+
   it('does not replay a throttled native coordinate after a newer physical write', async () => {
     jest.useFakeTimers().setSystemTime(1_000);
     try {

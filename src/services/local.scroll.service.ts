@@ -184,13 +184,15 @@ export default class LocalScrollService {
     const param = this.getParams(dimension);
     // A column/pane change can clamp the browser's old scroll position before
     // the frame applying a newer request. That feedback (including resize
-    // reconciliation) must not cancel the requested write. Real wheel input
-    // and explicit focus navigation can still supersede it.
+    // reconciliation) must not cancel the requested write. A delayed forced
+    // reconciliation can also arrive after geometry has already settled.
+    // Real native input at stable geometry, wheel input and explicit focus
+    // navigation can still supersede it.
     if (
       nativeScroll &&
       !outside &&
       this.preventArtificialScroll[dimension] &&
-      this.hasGeometryChanged(dimension, param.scrollDimension)
+      (force || this.hasGeometryChanged(dimension, param.scrollDimension))
     ) {
       return;
     }
