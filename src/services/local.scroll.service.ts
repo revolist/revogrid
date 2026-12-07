@@ -68,11 +68,10 @@ export function getContentSize(
 }
 
 export default class LocalScrollService {
-  private preventArtificialScroll: Record<DimensionType, (() => void) | null> =
-    {
-      rgRow: null,
-      rgCol: null,
-    };
+  private pendingScroll: Record<DimensionType, (() => void) | null> = {
+    rgRow: null,
+    rgCol: null,
+  };
   // Last browser-applied or observed physical position, never a proposed wheel position.
   private previousScroll: Record<DimensionType, number> = {
     rgRow: NO_COORDINATE,
@@ -94,6 +93,7 @@ export default class LocalScrollService {
 
   setParams(params: Params, dimension: DimensionType) {
     const scrollDimension = getScrollDimension(params);
+    this.previousScrollGeometry[dimension] ??= scrollDimension;
     const virtualContentSize = scrollDimension.physicalContentSize;
     this.params[dimension] = {
       ...params,
@@ -103,50 +103,48 @@ export default class LocalScrollService {
     };
   }
 
+  hasPendingScroll(dimension: DimensionType): boolean {
+    return this.pendingScroll[dimension] !== null;
+  }
+
   // apply scroll values after scroll done
   async setScroll(e: ViewPortScrollEvent) {
     this.cancelScroll(e.dimension);
 
-    // start frame animation
-    const frameAnimation = new Promise<void>((resolve, reject) => {
-      // for example safari desktop has issues with animation frame
-      if (this.cfg.skipAnimationFrame) {
-        return resolve();
-      }
-      const animationId = window.requestAnimationFrame(() => {
+    const frame = new Promise<void>((resolve) => {
+      const id = this.cfg.skipAnimationFrame
+        ? undefined
+        : window.requestAnimationFrame(() => resolve());
+      this.pendingScroll[e.dimension] = () => {
+        if (id !== undefined) window.cancelAnimationFrame(id);
         resolve();
-      });
-      this.preventArtificialScroll[e.dimension] = reject.bind(
-        null,
-        animationId,
-      );
+      };
+      if (id === undefined) resolve();
     });
-
-    try {
-      await frameAnimation;
-      const params = this.getParams(e.dimension);
-      e.coordinate = Math.ceil(e.coordinate);
-      this.previousLogicalScroll[e.dimension] = this.wrapLogicalCoordinate(
-        e.coordinate,
-        params,
-      );
-      const physicalCoordinate = this.toPhysicalCoordinate(
-        e.coordinate,
-        params,
-      );
-      this.preventArtificialScroll[e.dimension] = null;
-      const appliedCoordinate = this.cfg.applyScroll({
-        ...e,
-        coordinate: physicalCoordinate,
-      });
-      this.previousScroll[e.dimension] = this.wrapPhysicalCoordinate(
-        appliedCoordinate ?? physicalCoordinate,
-        params,
-      );
-      this.previousScrollGeometry[e.dimension] = params.scrollDimension;
-    } catch (id) {
-      window.cancelAnimationFrame(id);
+    const cancel = this.pendingScroll[e.dimension];
+    await frame;
+    // A replacement may arrive after the frame resolves but before the write.
+    if (this.pendingScroll[e.dimension] !== cancel) {
+      return;
     }
+    this.pendingScroll[e.dimension] = null;
+
+    const params = this.getParams(e.dimension);
+    e.coordinate = Math.ceil(e.coordinate);
+    this.previousLogicalScroll[e.dimension] = this.wrapLogicalCoordinate(
+      e.coordinate,
+      params,
+    );
+    const physicalCoordinate = this.toPhysicalCoordinate(e.coordinate, params);
+    const appliedCoordinate = this.cfg.applyScroll({
+      ...e,
+      coordinate: physicalCoordinate,
+    });
+    this.previousScroll[e.dimension] = this.wrapPhysicalCoordinate(
+      appliedCoordinate ?? physicalCoordinate,
+      params,
+    );
+    this.previousScrollGeometry[e.dimension] = params.scrollDimension;
   }
 
   async setScrollByDelta(
@@ -191,7 +189,7 @@ export default class LocalScrollService {
     if (
       nativeScroll &&
       !outside &&
-      this.preventArtificialScroll[dimension] &&
+      this.hasPendingScroll(dimension) &&
       (force || this.hasGeometryChanged(dimension, param.scrollDimension))
     ) {
       return;
@@ -265,8 +263,8 @@ export default class LocalScrollService {
 
   // prevent already started scroll, performance optimization
   private cancelScroll(dimension: DimensionType) {
-    this.preventArtificialScroll[dimension]?.();
-    this.preventArtificialScroll[dimension] = null;
+    this.pendingScroll[dimension]?.();
+    this.pendingScroll[dimension] = null;
   }
 
   private toLogicalScrollCoordinate(

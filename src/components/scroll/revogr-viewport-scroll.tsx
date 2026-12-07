@@ -462,15 +462,7 @@ export class RevogrViewportScroll implements ElementScroll {
     coordinate: number,
     outside = false,
   ) {
-    const lastScrollUpdate = () => {
-      // Native feedback can be throttled past a newer physical write. Read the
-      // current DOM position when delivering it, as the virtual scrollbar does.
-      // Explicit focus navigation still uses its requested coordinate.
-      const current = outside
-        ? coordinate
-        : type === 'rgCol'
-          ? this.horizontalScroll.scrollLeft
-          : this.verticalScroll?.scrollTop ?? coordinate;
+    const updateScroll = (current: number) => {
       this.localScrollService?.scroll(
         current,
         type,
@@ -483,14 +475,26 @@ export class RevogrViewportScroll implements ElementScroll {
         coordinate: current,
       });
     };
-    // apply after throttling
-    if (this.localScrollTimer.isReady(type, coordinate)) {
-      lastScrollUpdate();
-    } else {
-      this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () =>
-        lastScrollUpdate(),
-      );
+    // Let the service classify native input against the pending write and its
+    // geometry before that write can replace the observed position.
+    if (
+      this.localScrollTimer.isReady(type, coordinate) ||
+      this.localScrollService?.hasPendingScroll(type)
+    ) {
+      updateScroll(coordinate);
+      return;
     }
+    this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () => {
+      // Deferred feedback can outlive a physical write. Focus uses its target.
+      let current = coordinate;
+      if (!outside) {
+        current =
+          type === 'rgCol'
+            ? this.horizontalScroll.scrollLeft
+            : this.verticalScroll?.scrollTop ?? coordinate;
+      }
+      updateScroll(current);
+    });
   }
 
   /**

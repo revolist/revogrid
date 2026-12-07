@@ -10,11 +10,20 @@ import type { Observable, PluginSubscribe } from '../../utils';
 export const trimmedPlugin = (storeService: {
   store: Observable<DimensionSettingsState>;
   setSizes: (k: DimensionSettingsState['sizes']) => void;
-}): PluginSubscribe<DimensionSettingsState> => {
+}) => {
   let trimmingObject: DimensionSettingsState['sizes'] | null = null;
   let trimmedPreviousSizes: DimensionSettingsState['sizes'] | null = null;
+  let order: readonly number[] | undefined;
 
-  return {
+  const projectSizes = (trim: DimensionSettingsState['trimmed']) => {
+    trimmedPreviousSizes ??= storeService.store.get('sizes');
+    trimmingObject = trim
+      ? removeMultipleAndShift(trimmedPreviousSizes, trim, order)
+      : { ...trimmedPreviousSizes };
+    storeService.setSizes(trimmingObject);
+  };
+
+  const subscription: PluginSubscribe<DimensionSettingsState> = {
     set(key, val) {
       switch (key) {
         case 'sizes': {
@@ -27,18 +36,23 @@ export const trimmedPlugin = (storeService: {
           break;
         }
         case 'trimmed': {
-          const trim = val as DimensionSettingsState['trimmed'];
-          trimmedPreviousSizes ??= storeService.store.get('sizes');
-
-          trimmingObject = removeMultipleAndShift(
-            trimmedPreviousSizes,
-            trim || {},
-          );
-          // save a reference to the trimmed object to prevent changes after trimming
-          storeService.setSizes(trimmingObject);
+          projectSizes(val as DimensionSettingsState['trimmed']);
           break;
         }
       }
+    },
+  };
+  return {
+    subscription,
+    setOrder(items?: readonly number[]) {
+      order = items;
+    },
+    getUntrimmedSizes() {
+      return trimmedPreviousSizes ?? storeService.store.get('sizes');
+    },
+    setUntrimmedSizes(sizes: DimensionSettingsState['sizes']) {
+      trimmedPreviousSizes = sizes;
+      projectSizes(storeService.store.get('trimmed'));
     },
   };
 };
@@ -46,6 +60,7 @@ export const trimmedPlugin = (storeService: {
 function removeMultipleAndShift<T1, T2>(
   items: { [virtialIndex: number]: T1 },
   toRemove: { [virtialIndex: number]: T2 },
+  order?: readonly number[],
 ): { [virtialIndex: number]: T1 } {
   const newItems: { [virtialIndex: number]: T1 } = {};
   const sortedIndexes = Object.keys(items || {})
@@ -54,7 +69,7 @@ function removeMultipleAndShift<T1, T2>(
   const lastIndex = sortedIndexes[sortedIndexes.length - 1];
   let shift = 0;
   for (let i = 0; i <= lastIndex; i++) {
-    if (toRemove[i]) {
+    if (toRemove[order?.[i] ?? i]) {
       shift++;
 
       // skip already removed

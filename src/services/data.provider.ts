@@ -73,6 +73,15 @@ export class DataProvider {
   ): DataType[] {
     // set rgRow data
     this.stores[type].updateData([...data], grouping, silent, preserveTrimmed);
+    // A replacement may reset the row projection without going through addTrimmed.
+    if (this.dimensionProvider.stores[type].store.get('trimmed')) {
+      const store = this.stores[type].store;
+      this.dimensionProvider.setTrimmed(
+        silent && preserveTrimmed ? store.get('trimmed') : {},
+        type,
+        store.get('proxyItems'),
+      );
+    }
 
     // for pinned row no need virtual data
     const noVirtual = type !== 'rgRow' || disableVirtualRows;
@@ -97,7 +106,8 @@ export class DataProvider {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
-    const newItemsOrder = [...storeService.store.get('proxyItems')];
+    const previousOrder = storeService.store.get('proxyItems');
+    const newItemsOrder = [...previousOrder];
     const prevItems = storeService.store.get('items');
 
     // take out
@@ -116,12 +126,10 @@ export class DataProvider {
       proxyItems: newItemsOrder,
     });
 
-    // take currently visible row indexes
-    const newItems = storeService.store.get('items');
     this.dimensionProvider.updateSizesPositionByNewDataIndexes(
       rowType,
-      newItems,
-      prevItems,
+      newItemsOrder,
+      previousOrder,
     );
   }
 
@@ -191,7 +199,11 @@ export class DataProvider {
   setTrimmed(trimmed: Trimmed, type: DimensionRows = 'rgRow') {
     const store = this.stores[type];
     store.addTrimmed(trimmed);
-    this.dimensionProvider.setTrimmed(store.store.get('trimmed'), type);
+    this.dimensionProvider.setTrimmed(
+      store.store.get('trimmed'),
+      type,
+      store.store.get('proxyItems'),
+    );
     if (type === 'rgRow') {
       this.dimensionProvider.setData(store.store.get('items').length, type);
     }

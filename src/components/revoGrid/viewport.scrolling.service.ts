@@ -17,67 +17,56 @@ export default class GridScrollingService {
   ) {}
 
   async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
-    const dimension = skipEvent && this.isPinnedColumn(key) ? key : e.dimension;
+    const pinned = e.dimension === 'rgCol' && this.isPinnedColumn(key);
+    const local = pinned && (skipEvent || !e.delta);
+    const dimension = local ? key : e.dimension;
     const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
     this.scrollGeneration[dimension] = generation;
-    const scrolls: Promise<ViewPortScrollEvent | void>[] = [];
-    let event = e;
-    for (const elKey in skipEvent ? {} : this.elements) {
-      // skip
-      if (e.dimension === 'rgCol' && elKey === 'headerRow') {
-        continue;
-        // pinned column only
-      }
-      if (this.isPinnedColumn(key) && e.dimension === 'rgCol') {
-        const changedEvent = this.changePinnedScroll(elKey, e, key);
-        if (changedEvent) {
-          scrolls.push(changedEvent);
-        }
-      } else {
-        // Schedule every pane and scrollbar before waiting for a frame. A
-        // sequential write leaves later panes free to feed back old geometry
-        // while an earlier pane is already applying the new coordinate.
-        scrolls.push(this.setScroll(this.elements[elKey], e));
-      }
-    }
-    const updates = await Promise.all(scrolls);
+    const updates =
+      local || skipEvent
+        ? []
+        : await this.scrollElements(e, pinned ? key : undefined);
+
     // A newer request may finish while an older frame is still resolving.
-    // Completion of the older request must not restore its viewport position.
     if (this.scrollGeneration[dimension] !== generation) {
       return;
     }
-    for (const update of updates) {
-      if (update) event = update;
-    }
+    const event = updates.reduce<ViewPortScrollEvent>(
+      (latest, update) => update ?? latest,
+      e,
+    );
     this.setViewport(
       dimension === e.dimension ? event : { ...event, dimension },
     );
   }
 
-  private changePinnedScroll(
-    elKey: string,
+  private scrollElements(e: ViewPortScrollEvent, pinned?: DimensionColPin) {
+    const scrolls: Promise<ViewPortScrollEvent | void>[] = [];
+    for (const elKey in this.elements) {
+      if (
+        elKey === pinned ||
+        (e.dimension === 'rgCol' && elKey === 'headerRow')
+      )
+        continue;
+      this.queuePaneScrolls(scrolls, this.elements[elKey], e, !!pinned);
+    }
+    // Schedule all writes together so no pane can publish old geometry before
+    // the other panes and scrollbars have received the new coordinate.
+    return Promise.all(scrolls);
+  }
+
+  private queuePaneScrolls(
+    scrolls: Promise<ViewPortScrollEvent | void>[],
+    elements: ElementScroll[],
     e: ViewPortScrollEvent,
-    key: DimensionColPin,
+    transferDelta: boolean,
   ) {
-    if (elKey === key || !e.delta) {
-      return;
-    }
-    return this.changeScroll(this.elements[elKey], e);
-  }
-
-  private changeScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
-    const scrolls: Promise<ViewPortScrollEvent | undefined>[] = [];
     for (const element of elements) {
-      if (element.changeScroll) {
-        scrolls.push(element.changeScroll(e));
-      }
+      const scroll = transferDelta
+        ? element.changeScroll?.(e)
+        : element.setScroll?.(e);
+      if (scroll) scrolls.push(scroll);
     }
-    if (!scrolls.length) return;
-    return Promise.all(scrolls).then((events) => events[events.length - 1]);
-  }
-
-  private async setScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
-    await Promise.all(elements.map((element) => element.setScroll?.(e)));
   }
 
   /**

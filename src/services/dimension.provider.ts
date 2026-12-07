@@ -21,6 +21,7 @@ import type {
   ViewSettingSizeProp,
   ViewportState,
   RowDefinition,
+  DimensionRows,
 } from '@type';
 import { getColumnSizes } from '../utils/column.utils';
 import { getScrollDimension } from './scroll.dimension.helpers';
@@ -123,6 +124,20 @@ export default class DimensionProvider {
     });
   }
 
+  applyRowDefinitions(
+    type: DimensionRows,
+    order: readonly number[],
+    definitions: ViewSettingSizeProp,
+    previousDefinitions: ViewSettingSizeProp,
+  ) {
+    this.stores[type].applyRowDefinitions(
+      order,
+      definitions,
+      previousDefinitions,
+    );
+    this.setViewPortCoordinate({ type, force: true });
+  }
+
   setItemCount(realCount: number, type: MultiDimensionType) {
     this.viewports.stores[type].setViewport({ realCount });
     this.stores[type].setStore({ count: realCount });
@@ -133,10 +148,14 @@ export default class DimensionProvider {
    * @param trimmed - trimmed items
    * @param type
    */
-  setTrimmed(trimmed: Trimmed, type: MultiDimensionType) {
+  setTrimmed(
+    trimmed: Trimmed,
+    type: MultiDimensionType,
+    rowOrder?: readonly number[],
+  ) {
     const allTrimmed = gatherTrimmedItems(trimmed);
     const dimStoreType = this.stores[type];
-    dimStoreType.setStore({ trimmed: allTrimmed });
+    dimStoreType.applyTrim(allTrimmed, rowOrder);
     this.setViewPortCoordinate({
       type,
       force: true,
@@ -310,6 +329,7 @@ export default class DimensionProvider {
     this.stores[type].updateSizesPositionByIndexes(
       newItemsOrder,
       prevItemsOrder,
+      rowTypes.includes(type as DimensionRows),
     );
     this.setViewPortCoordinate({
       type,

@@ -122,4 +122,32 @@ describe('viewport scroll synchronization', () => {
     expect(change).not.toHaveBeenCalled();
     expect(publish).toHaveBeenCalledWith({ ...event, dimension: 'colPinEnd' });
   });
+
+  it('keeps pinned native feedback from superseding a main viewport request', async () => {
+    const publish = jest.fn();
+    const service = new GridScrollingService(publish);
+    let finish!: () => void;
+    service.registerElements({
+      rgCol: [
+        {
+          setScroll: () =>
+            new Promise<void>((resolve) => {
+              finish = resolve;
+            }),
+        },
+      ],
+    });
+    const navigation = { dimension: 'rgCol' as const, coordinate: 300 };
+    const pending = service.proxyScroll(navigation);
+    await service.proxyScroll(
+      { dimension: 'rgCol', coordinate: 20 },
+      'colPinStart',
+    );
+    finish();
+    await pending;
+    expect(publish.mock.calls).toEqual([
+      [{ dimension: 'colPinStart', coordinate: 20 }],
+      [navigation],
+    ]);
+  });
 });

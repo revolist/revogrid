@@ -15,6 +15,7 @@ import {
 } from '@type';
 import { recalculateRealSizePlugin } from './dimension.recalculate.plugin';
 import { trimmedPlugin } from './dimension.trim.plugin';
+import type { TrimmedEntity } from '../dataSource';
 
 export type DimensionStoreCollection = {
   [T in MultiDimensionType]: DimensionStore;
@@ -56,15 +57,15 @@ function initialState(): DimensionSettingsState {
 
 export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
+  private readonly trim: ReturnType<typeof trimmedPlugin>;
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
-    this.store.use(
-      trimmedPlugin({
-        store: this.store,
-        // Trim projections are already normalized and own their map identity.
-        setSizes: (sizes) => this.applyDimensionSize(sizes),
-      }),
-    );
+    this.trim = trimmedPlugin({
+      store: this.store,
+      // Trim projections are already normalized and own their map identity.
+      setSizes: (sizes) => this.applyDimensionSize(sizes),
+    });
+    this.store.use(this.trim.subscription);
     this.store.use(
       recalculateRealSizePlugin({
         store: this.store,
@@ -114,6 +115,36 @@ export class DimensionStore {
     this.applyDimensionSize(finiteSizes);
   }
 
+  applyTrim(trimmed: TrimmedEntity, rowOrder?: readonly number[]) {
+    this.trim.setOrder(rowOrder);
+    this.setStore({ trimmed });
+  }
+
+  /** Apply source-indexed row definitions in the full row order before trimming. */
+  applyRowDefinitions(
+    order: readonly number[],
+    definitions: ViewSettingSizeProp,
+    previousDefinitions: ViewSettingSizeProp,
+  ) {
+    const sizes = { ...this.trim.getUntrimmedSizes() };
+    if (
+      Object.keys(definitions).length ||
+      Object.keys(previousDefinitions).length
+    ) {
+      order.forEach((physicalIndex, index) => {
+        if (sizes[index] === previousDefinitions[physicalIndex]) {
+          delete sizes[index];
+        }
+        const size = definitions[physicalIndex];
+        if (Number.isFinite(size)) {
+          sizes[index] = size;
+        }
+      });
+    }
+    this.trim.setOrder(order);
+    this.trim.setUntrimmedSizes(sizes);
+  }
+
   private applyDimensionSize(sizes: ViewSettingSizeProp) {
     const dimensionData = calculateDimensionData(
       this.store.get('originItemSize'),
@@ -128,9 +159,12 @@ export class DimensionStore {
   updateSizesPositionByIndexes(
     newItemsOrder: number[],
     prevItemsOrder: number[] = [],
+    rowOrder = false,
   ) {
     // Move custom sizes to new order
-    const customSizes = { ...this.store.get('sizes') };
+    const customSizes = {
+      ...(rowOrder ? this.trim.getUntrimmedSizes() : this.store.get('sizes')),
+    };
     if (!Object.keys(customSizes).length) {
       return;
     }
@@ -164,7 +198,10 @@ export class DimensionStore {
     });
 
     // Step 3: Set new sizes if there are changes
-    if (Object.keys(newSizes).length) {
+    if (rowOrder) {
+      this.trim.setOrder(newItemsOrder);
+      this.trim.setUntrimmedSizes({ ...customSizes, ...newSizes });
+    } else if (Object.keys(newSizes).length) {
       this.setDimensionSize({
         ...customSizes,
         ...newSizes,

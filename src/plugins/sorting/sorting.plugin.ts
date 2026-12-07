@@ -342,18 +342,14 @@ export class SortingPlugin extends BasePlugin {
       ? (gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems)
       : sortedItems;
 
-    // take row indexes before trim applied and proxy items
-    const prevItems = storeService.store.get('items');
     storeService.setData({
       proxyItems: newItemsOrder,
     });
-    // take currently visible row indexes
-    const newItems = storeService.store.get('items');
     if (!ignoreViewportUpdate) {
       this.providers.dimension.updateSizesPositionByNewDataIndexes(
         type,
-        newItems,
-        prevItems,
+        newItemsOrder,
+        proxyItems,
       );
     }
   }

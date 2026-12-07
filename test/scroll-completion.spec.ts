@@ -88,6 +88,24 @@ describe('scroll completion during pane changes', () => {
     ]);
   });
 
+  it('skips an obsolete write even after its frame callback has run', async () => {
+    const apply = jest.fn();
+    const service = new LocalScrollService({
+      runScroll: jest.fn(),
+      applyScroll: apply,
+    });
+    const first = service.setScroll({ dimension: 'rgCol', coordinate: 100 });
+    const oldFrame = flushFrame();
+    const second = service.setScroll({ dimension: 'rgCol', coordinate: 200 });
+    await oldFrame;
+    expect(apply).not.toHaveBeenCalled();
+    await flushFrame();
+    await Promise.all([first, second]);
+    expect(apply.mock.calls).toEqual([
+      [{ dimension: 'rgCol', coordinate: 200 }],
+    ]);
+  });
+
   it('lets native input replace a pending write when geometry is unchanged', async () => {
     const publish = jest.fn();
     const apply = jest.fn((event: ViewPortScrollEvent) => event.coordinate);
@@ -109,6 +127,85 @@ describe('scroll completion during pane changes', () => {
     );
     expect(apply).not.toHaveBeenCalled();
   });
+
+  it('lets native input replace the first pending write at stable geometry', async () => {
+    const publish = jest.fn();
+    const apply = jest.fn();
+    const service = new LocalScrollService({
+      runScroll: publish,
+      applyScroll: apply,
+    });
+    service.setParams({ contentSize: 1_000, clientSize: 200 }, 'rgCol');
+    const pending = service.setScroll({ dimension: 'rgCol', coordinate: 0 });
+    service.scroll(120, 'rgCol');
+    await flushFrame();
+    await pending;
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({ coordinate: 120 }),
+    );
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it.each(['viewport', 'scrollbar'] as const)(
+    'lets native %s input inside the throttle window replace a pending write',
+    async (kind) => {
+      jest
+        .useFakeTimers({
+          doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
+        })
+        .setSystemTime(1_000);
+      try {
+        const element = document.createElement('div');
+        const viewport = new RevogrViewportScroll();
+        const scrollbar = new RevogrScrollVirtual();
+        const component = kind === 'viewport' ? viewport : scrollbar;
+        const publish = jest.fn();
+        const timer = new LocalScrollTimer(10);
+        const service = new LocalScrollService({
+          runScroll: publish,
+          applyScroll: (event) => {
+            element.scrollLeft = event.coordinate;
+            timer.setCoordinate(event);
+            return element.scrollLeft;
+          },
+        });
+        service.setParams({ contentSize: 1_000, clientSize: 200 }, 'rgCol');
+        const initial = service.setScroll({
+          dimension: 'rgCol',
+          coordinate: 100,
+        });
+        await flushFrame();
+        await initial;
+        Object.defineProperty(viewport, 'horizontalScroll', { value: element });
+        Object.assign(component, {
+          dimension: 'rgCol',
+          localScrollTimer: timer,
+          localScrollService: service,
+        });
+
+        const pending = component.setScroll({
+          dimension: 'rgCol',
+          coordinate: 0,
+        });
+        jest.setSystemTime(1_001);
+        element.scrollLeft = 120;
+        const event = { target: element } as unknown as MouseEvent;
+        if (kind === 'viewport') await viewport.applyScroll('rgCol', event);
+        else scrollbar.onScroll(event);
+        await flushFrame();
+        await pending;
+        jest.advanceTimersByTime(60);
+
+        expect(element.scrollLeft).toBe(120);
+        expect(publish).toHaveBeenCalledTimes(1);
+        expect(publish).toHaveBeenCalledWith(
+          expect.objectContaining({ coordinate: 120 }),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it.each(['rgRow', 'rgCol'] as const)(
     'keeps pending %s navigation when delayed resize reconciliation sees unchanged geometry',
@@ -152,7 +249,7 @@ describe('scroll completion during pane changes', () => {
       Object.defineProperty(viewport, 'horizontalScroll', { value: element });
       Object.assign(viewport, {
         localScrollTimer: timer,
-        localScrollService: { scroll },
+        localScrollService: { scroll, hasPendingScroll: () => false },
       });
       timer.latestScrollUpdate('rgCol');
       jest.setSystemTime(1_001);

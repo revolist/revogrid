@@ -319,8 +319,10 @@ export class RevogrScrollVirtual {
     const setScroll = () => {
       this.localScrollService?.scroll(target[type] || 0, this.dimension);
     };
-    // apply after throttling
-    if (this.localScrollTimer.isReady(this.dimension, target[type])) {
+    if (
+      this.localScrollTimer.isReady(this.dimension, target[type]) ||
+      this.localScrollService?.hasPendingScroll(this.dimension)
+    ) {
       setScroll();
     } else {
       this.localScrollTimer.throttleLastScrollUpdate(
