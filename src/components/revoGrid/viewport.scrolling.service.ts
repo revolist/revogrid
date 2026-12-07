@@ -1,4 +1,5 @@
 import { columnTypes } from '@store';
+import { getResizeScrollFeedback } from '../../services/local.scroll.service';
 import {
   DimensionColPin,
   ViewPortScrollEvent,
@@ -9,65 +10,101 @@ import {
 
 export default class GridScrollingService {
   private elements: ElementsScroll = {};
+  private scrollGeneration: Partial<Record<MultiDimensionType, number>> = {};
+  private scrollIntent: Partial<
+    Record<MultiDimensionType, { generation: number; coordinate: number }>
+  > = {};
   constructor(
     private readonly setViewport: (
       e: ViewPortScrollEvent<MultiDimensionType>,
     ) => void,
   ) {}
 
+  getScrollIntent(dimension: MultiDimensionType) {
+    return this.scrollIntent[dimension];
+  }
+
   async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
-    let newEventPromise: Promise<ViewPortScrollEvent | undefined> | undefined;
-    let event = e;
-    for (const elKey in skipEvent ? {} : this.elements) {
-      // skip
-      if (e.dimension === 'rgCol' && elKey === 'headerRow') {
-        continue;
-        // pinned column only
-      }
-      if (this.isPinnedColumn(key) && e.dimension === 'rgCol') {
-        const changedEvent = this.changePinnedScroll(elKey, e, key);
-        if (changedEvent) {
-          newEventPromise = changedEvent;
-        }
-      } else {
-        await this.setScroll(this.elements[elKey], e);
-      }
+    const pinned =
+      e.dimension === 'rgCol' && this.isPinnedColumn(key) ? key : undefined;
+    const local = pinned && (skipEvent || !e.delta);
+    const dimension = local ? pinned : e.dimension;
+    const resize = getResizeScrollFeedback(e);
+    const request = resize ? this.resizeScroll(e, dimension, resize) : e;
+    if (!request) {
+      // Geometry changes still need to publish the rendered window.
+      this.setViewport({ ...e, dimension });
+      return;
     }
-    const newEvent = await newEventPromise;
-    if (newEvent) {
-      event = newEvent;
+    const generation = (this.scrollGeneration[dimension] ?? 0) + 1;
+    this.scrollGeneration[dimension] = generation;
+    if (!resize) {
+      this.scrollIntent[dimension] = {
+        generation,
+        coordinate: request.coordinate,
+      };
     }
+    const updates =
+      local || skipEvent ? [] : await this.scrollElements(request, pinned);
+
+    // A newer request may finish while an older frame is still resolving.
+    if (this.scrollGeneration[dimension] !== generation) {
+      return;
+    }
+    const event = updates.reduce<ViewPortScrollEvent>(
+      (latest, update) => update ?? latest,
+      request,
+    );
+    const intent = this.scrollIntent[dimension];
+    if (intent?.generation === generation) intent.coordinate = event.coordinate;
     this.setViewport(
-      skipEvent && this.isPinnedColumn(key)
-        ? { ...event, dimension: key }
-        : event,
+      dimension === e.dimension ? event : { ...event, dimension },
     );
   }
 
-  private changePinnedScroll(
-    elKey: string,
+  private resizeScroll(
     e: ViewPortScrollEvent,
-    key: DimensionColPin,
+    dimension: MultiDimensionType,
+    cause: 'initial' | 'resize',
   ) {
-    if (elKey === key || !e.delta) {
-      return;
+    const intent = this.scrollIntent[dimension];
+    // A pane that has never scrolled should join the current grid position.
+    if (cause === 'initial') {
+      return e.coordinate === 0 && intent
+        ? { ...e, coordinate: intent.coordinate }
+        : e;
     }
-    return this.changeScroll(this.elements[elKey], e);
+    // Reconciliation at an unchanged coordinate must not write over input
+    // that another surface has yet to deliver.
+    return intent?.coordinate === e.coordinate ? undefined : e;
   }
 
-  private changeScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
-    let changedEvent: Promise<ViewPortScrollEvent | undefined> | undefined;
-    for (const element of elements) {
-      if (element.changeScroll) {
-        changedEvent = element.changeScroll(e);
-      }
+  private scrollElements(e: ViewPortScrollEvent, pinned?: DimensionColPin) {
+    const scrolls: Promise<ViewPortScrollEvent | void>[] = [];
+    for (const elKey in this.elements) {
+      if (
+        elKey === pinned ||
+        (e.dimension === 'rgCol' && elKey === 'headerRow')
+      )
+        continue;
+      this.queuePaneScrolls(scrolls, this.elements[elKey], e, !!pinned);
     }
-    return changedEvent;
+    // Schedule all writes together so no pane can publish old geometry before
+    // the other panes and scrollbars have received the new coordinate.
+    return Promise.all(scrolls);
   }
 
-  private async setScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
+  private queuePaneScrolls(
+    scrolls: Promise<ViewPortScrollEvent | void>[],
+    elements: ElementScroll[],
+    e: ViewPortScrollEvent,
+    transferDelta: boolean,
+  ) {
     for (const element of elements) {
-      await element.setScroll?.(e);
+      const scroll = transferDelta
+        ? element.changeScroll?.(e)
+        : element.setScroll?.(e);
+      if (scroll) scrolls.push(scroll);
     }
   }
 

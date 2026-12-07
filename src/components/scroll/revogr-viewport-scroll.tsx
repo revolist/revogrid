@@ -100,6 +100,7 @@ export class RevogrViewportScroll implements ElementScroll {
   @Element() horizontalScroll: HTMLElement;
 
   private verticalScroll?: HTMLElement;
+  private innerContent?: HTMLElement;
   private header?: HTMLElement;
   private footer?: HTMLElement;
 
@@ -116,7 +117,7 @@ export class RevogrViewportScroll implements ElementScroll {
 
   @Method() async setScroll(e: ViewPortScrollEvent) {
     this.localScrollTimer.latestScrollUpdate(e.dimension);
-    this.localScrollService?.setScroll(e);
+    await this.localScrollService?.setScroll(e);
   }
 
   /**
@@ -205,6 +206,21 @@ export class RevogrViewportScroll implements ElementScroll {
       // to improve safari smoothnes on scroll
       // skipAnimationFrame: isSafariDesktop(),
       runScroll: (e) => this.scrollViewport.emit(e),
+      readScrollPosition: (dimension) =>
+        dimension === 'rgCol'
+          ? this.horizontalScroll.scrollLeft
+          : this.verticalScroll?.scrollTop,
+      readScrollLimit: (dimension) => {
+        const element = this.verticalScroll;
+        if (dimension === 'rgRow')
+          return element && element.scrollHeight - element.clientHeight;
+        return (
+          this.horizontalScroll.scrollWidth - this.horizontalScroll.clientWidth
+        );
+      },
+      prepareHorizontalScroll: () => {
+        if (this.colType === 'rgCol') this.setHorizontalScrollParams();
+      },
       applyScroll: (e) => {
         let coordinate = e.coordinate;
         switch (e.dimension) {
@@ -372,14 +388,27 @@ export class RevogrViewportScroll implements ElementScroll {
       'rgRow',
     );
 
+    this.setHorizontalScrollParams(clientSize.rgCol);
+  }
+
+  private setHorizontalScrollParams(clientSize?: number) {
+    if (this.colType === 'rgCol' && this.innerContent) {
+      const width = this.physicalContentWidth;
+      if (this.innerContent.style.width !== width)
+        this.innerContent.style.width = width;
+    }
     this.localScrollService.setParams(
       {
         contentSize: this.contentWidth,
-        clientSize: clientSize.rgCol,
+        clientSize: clientSize ?? this.horizontalScroll.clientWidth,
         virtualSize: 0,
       },
       'rgCol',
     );
+  }
+
+  private get physicalContentWidth() {
+    return `${getContentSize(this.contentWidth, 0)}px`;
   }
 
   render() {
@@ -393,7 +422,6 @@ export class RevogrViewportScroll implements ElementScroll {
       this.contentHeight < clientHeight
         ? Math.max(this.contentHeight, 0)
         : getContentSize(this.contentHeight, clientHeight);
-    const physicalContentWidth = getContentSize(this.contentWidth, 0);
     const keyboardScrollable = this.accessible && this.hasVerticalScroll;
     return (
       <Host
@@ -402,7 +430,8 @@ export class RevogrViewportScroll implements ElementScroll {
       >
         <div
           class="inner-content-table"
-          style={{ width: `${physicalContentWidth}px` }}
+          ref={(el) => (this.innerContent = el)}
+          style={{ width: this.physicalContentWidth }}
         >
           <div class="header-wrapper" ref={(e) => (this.header = e)}>
             <slot name={HEADER_SLOT} />
@@ -462,9 +491,9 @@ export class RevogrViewportScroll implements ElementScroll {
     coordinate: number,
     outside = false,
   ) {
-    const lastScrollUpdate = () => {
+    const updateScroll = (current: number) => {
       this.localScrollService?.scroll(
-        coordinate,
+        current,
         type,
         undefined,
         undefined,
@@ -472,17 +501,29 @@ export class RevogrViewportScroll implements ElementScroll {
       );
       this.localScrollTimer.setCoordinateFromScroll({
         dimension: type,
-        coordinate,
+        coordinate: current,
       });
     };
-    // apply after throttling
-    if (this.localScrollTimer.isReady(type, coordinate)) {
-      lastScrollUpdate();
-    } else {
-      this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () =>
-        lastScrollUpdate(),
-      );
+    // Let the service classify native input against the pending write and its
+    // geometry before that write can replace the observed position.
+    if (
+      this.localScrollTimer.isReady(type, coordinate) ||
+      this.localScrollService?.hasPendingScroll(type)
+    ) {
+      updateScroll(coordinate);
+      return;
     }
+    this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () => {
+      // Deferred feedback can outlive a physical write. Focus uses its target.
+      let current = coordinate;
+      if (!outside) {
+        current =
+          type === 'rgCol'
+            ? this.horizontalScroll.scrollLeft
+            : this.verticalScroll?.scrollTop ?? coordinate;
+      }
+      updateScroll(current);
+    });
   }
 
   /**

@@ -84,6 +84,7 @@ import { rowDefinitionByType } from './grid.helpers';
 import { ColumnMovePlugin } from '../../plugins/moveColumn/column.drag.plugin';
 import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
+import { getResizeScrollFeedback } from '../../services/local.scroll.service';
 import type { Observable } from '../../utils';
 import type { BasePlugin, GridPlugin } from '../../plugins/base.plugin';
 import {
@@ -818,7 +819,26 @@ export class RevoGridComponent {
 
   /**  Scrolls view port to coordinate */
   @Method() async scrollToCoordinate(cell: Partial<Cell>) {
-    this.viewport?.scrollToCell(cell);
+    const pending = this.pendingPaneRender;
+    if (pending) {
+      if (typeof cell.x !== 'number' && typeof cell.y !== 'number') return;
+      if (typeof cell.x === 'number') {
+        pending.horizontal = {
+          coordinate: cell.x,
+          generation:
+            this.scrollingService.getScrollIntent('rgCol')?.generation,
+        };
+      }
+      pending.navigationRequested = true;
+      pending.requestNavigation();
+      this.allowPaneRender?.();
+      // The row surfaces already exist. Starting their write now guards
+      // against native feedback queued before this navigation.
+      const rowScroll = this.viewport?.scrollToCell({ y: cell.y });
+      await Promise.all([pending.ready, rowScroll]);
+      return;
+    }
+    await this.viewport?.scrollToCell(cell);
   }
 
   /**  Open editor for cell. */
@@ -954,6 +974,7 @@ export class RevoGridComponent {
     if (event.defaultPrevented) {
       return;
     }
+    this.pendingColumnFocusRestore = undefined;
     this.selectionStoreConnector?.clearAll();
   }
 
@@ -1200,6 +1221,17 @@ export class RevoGridComponent {
    * Part of extraElements and registerVNode methods
    */
   extraService?: HTMLRevogrExtraElement;
+  private pendingPaneRender?: {
+    ready: Promise<void>;
+    finish(scroll?: Promise<void>): void;
+    horizontal?: { coordinate: number; generation?: number };
+    navigationRequested?: boolean;
+    navigation: Promise<void>;
+    requestNavigation(): void;
+  };
+  private allowPaneRender?: () => void;
+  private layoutOnly = false;
+  private renderedLayoutOnly = false;
 
   columnProvider?: ColumnDataProvider;
   dataProvider?: DataProvider;
@@ -1213,7 +1245,10 @@ export class RevoGridComponent {
   orderService: OrdererService;
   selectionStoreConnector?: SelectionStoreConnector;
   scrollingService: GridScrollingService;
-  private pendingColumnFocusRestore?: PendingColumnFocusRestore;
+  private pendingColumnFocusRestore?: PendingColumnFocusRestore & {
+    originalCell: Cell;
+    preserveScroll?: boolean;
+  };
   private appliedThemeRowSize?: number;
   private pendingNormalizedTheme?: string;
   private themeStyles: Record<string, string> = {};
@@ -1262,6 +1297,23 @@ export class RevoGridComponent {
       return;
     }
     const columns = this.columnProvider.setColumns(beforeApplyEvent.detail);
+    if (
+      this.viewport &&
+      this.element.isConnected &&
+      !this.pendingPaneRender &&
+      this.columnProvider.stores.rgCol.store.get('items').length &&
+      !this.viewport.columns.some((pane) => pane.type === 'rgCol')
+    ) {
+      let finish!: (scroll?: Promise<void>) => void;
+      const ready = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      let requestNavigation!: () => void;
+      const navigation = new Promise<void>((resolve) => {
+        requestNavigation = resolve;
+      });
+      this.pendingPaneRender = { ready, finish, navigation, requestNavigation };
+    }
     if (focusToRestore) {
       this.pendingColumnFocusRestore = focusToRestore;
     }
@@ -1280,7 +1332,7 @@ export class RevoGridComponent {
    * Regression case: selecting a regular cell, then pinning that column left,
    * used to let the new pinned viewport reuse the old rgCol selection store.
    */
-  private getColumnFocusRestore(): PendingColumnFocusRestore | undefined {
+  private getColumnFocusRestore(): typeof this.pendingColumnFocusRestore {
     const focused = this.viewport?.getFocused();
     const prevStoreX = this.selectionStoreConnector?.focusedStore?.position.x;
     const prop = focused?.column?.prop;
@@ -1289,6 +1341,7 @@ export class RevoGridComponent {
     }
     return {
       prop,
+      originalCell: focused.cell,
       colType: focused.colType,
       colIndex: focused.cell.x,
       prevStoreX,
@@ -1310,6 +1363,11 @@ export class RevoGridComponent {
     if (!this.viewport || !this.columnProvider) {
       return;
     }
+    const focused = this.selectionStoreConnector?.focusedStore;
+    // Repartitioning can clear focus, but a newly selected cell wins.
+    if (focused && focused.cell !== pending.originalCell) {
+      return;
+    }
     const column =
       this.columnProvider.getColumnByProp(pending.prop)?.[0] ??
       getColumnByProp(this.columns, pending.prop);
@@ -1329,8 +1387,7 @@ export class RevoGridComponent {
     if (
       colType === pending.colType &&
       columnIndex === pending.colIndex &&
-      pending.prevStoreX ===
-        this.selectionStoreConnector?.focusedStore?.position.x
+      pending.prevStoreX === focused?.position.x
     ) {
       return;
     }
@@ -1338,6 +1395,25 @@ export class RevoGridComponent {
       x: columnIndex,
       y: pending.rowIndex,
     };
+    if (pending.preserveScroll) {
+      const focus = Array.from(
+        this.element.querySelectorAll('revogr-focus'),
+      ).find(
+        (pane) =>
+          pane.colType === colType &&
+          pane.rowType === pending.rowType &&
+          pane.closest('revo-grid') === this.element,
+      );
+      focus?.addEventListener(
+        'beforescrollintoview',
+        (event) => {
+          const current = focus.selectionStore.get('focus');
+          if (current?.x === cell.x && current.y === cell.y)
+            event.preventDefault();
+        },
+        { once: true },
+      );
+    }
     this.viewport.setFocus(colType, pending.rowType, cell, cell);
   }
 
@@ -1891,14 +1967,109 @@ export class RevoGridComponent {
   componentWillRender() {
     const event = this.beforegridrender.emit();
     if (event.defaultPrevented) {
+      this.layoutOnly = false;
       return false;
     }
-    return Promise.all(this.jobsBeforeRender);
+    const jobs = Promise.all(this.jobsBeforeRender);
+    const view = this.element.ownerDocument.defaultView;
+    if (!view || !this.jobsBeforeRender.length) {
+      this.layoutOnly = false;
+      return jobs;
+    }
+
+    // A job can start navigation even after this lifecycle hook has begun.
+    // Mount the scroll surfaces if the jobs are waiting for that pane.
+    let frame: number | undefined;
+    const pane = new Promise<boolean>((resolve) => {
+      this.allowPaneRender = () => {
+        frame ??= view.requestAnimationFrame(() => {
+          frame = undefined;
+          if (this.pendingPaneRender) resolve(true);
+        });
+      };
+    });
+    if (this.pendingPaneRender?.navigationRequested) this.allowPaneRender?.();
+    return Promise.race([jobs.then(() => false), pane])
+      .then(
+        (layoutOnly) => {
+          this.layoutOnly = layoutOnly;
+          if (layoutOnly) {
+            const renderData = () => forceUpdate(this);
+            void jobs.then(renderData, renderData);
+          }
+        },
+        (error) => {
+          this.layoutOnly = false;
+          throw error;
+        },
+      )
+      .finally(() => {
+        this.allowPaneRender = undefined;
+        if (frame !== undefined) view.cancelAnimationFrame(frame);
+      });
   }
 
   componentDidRender() {
+    if (
+      this.pendingPaneRender &&
+      !this.columnProvider?.stores.rgCol.store.get('items').length &&
+      !this.viewport?.columns.some((pane) => pane.type === 'rgCol')
+    ) {
+      this.finishPaneRender(true);
+    }
+    if (this.renderedLayoutOnly) return;
     this.restoreColumnFocusAfterRender();
     this.aftergridrender.emit();
+  }
+
+  private waitForDataJobs = async (jobs: Promise<unknown>) => {
+    const pending = this.pendingPaneRender;
+    if (!pending) {
+      await jobs;
+      return true;
+    }
+
+    // Data hooks can register jobs after the grid's own render gate runs.
+    // Keep those jobs live, and release the pane if a job needs its scroll.
+    const ready = await Promise.race([
+      jobs.then(() => true),
+      pending.navigation.then(() => false),
+    ]);
+    if (!ready) {
+      this.renderedLayoutOnly = true;
+      // The next render must remove the pane's job gate from the data props.
+      void Promise.allSettled([jobs, pending.ready]).then(() =>
+        forceUpdate(this),
+      );
+    }
+    return ready;
+  };
+
+  private finishPaneRender(rendered: boolean) {
+    const pending = this.pendingPaneRender;
+    this.pendingPaneRender = undefined;
+    if (!pending) return;
+    if (!rendered) {
+      pending.finish();
+      return;
+    }
+    if (this.renderedLayoutOnly && this.pendingColumnFocusRestore) {
+      this.pendingColumnFocusRestore.preserveScroll = true;
+    }
+    const x = pending.horizontal;
+    const cell: Partial<Cell> = {};
+    if (x) {
+      const horizontal = this.scrollingService.getScrollIntent('rgCol');
+      cell.x =
+        x.generation === horizontal?.generation
+          ? x.coordinate
+          : horizontal?.coordinate;
+    }
+    cell.y =
+      this.scrollingService.getScrollIntent('rgRow')?.coordinate ??
+      this.viewportProvider?.stores.rgRow.lastCoordinate ??
+      0;
+    pending.finish(this.viewport?.scrollToCell(cell));
   }
 
   render() {
@@ -1911,6 +2082,10 @@ export class RevoGridComponent {
     ) {
       return;
     }
+    this.renderedLayoutOnly = this.layoutOnly;
+    const waitForDataJobs = this.pendingPaneRender
+      ? this.waitForDataJobs
+      : undefined;
     const contentHeight =
       this.dimensionProvider.stores['rgRow'].store.get('realSize');
     const wcag = this.pluginService.getByClass(WCAGPlugin);
@@ -1959,6 +2134,8 @@ export class RevoGridComponent {
           dataPorts={anyView.dataPorts}
           headerProp={anyView.headerProp}
           jobsBeforeRender={this.jobsBeforeRender}
+          waitForJobs={waitForDataJobs}
+          layoutOnly={this.layoutOnly}
           rowHeaderColumn={
             typeof this.rowHeaders === 'object' ? this.rowHeaders : undefined
           }
@@ -1995,6 +2172,7 @@ export class RevoGridComponent {
         <revogr-header
           {...headerProperties}
           {...wcag?.ownership.paneProps(view.type)}
+          layoutOnly={this.layoutOnly}
           slot={HEADER_SLOT}
         />,
       ];
@@ -2042,7 +2220,9 @@ export class RevoGridComponent {
               rowClass={this.rowClass}
               rowSelectionStore={data.rowSelectionStore}
               additionalData={this.additionalData}
+              layoutOnly={this.layoutOnly}
               jobsBeforeRender={this.jobsBeforeRender}
+              waitForJobs={waitForDataJobs}
               slot={DATA_SLOT}
             >
               <slot name={`data-${view.type}-${data.type}`} />
@@ -2075,10 +2255,34 @@ export class RevoGridComponent {
         <revogr-viewport-scroll
           {...view.prop}
           accessible={accessible}
+          onResizeviewport={(event) => {
+            if (event.target !== event.currentTarget) return;
+            view.prop.onResizeviewport?.(event);
+            const pending = this.pendingPaneRender;
+            if (
+              pending &&
+              view.type === 'rgCol' &&
+              event.detail.dimension === 'rgRow'
+            ) {
+              // Let native scroll events from the measurement deliver their
+              // intent before synchronizing the newly mounted pane.
+              requestAnimationFrame(() => {
+                if (this.pendingPaneRender === pending)
+                  this.finishPaneRender(true);
+              });
+            }
+          }}
           ref={(el) =>
             this.scrollingService.registerElement(el, `${view.prop.key}`)
           }
           onScrollviewport={(e) => {
+            if (
+              this.pendingPaneRender &&
+              view.type === 'rgCol' &&
+              e.detail.dimension === 'rgRow' &&
+              getResizeScrollFeedback(e.detail) === 'initial'
+            )
+              return;
             void this.scrollingService.proxyScroll(
               e.detail,
               `${view.prop.key}`,
@@ -2174,6 +2378,7 @@ export class RevoGridComponent {
   }
 
   disconnectedCallback() {
+    this.finishPaneRender(false);
     // Remove all plugins, to avoid memory leaks
     // and unexpected behaviour when the component is removed
     this.removePlugins();

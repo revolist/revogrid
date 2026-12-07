@@ -82,7 +82,7 @@ export class RevogrScrollVirtual {
       return;
     }
     this.localScrollTimer.latestScrollUpdate(e.dimension);
-    this.localScrollService?.setScroll(e);
+    await this.localScrollService?.setScroll(e);
     if (e.coordinate) {
       this.autohideScrollPlugin.checkScroll({
         scrollSize: this.scrollSize,
@@ -116,6 +116,15 @@ export class RevogrScrollVirtual {
     );
     this.localScrollService = new LocalScrollService({
       runScroll: (e) => this.scrollVirtual.emit(e),
+      readScrollPosition: (dimension) =>
+        dimension === 'rgRow'
+          ? this.element.scrollTop
+          : this.element.scrollLeft,
+      readScrollLimit: (dimension) =>
+        dimension === 'rgRow'
+          ? this.element.scrollHeight - this.element.clientHeight
+          : this.element.scrollWidth - this.element.clientWidth,
+      prepareHorizontalScroll: () => this.updateScrollSize(),
       applyScroll: (e) => {
         const type = e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
         const coordinate = applyScrollCoordinate(
@@ -319,8 +328,10 @@ export class RevogrScrollVirtual {
     const setScroll = () => {
       this.localScrollService?.scroll(target[type] || 0, this.dimension);
     };
-    // apply after throttling
-    if (this.localScrollTimer.isReady(this.dimension, target[type])) {
+    if (
+      this.localScrollTimer.isReady(this.dimension, target[type]) ||
+      this.localScrollService?.hasPendingScroll(this.dimension)
+    ) {
       setScroll();
     } else {
       this.localScrollTimer.throttleLastScrollUpdate(
