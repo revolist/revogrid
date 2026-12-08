@@ -1,4 +1,5 @@
 import {
+  gatherGroup,
   getColumns,
   type ColumnData,
   type ColumnGrouping,
@@ -145,15 +146,35 @@ describe('column grouping', () => {
       ]);
     });
 
-    it('does not alias the arrays of the gathered child collection', () => {
-      const collection = getColumns([
-        { name: 'A', children: [{ prop: 'value', name: 'a' }] },
-      ]);
-      const [column] = collection.columns.rgCol;
+    it('merges into res without aliasing the child collection', () => {
+      const res = getColumns([{ prop: 'value', name: 'plain' }]);
+      const child = getColumns([{ prop: 'value', name: 'grouped' }], 1);
+      const resIndex = res.columnByProp;
 
-      expect(collection.columnByProp.value).toEqual([column]);
-      expect(collection.columnByProp.value[0]).toBe(column);
+      const merged = gatherGroup(res, { name: 'G', children: [] }, child);
+
+      expect(merged).toBe(res);
+      expect(merged.columnByProp).toBe(resIndex);
+      expect(ownerOf(merged.columnByProp.value)).toEqual(['plain', 'grouped']);
+      expect(merged.columnByProp.value).not.toBe(child.columnByProp.value);
+      expect(ownerOf(child.columnByProp.value)).toEqual(['grouped']);
     });
+
+    it.each(['constructor', 'toString', 'hasOwnProperty'])(
+      'indexes a column whose prop is the inherited key %s',
+      (prop) => {
+        const collection = getColumns([
+          { prop, name: 'plain' },
+          { name: 'G', children: [{ prop, name: 'grouped' }] },
+        ]);
+
+        expect(Object.hasOwn(collection.columnByProp, prop)).toBe(true);
+        expect(ownerOf(collection.columnByProp[prop])).toEqual([
+          'plain',
+          'grouped',
+        ]);
+      },
+    );
   });
 
   it('collects sorted grouped columns; the last declared duplicate wins', () => {

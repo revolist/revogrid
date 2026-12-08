@@ -160,10 +160,7 @@ export function getColumns(
         res.sort[regularColumn.prop] = regularColumn;
       }
       // it's possible that some columns have same prop, but better to avoid it
-      if (!res.columnByProp[regularColumn.prop]) {
-        res.columnByProp[regularColumn.prop] = [];
-      }
-      res.columnByProp[regularColumn.prop].push(regularColumn);
+      columnsWithProp(res.columnByProp, regularColumn.prop).push(regularColumn);
 
       // trigger setup hook if present
       regularColumn.beforeSetup?.(regularColumn);
@@ -171,6 +168,20 @@ export function getColumns(
     },
     collection,
   );
+}
+
+/**
+ * Own entry of the prop index. A plain lookup would return inherited members
+ * for props such as `constructor` or `toString`.
+ */
+function columnsWithProp(
+  columnByProp: ColumnCollection['columnByProp'],
+  prop: ColumnProp,
+) {
+  if (!Object.hasOwn(columnByProp, prop)) {
+    columnByProp[prop] = [];
+  }
+  return columnByProp[prop];
 }
 
 /**
@@ -249,7 +260,10 @@ export function gatherGroup<T extends ColumnCollection>(
   const columnByProp = (res.columnByProp ??= {});
   for (const prop in collection.columnByProp) {
     // A prop can repeat across groups; keep every column in declaration order.
-    appendAll((columnByProp[prop] ??= []), collection.columnByProp[prop]);
+    appendAll(
+      columnsWithProp(columnByProp, prop),
+      collection.columnByProp[prop],
+    );
   }
   return res;
 }
