@@ -1,4 +1,5 @@
 import {
+  Build,
   Component,
   Element as StencilElement,
   Event,
@@ -9,14 +10,13 @@ import {
   Prop,
 } from '@stencil/core';
 import LocalScrollService, {
+  applyScrollCoordinate,
   getContentSize,
 } from '../../services/local.scroll.service';
-import type {
-  DimensionType,
-  ViewPortScrollEvent,
-} from '@type';
+import type { DimensionType, ViewPortScrollEvent } from '@type';
 import { AutohideScrollPlugin } from './autohide-scroll.plugin';
 import { LocalScrollTimer } from '../../services/local.scroll.timer';
+import type { DimensionStore } from '@store';
 import { getScrollbarSize } from '../../utils';
 
 /**
@@ -33,9 +33,18 @@ export class RevogrScrollVirtual {
   @Prop() dimension: DimensionType = 'rgRow';
 
   /**
-   * Dimensions
+   * Content size for scrollbars without a dimension store.
    */
-  @Prop() realSize!: number;
+  @Prop() realSize = 0;
+
+  /** Grid-owned size source, updated before component rendering. */
+  @Prop() dimensionStore?: DimensionStore['store'];
+
+  private stopSizeSync?: () => void;
+
+  private get contentSize() {
+    return this.dimensionStore?.get('realSize') ?? this.realSize;
+  }
 
   /**
    * Virtual size
@@ -58,6 +67,14 @@ export class RevogrScrollVirtual {
   private scrollSize = 0;
   private localScrollService: LocalScrollService;
   private localScrollTimer: LocalScrollTimer;
+  private resizeObserver?: ResizeObserver;
+  private observedViewportElements: Element[] = [];
+  private overlayDrag?: {
+    pointerId: number;
+    position: number;
+    scrollOffset: number;
+    scale: number;
+  };
 
   @Method()
   async setScroll(e: ViewPortScrollEvent): Promise<void> {
@@ -69,7 +86,7 @@ export class RevogrScrollVirtual {
     if (e.coordinate) {
       this.autohideScrollPlugin.checkScroll({
         scrollSize: this.scrollSize,
-        contentSize: this.realSize,
+        contentSize: this.contentSize,
         virtualSize: this.virtualSize,
       });
     }
@@ -81,15 +98,13 @@ export class RevogrScrollVirtual {
   @Method()
   async changeScroll(e: ViewPortScrollEvent): Promise<ViewPortScrollEvent> {
     if (e.delta) {
-      switch (e.dimension) {
-        case 'rgCol':
-          e.coordinate = this.element.scrollLeft + e.delta;
-          break;
-        case 'rgRow':
-          e.coordinate = this.element.scrollTop + e.delta;
-          break;
-      }
-      this.setScroll(e);
+      const scrollProperty =
+        e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
+      const currentPhysicalCoordinate = this.element[scrollProperty];
+      return this.localScrollService.setScrollByDelta(
+        e,
+        currentPhysicalCoordinate,
+      );
     }
     return e;
   }
@@ -100,17 +115,43 @@ export class RevogrScrollVirtual {
       'ontouchstart' in document.documentElement ? 0 : 10,
     );
     this.localScrollService = new LocalScrollService({
-      runScroll: e => this.scrollVirtual.emit(e),
-      applyScroll: e => {
-        this.localScrollTimer.setCoordinate(e);
+      runScroll: (e) => this.scrollVirtual.emit(e),
+      applyScroll: (e) => {
         const type = e.dimension === 'rgRow' ? 'scrollTop' : 'scrollLeft';
-        // this will trigger on scroll event
-        this.element[type] = e.coordinate;
+        const coordinate = applyScrollCoordinate(
+          this.element,
+          type,
+          e.coordinate,
+        );
+        this.localScrollTimer.setCoordinate({ ...e, coordinate });
+        return coordinate;
       },
     });
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.updateScrollSize());
+      this.resizeObserver.observe(this.element);
+    }
+    let sizeSyncQueued = false;
+    const stopSizeSync = this.dimensionStore?.onChange('realSize', () => {
+      if (sizeSyncQueued) return;
+      sizeSyncQueued = true;
+      // Column replacement resets and restores realSize synchronously. Apply
+      // only the settled size before paint so the browser cannot clamp scroll.
+      queueMicrotask(() => {
+        sizeSyncQueued = false;
+        if (this.stopSizeSync === stopSizeSync) this.updateScrollSize();
+      });
+    });
+    this.stopSizeSync = stopSizeSync;
   }
 
   disconnectedCallback() {
+    this.stopSizeSync?.();
+    this.stopSizeSync = undefined;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = undefined;
+    this.observedViewportElements = [];
+    this.overlayDrag = undefined;
     this.autohideScrollPlugin.clear();
   }
 
@@ -118,24 +159,151 @@ export class RevogrScrollVirtual {
     this.scrollSize = getScrollbarSize(document);
   }
 
+  private getContentViewport() {
+    // Server rendering has no layout to measure.
+    if (!Build.isBrowser) return null;
+    const grid = this.element.closest('revo-grid');
+    // Slotted content (including wrapped scrollbars) belongs to an external
+    // owner. Do not replace its supplied size with the grid's main viewport.
+    const slotted = this.element.closest('[slot]');
+    if (slotted && slotted !== grid && grid?.contains(slotted)) return null;
+    // The cached clientSize is updated by a throttled ResizeObserver. Measure
+    // only this grid's viewport, excluding pinned areas and nested grids.
+    const viewports = grid?.querySelector(
+      ':scope > .main-viewport > .viewports',
+    );
+    const viewport =
+      viewports?.querySelector(':scope > revogr-viewport-scroll.rgCol') ??
+      viewports?.querySelector(':scope > revogr-viewport-scroll');
+    return viewport;
+  }
+
+  private getViewportSize() {
+    const viewport = this.getContentViewport();
+    if (!viewport) return this.virtualSize || this.clientSize;
+    if (this.dimension === 'rgCol') return viewport.clientWidth;
+    // The body may still reflect the previous source while child components
+    // render. Measure available space, excluding headers and pinned rows,
+    // instead of the body's temporarily shrunken content height.
+    const header = viewport.querySelector(
+      '.inner-content-table > .header-wrapper',
+    );
+    const footer = viewport.querySelector(
+      '.inner-content-table > .footer-wrapper',
+    );
+    return Math.max(
+      0,
+      viewport.clientHeight -
+        (header?.clientHeight ?? 0) -
+        (footer?.clientHeight ?? 0),
+    );
+  }
+
   componentDidRender() {
-    let scrollSize = 0;
-    if (this.dimension === 'rgRow') {
-      scrollSize = this.element.scrollHeight > this.element.clientHeight ? this.scrollSize : 0;
-      this.element.style.minWidth = `${scrollSize}px`;
-    } else {
-      scrollSize = this.element.scrollWidth > this.element.clientWidth ? this.scrollSize : 0;
-      this.element.style.minHeight = `${scrollSize}px`;
+    const viewport = this.getContentViewport();
+    const elements: Element[] = viewport ? [viewport] : [];
+    if (viewport && this.dimension === 'rgRow') {
+      // Header/pinned-row heights can change without resizing either host.
+      for (const area of ['header', 'footer']) {
+        const wrapper = viewport.querySelector(
+          `.inner-content-table > .${area}-wrapper`,
+        );
+        if (wrapper) elements.push(wrapper);
+      }
     }
-    this.autohideScrollPlugin.setScrollSize(scrollSize);
+    for (const element of this.observedViewportElements) {
+      if (!elements.includes(element)) this.resizeObserver?.unobserve(element);
+    }
+    for (const element of elements) {
+      if (!this.observedViewportElements.includes(element))
+        this.resizeObserver?.observe(element);
+    }
+    this.observedViewportElements = elements;
+    this.updateScrollSize();
+  }
+
+  private updateScrollSize() {
+    const vertical = this.dimension === 'rgRow';
+    const clientSize = vertical ? 'clientHeight' : 'clientWidth';
+    const scrollExtent = vertical ? 'scrollHeight' : 'scrollWidth';
+    const minSize = vertical ? 'minWidth' : 'minHeight';
+    // A host resize can happen before Stencil renders new dimension props. Sync
+    // the spacer before paint as well as after render, rather than adding a frame
+    // of overflow while waiting for another component update.
+    const content = this.element.firstElementChild as HTMLElement | null;
+    if (content) {
+      const property = vertical ? 'height' : 'width';
+      content.style[property] = this.getSpacerSize();
+    }
+    const hasScroll = this.element[scrollExtent] > this.element[clientSize];
+    const scrollSize = hasScroll ? this.scrollSize : 0;
+    this.element.style[minSize] = scrollSize ? `${scrollSize}px` : '';
+    this.autohideScrollPlugin.setScrollSize(scrollSize, hasScroll);
     this.localScrollService.setParams(
       {
-        contentSize: this.realSize,
-        clientSize: this.dimension === 'rgRow' ?  this.element.clientHeight : this.element.clientWidth,
-        virtualSize: this.clientSize,
+        contentSize: this.contentSize,
+        clientSize: this.element[clientSize],
+        virtualSize: this.getViewportSize(),
       },
       this.dimension,
     );
+  }
+
+  private getSpacerSize() {
+    const clientSize =
+      this.dimension === 'rgRow'
+        ? this.element.clientHeight
+        : this.element.clientWidth;
+    const viewportSize = this.getViewportSize();
+    // clientWidth/clientHeight round fractional boxes up. A pixel spacer can
+    // therefore overflow even when content fits; percentages retain the exact
+    // available space without changing the mapping for real scroll ranges.
+    if (this.contentSize <= (viewportSize || clientSize)) return '100%';
+    return `${getContentSize(this.contentSize, clientSize, viewportSize)}px`;
+  }
+
+  private startOverlayDrag(event: PointerEvent) {
+    const element = this.element;
+    if (
+      (event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
+      !event.isPrimary ||
+      event.button !== 0 ||
+      !element.hasAttribute('scrollable')
+    ) {
+      return;
+    }
+
+    const vertical = this.dimension === 'rgRow';
+    const trackSize = vertical ? element.clientHeight : element.clientWidth;
+    if (!trackSize) return;
+
+    // Handle presses delivered to the overlay strip. The browser still handles
+    // presses on its native scrollbar directly.
+    element.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    this.overlayDrag = {
+      pointerId: event.pointerId,
+      position: vertical ? event.clientY : event.clientX,
+      scrollOffset: vertical ? element.scrollTop : element.scrollLeft,
+      scale:
+        (vertical ? element.scrollHeight : element.scrollWidth) / trackSize,
+    };
+  }
+
+  private moveOverlayDrag(event: PointerEvent) {
+    const drag = this.overlayDrag;
+    if (
+      drag?.pointerId !== event.pointerId ||
+      !this.element.hasAttribute('scrollable')
+    ) {
+      return;
+    }
+
+    const vertical = this.dimension === 'rgRow';
+    const position = vertical ? event.clientY : event.clientX;
+    // Let the browser clamp the physical offset and emit the normal scroll event.
+    this.element[vertical ? 'scrollTop' : 'scrollLeft'] =
+      drag.scrollOffset + (position - drag.position) * drag.scale;
   }
 
   onScroll(e: MouseEvent) {
@@ -155,21 +323,28 @@ export class RevogrScrollVirtual {
     if (this.localScrollTimer.isReady(this.dimension, target[type])) {
       setScroll();
     } else {
-      this.localScrollTimer.throttleLastScrollUpdate(this.dimension, target[type] || 0, () => setScroll());
+      this.localScrollTimer.throttleLastScrollUpdate(
+        this.dimension,
+        target[type] || 0,
+        () => setScroll(),
+      );
     }
   }
 
   render() {
-    const size = getContentSize(
-      this.realSize,
-      this.dimension === 'rgRow' ?  this.element.clientHeight : this.element.clientWidth,
-      this.clientSize, // content viewport size
-    );
+    const size = this.getSpacerSize();
     return (
-      <Host onScroll={(e: MouseEvent) => this.onScroll(e)}>
+      <Host
+        onScroll={(e: MouseEvent) => this.onScroll(e)}
+        onPointerDown={(event: PointerEvent) => this.startOverlayDrag(event)}
+        onPointerMove={(event: PointerEvent) => this.moveOverlayDrag(event)}
+        onLostPointerCapture={() => {
+          this.overlayDrag = undefined;
+        }}
+      >
         <div
           style={{
-            [this.dimension === 'rgRow' ? 'height' : 'width']: `${size}px`,
+            [this.dimension === 'rgRow' ? 'height' : 'width']: size,
           }}
         />
       </Host>

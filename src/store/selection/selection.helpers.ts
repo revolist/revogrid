@@ -36,7 +36,10 @@ export function cropCellToMax(cell: Cell, lastCell: Cell): Cell {
   return croppedCell;
 }
 
-export function getRange(start?: Cell | null, end?: Cell | null): RangeArea | null {
+export function getRange(
+  start?: Cell | null,
+  end?: Cell | null,
+): RangeArea | null {
   return start && end
     ? {
         x: Math.min(start.x, end.x),

@@ -1,6 +1,14 @@
-import { generateHeader, generateHeaderByCount } from '../src/utils/header.utils';
+import {
+  generateHeader,
+  generateHeaderByCount,
+} from '../src/utils/header.utils';
 import { calculateRowHeaderSize } from '../src/utils/row-header-utils';
-import { range, findPositionInArray, pushSorted, mergeSortedArray } from '../src/utils';
+import {
+  range,
+  findPositionInArray,
+  pushSorted,
+  mergeSortedArray,
+} from '../src/utils';
 
 // ---------------------------------------------------------------------------
 // generateHeader
@@ -112,6 +120,25 @@ describe('findPositionInArray', () => {
 describe('pushSorted', () => {
   const numCompare = (a: number, b: number) => a - b;
 
+  it.each<[number, number[]]>([
+    [0, [0, 1, 3, 5]],
+    [2, [1, 2, 3, 5]],
+    [4, [1, 3, 4, 5]],
+    [6, [1, 3, 5, 6]],
+  ])('inserts missing value %s at its decoded position', (value, expected) => {
+    const arr = [1, 3, 5];
+    expect(pushSorted(arr, value, numCompare)).toBe(arr);
+    expect(arr).toEqual(expected);
+  });
+
+  it('honors a descending comparator for object values', () => {
+    const arr = [{ score: 5 }, { score: 1 }];
+    const inserted = { score: 3 };
+    pushSorted(arr, inserted, (a, b) => b.score - a.score);
+    expect(arr.map((item) => item.score)).toEqual([5, 3, 1]);
+    expect(arr[1]).toBe(inserted);
+  });
+
   it('[] + insert 5 → [5]', () => {
     const arr: number[] = [];
     pushSorted(arr, 5, numCompare);
@@ -121,7 +148,7 @@ describe('pushSorted', () => {
   it('[1,3,5] + insert duplicate 3 → array length grows to 4 with two 3s', () => {
     const arr = [1, 3, 5];
     pushSorted(arr, 3, numCompare);
-    expect(arr.filter(v => v === 3)).toHaveLength(2);
+    expect(arr.filter((v) => v === 3)).toHaveLength(2);
     expect(arr).toHaveLength(4);
   });
 });
@@ -152,6 +179,6 @@ describe('mergeSortedArray', () => {
       [{ v: 2 }, { v: 4 }],
       (a, b) => a.v < b.v,
     );
-    expect(result.map(r => r.v)).toEqual([1, 2, 3, 4]);
+    expect(result.map((r) => r.v)).toEqual([1, 2, 3, 4]);
   });
 });

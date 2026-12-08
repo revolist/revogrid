@@ -11,6 +11,7 @@ export class PluginService implements PluginServiceBase {
    * Define plugins collection
    */
   internalPlugins: PluginBaseComponent[] = [];
+  private readonly pluginsByName = new Map<string, PluginBaseComponent>();
 
   /**
    * Get all plugins
@@ -23,7 +24,14 @@ export class PluginService implements PluginServiceBase {
    * Add plugin to collection
    */
   add(plugin: PluginBaseComponent) {
+    const name = plugin.name?.toLowerCase();
+    const existing = name !== undefined ? this.pluginsByName.get(name) : undefined;
+    if (existing) {
+      if (existing !== plugin) plugin.destroy?.();
+      throw new Error(`A plugin named "${plugin.name}" is already registered`);
+    }
     this.internalPlugins.push(plugin);
+    if (name !== undefined) this.pluginsByName.set(name, plugin);
   }
 
   /**
@@ -41,26 +49,23 @@ export class PluginService implements PluginServiceBase {
 
     // Step 1: Identify plugins to remove, compare new and old plugins
     const pluginsToRemove =
-      prevPlugins?.filter(
-        prevPlugin => !plugins.some(userPlugin => userPlugin === prevPlugin),
-      ) || [];
+      prevPlugins?.filter((prevPlugin) => !plugins.includes(prevPlugin)) || [];
 
     // Step 2: Remove old plugins
-    pluginsToRemove.forEach(plugin => {
+    pluginsToRemove.forEach((plugin) => {
       const index = this.internalPlugins.findIndex(
-        createdPlugin => createdPlugin instanceof plugin,
+        (createdPlugin) => createdPlugin instanceof plugin,
       );
       if (index !== -1) {
-        this.internalPlugins[index].destroy?.();
-        this.internalPlugins.splice(index, 1); // Remove the plugin
+        this.remove(this.internalPlugins[index]);
       }
     });
 
     // Step 3: Register user plugins
-    plugins?.forEach(userPlugin => {
+    plugins?.forEach((userPlugin) => {
       // check if plugin already exists, if so, skip
-      const existingPlugin = this.internalPlugins.find(
-        createdPlugin => createdPlugin instanceof userPlugin,
+      const existingPlugin = this.internalPlugins.some(
+        (createdPlugin) => createdPlugin instanceof userPlugin,
       );
       if (existingPlugin) {
         return;
@@ -69,13 +74,17 @@ export class PluginService implements PluginServiceBase {
     });
   }
 
+  getByName(name: string): PluginBaseComponent | undefined {
+    return this.pluginsByName.get(name.toLowerCase());
+  }
+
   /**
    * Get plugin by class
    */
   getByClass<T extends PluginBaseComponent>(
     pluginClass: new (...args: any[]) => T,
   ): T | undefined {
-    return this.internalPlugins.find(p => p instanceof pluginClass) as
+    return this.internalPlugins.find((p) => p instanceof pluginClass) as
       | T
       | undefined;
   }
@@ -88,6 +97,7 @@ export class PluginService implements PluginServiceBase {
     if (index > -1) {
       this.internalPlugins[index].destroy?.();
       this.internalPlugins.splice(index, 1);
+      if (plugin.name !== undefined) this.pluginsByName.delete(plugin.name.toLowerCase());
     }
   }
 
@@ -96,7 +106,8 @@ export class PluginService implements PluginServiceBase {
    */
 
   destroy() {
-    this.internalPlugins.forEach(p => p.destroy?.());
+    this.internalPlugins.forEach((p) => p.destroy?.());
     this.internalPlugins = [];
+    this.pluginsByName.clear();
   }
 }

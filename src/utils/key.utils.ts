@@ -1,7 +1,6 @@
 import KeyCodesEnum, { codesLetter, keyValues } from './key.codes';
 import OsPlatform from './platform';
 
-
 export function isMetaKey(code: number): boolean {
   const keys: KeyCodesEnum[] = [
     KeyCodesEnum.ARROW_DOWN,
@@ -75,26 +74,59 @@ export function isEnterKeyValue(key: string): boolean {
 }
 
 export function isCut(event: KeyboardEvent): boolean {
-  return (
-    (event.ctrlKey && event.code === 'KeyX') || // Ctrl + X on Windows
-    (event.metaKey && event.code === 'KeyX')
-  ); // Cmd + X on Mac
+  return isClipboardShortcut(event, 'x', codesLetter.X);
 }
 export function isCopy(event: KeyboardEvent): boolean {
-  return (
-    (event.ctrlKey && event.code === 'KeyC') || // Ctrl + C on Windows
-    (event.metaKey && event.code === 'KeyC')
-  ); // Cmd + C on Mac
+  return isClipboardShortcut(event, 'c', codesLetter.C);
 }
 export function isPaste(event: KeyboardEvent): boolean {
+  return isClipboardShortcut(event, 'v', codesLetter.V);
+}
+
+function isClipboardShortcut(
+  event: KeyboardEvent,
+  key: string,
+  code: codesLetter,
+): boolean {
+  if (!isShortcutModifier(event)) {
+    return false;
+  }
+
+  // Keep physical shortcuts for non-Latin letters while honoring remapped Latin keys.
   return (
-    (event.ctrlKey && event.code === 'KeyV') || // Ctrl + V on Windows
-    (event.metaKey && event.code === 'KeyV')
-  ); // Cmd + V on Mac
+    event.key.toLowerCase() === key ||
+    (event.code === code &&
+      /^\p{Letter}$/u.test(event.key) &&
+      !/^\p{Script=Latin}$/u.test(event.key))
+  );
 }
 export function isAll(event: KeyboardEvent): boolean {
   return (
     (event.ctrlKey && event.code === 'KeyA') || // Ctrl + A on Windows
     (event.metaKey && event.code === 'KeyA')
   ); // Cmd + A on Mac
+}
+
+/**
+ * Returns true when a keyboard event represents a shortcut modifier that
+ * should not start cell editing from printable `event.key` input.
+ *
+ * AltGr is intentionally excluded because many Windows/Linux layouts expose
+ * printable AltGr characters as Ctrl+Alt key events.
+ */
+export function isShortcutModifier(event: KeyboardEvent): boolean {
+  if (event.getModifierState?.('AltGraph')) {
+    return false;
+  }
+
+  if (
+    event.ctrlKey &&
+    event.altKey &&
+    !event.metaKey &&
+    event.key.length === 1
+  ) {
+    return false;
+  }
+
+  return event.ctrlKey || event.metaKey;
 }

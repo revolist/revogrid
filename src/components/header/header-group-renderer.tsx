@@ -6,17 +6,27 @@ import { HEADER_CLASS, MIN_COL_SIZE } from '../../utils/consts';
 import { HeaderCellRenderer } from './header-cell-renderer';
 
 export type HeaderGroupRendererProps = {
+  level: number;
   start: number;
   end: number;
   group: Group;
   providers: ProvidersColumns;
   additionalData: any;
   canResize?: boolean;
+  renderOffset?: number;
   onResize?(e: ResizeEvent): void;
 } & Partial<Pick<ResizeProps, 'active'>>;
 
-const HeaderGroupRenderer = (p: HeaderGroupRendererProps): ReturnType<typeof h> => {
-  const groupProps: CellProps & Partial<ResizeProps> = {
+type KeyedGroupCellProps = CellProps &
+  Partial<ResizeProps> & {
+    key: string;
+  };
+
+const HeaderGroupRenderer = (
+  p: HeaderGroupRendererProps & { accessible?: boolean },
+): ReturnType<typeof h> => {
+  const groupProps: KeyedGroupCellProps = {
+    key: `${p.group.name}-${p.group.indexes.join('-')}`,
     canResize: p.canResize,
     minWidth: p.group.indexes.length * MIN_COL_SIZE,
     maxWidth: 0,
@@ -26,13 +36,14 @@ const HeaderGroupRenderer = (p: HeaderGroupRendererProps): ReturnType<typeof h> 
       [HEADER_CLASS]: true,
     },
     style: {
-      transform: `translateX(${p.start}px)`,
+      transform: `translateX(${p.start - (p.renderOffset || 0)}px)`,
       width: `${p.end - p.start}px`,
     },
     onResize: p.onResize,
   };
   return (
     <HeaderCellRenderer
+      accessible={p.accessible}
       data={{
         ...p.group,
         prop: '',

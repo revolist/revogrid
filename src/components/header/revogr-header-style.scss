@@ -23,6 +23,7 @@ revogr-header {
     height: 100%;
     z-index: 1;
     display: flex;
+    text-align: var(--rg-theme-header-text-align, center);
 
     &.align-center {
       text-align: center;
@@ -37,36 +38,85 @@ revogr-header {
       cursor: pointer;
     }
 
-    i {
-      &.asc,
-      &.desc {
-        &:after {
-          font-size: 13px;
+    &[data-rg-header-cell].sortable:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .sort-indicator {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 1px;
+
+      i {
+        &.asc,
+        &.desc {
+          &:after {
+            font-size: 13px;
+          }
+        }
+        &.asc {
+          &:after {
+            content: '↑';
+          }
+        }
+        &.desc {
+          &:after {
+            content: '↓';
+          }
         }
       }
-      &.asc {
-        &:after {
-          content: '↑';
-        }
-      }
-      &.desc {
-        &:after {
-          content: '↓';
-        }
+
+      .sort-order-index {
+        font-size: 10px;
+        line-height: 1;
+        top: 0;
       }
     }
     &.active {
       z-index: 10;
 
       .resizable {
-        background-color: deepskyblue;
+        background-color: var(--rg-theme-header-resize-hover);
       }
     }
     .header-content {
+      position: absolute;
+      z-index: 0;
+      inset: 0;
+      box-sizing: border-box;
+      padding: inherit;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       flex-grow: 1;
+    }
+    .header-controls {
+      position: absolute;
+      top: 0;
+      right: 1px;
+      bottom: 1px;
+      min-width: 15px;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+    }
+    // Active controls participate in layout so arrows, sorting ranks and
+    // revealed filters reserve their actual width instead of covering text.
+    &.asc,
+    &.desc {
+      .header-content {
+        position: relative;
+        inset: auto;
+        min-width: 0;
+        flex: 1 1 0;
+      }
+
+      .header-controls {
+        position: static;
+        flex: 0 0 auto;
+        margin-inline-end: 1px;
+      }
     }
     .resizable {
       display: block;
@@ -75,7 +125,7 @@ revogr-header {
       touch-action: none;
       user-select: none;
       &:hover {
-        background-color: deepskyblue;
+        background-color: var(--rg-theme-header-resize-hover);
       }
     }
     $size: 6px;

@@ -34,9 +34,11 @@ export async function expectFocusedCell(
   page: E2EPage,
   cell: { x: number; y: number },
 ): Promise<void> {
-  await expect.poll(() => getFocused(page)).toMatchObject({
-    cell,
-  });
+  await expect
+    .poll(() => getFocused(page))
+    .toMatchObject({
+      cell,
+    });
   await expect(page.locator(SELECTORS.focusedCell)).toBeVisible();
 }
 

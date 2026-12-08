@@ -1,22 +1,34 @@
-import { LogicFunction, LogicFunctionExtraParam, LogicFunctionParam } from '../../filter.types';
+import { getFilterValue } from '../value';
+import {
+  LogicFunction,
+  LogicFunctionExtraParam,
+  LogicFunctionParam,
+} from '../../filter.types';
 
-const contains: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctionExtraParam) => {
+const contains: LogicFunction = (
+  value: LogicFunctionParam,
+  extra?: LogicFunctionExtraParam,
+) => {
   if (!extra) {
     return true;
   }
-  if (!value) {
+  if (value === null || value === undefined || value === '') {
     return false;
   }
   if (extra) {
-    if (typeof value !== 'string') {
-      value = JSON.stringify(value);
-    }
-    return value.toLocaleLowerCase().indexOf(extra.toString().toLowerCase()) > -1;
+    const text = getFilterValue(value);
+    return (
+      text !== undefined &&
+      text.toLocaleLowerCase().includes(extra.toString().toLocaleLowerCase())
+    );
   }
   return true;
 };
 
-export const notContains: LogicFunction = (value: LogicFunctionParam, extra?: LogicFunctionExtraParam) => {
+export const notContains: LogicFunction = (
+  value: LogicFunctionParam,
+  extra?: LogicFunctionExtraParam,
+) => {
   return !contains(value, extra);
 };
 notContains.extra = 'input';

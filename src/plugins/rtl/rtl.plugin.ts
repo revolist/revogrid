@@ -4,17 +4,14 @@ import { type ColumnCollection } from '../../utils/column.utils';
 
 /**
  * RTL (Right-to-Left) Plugin for RevoGrid
- * 
+ *
  * This plugin handles RTL transformation by subscribing to the beforecolumnsset event
  * and applying column order reversal when RTL mode is enabled.
  */
 export class RTLPlugin extends BasePlugin {
   private isRTLEnabled = false;
 
-  constructor(
-    revogrid: HTMLRevoGridElement,
-    providers: PluginProviders,
-  ) {
+  constructor(revogrid: HTMLRevoGridElement, providers: PluginProviders) {
     super(revogrid, providers);
     this.init();
   }
@@ -31,10 +28,14 @@ export class RTLPlugin extends BasePlugin {
     });
 
     // Watch for RTL property changes
-    this.watch('rtl', (value: boolean) => {
-      this.isRTLEnabled = value;
-      this.emit('rtlstatechanged', { rtl: this.isRTLEnabled });
-    }, { immediate: true });
+    this.watch(
+      'rtl',
+      (value: boolean) => {
+        this.isRTLEnabled = value;
+        this.emit('rtlstatechanged', { rtl: this.isRTLEnabled });
+      },
+      { immediate: true },
+    );
   }
 
   /**
@@ -46,10 +47,11 @@ export class RTLPlugin extends BasePlugin {
     }
 
     const columnCollection = event.detail;
-    
+
     // Apply RTL transformation to all column types
-    const transformedColumns = this.applyRTLTransformationToCollection(columnCollection);
-    
+    const transformedColumns =
+      this.applyRTLTransformationToCollection(columnCollection);
+
     // Update the event detail with transformed columns
     event.detail.columns = transformedColumns.columns;
     event.detail.columnByProp = transformedColumns.columnByProp;
@@ -59,7 +61,9 @@ export class RTLPlugin extends BasePlugin {
   /**
    * Apply RTL transformation to the entire column collection
    */
-  private applyRTLTransformationToCollection(collection: ColumnCollection): ColumnCollection {
+  private applyRTLTransformationToCollection(
+    collection: ColumnCollection,
+  ): ColumnCollection {
     const transformedCollection: ColumnCollection = {
       columns: {
         rgCol: [],
@@ -80,16 +84,17 @@ export class RTLPlugin extends BasePlugin {
     Object.keys(collection.columns).forEach((type) => {
       const columnType = type as keyof typeof collection.columns;
       const columns = collection.columns[columnType];
-      
+
       // Apply RTL transformation to columns - create new reversed array
       const reversedColumns = [...columns].reverse();
       transformedCollection.columns[columnType] = reversedColumns;
-      
+
       // Transform column grouping for this type
-      transformedCollection.columnGrouping[columnType] = this.applyRTLTransformationToGroups(
-        collection.columnGrouping[columnType],
-        columns.length
-      );
+      transformedCollection.columnGrouping[columnType] =
+        this.applyRTLTransformationToGroups(
+          collection.columnGrouping[columnType],
+          columns.length,
+        );
     });
 
     return transformedCollection;
@@ -98,18 +103,23 @@ export class RTLPlugin extends BasePlugin {
   /**
    * Apply RTL transformation to column groups
    */
-  private applyRTLTransformationToGroups(groups: any[], totalColumns: number): any[] {
-    return groups.map(group => {
-      // Reverse the indexes for RTL
-      const reversedIndexes = group.indexes.map((index: number) => 
-        totalColumns - 1 - index
-      ).reverse();
-      
-      return {
-        ...group,
-        indexes: reversedIndexes
-      };
-    }).reverse(); // Reverse the group order
+  private applyRTLTransformationToGroups(
+    groups: any[],
+    totalColumns: number,
+  ): any[] {
+    return groups
+      .map((group) => {
+        // Reverse the indexes for RTL
+        const reversedIndexes = group.indexes
+          .map((index: number) => totalColumns - 1 - index)
+          .reverse();
+
+        return {
+          ...group,
+          indexes: reversedIndexes,
+        };
+      })
+      .reverse(); // Reverse the group order
   }
 
   /**
@@ -129,11 +139,10 @@ export class RTLPlugin extends BasePlugin {
     return this.isRTLEnabled;
   }
 
-
   /**
    * Clean up the plugin
    */
   public destroy() {
     super.destroy();
   }
-} 
+}

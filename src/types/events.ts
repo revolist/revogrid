@@ -1,113 +1,122 @@
-
-export type RevogridEvents = 'contentsizechanged'|
-  'beforeedit'|
-  'beforerangeedit'|
-  'afteredit'|
-  'beforeautofill'|
-  'beforerange'|
-  'afterfocus'|
-  'roworderchanged'|
-  'beforesorting'|
-  'beforesourcesortingapply'|
-  'beforesortingapply'|
-  'rowdragstart'|
-  'headerclick'|
-  'beforecellfocus'|
-  'beforefocuslost'|
-  'beforesourceset'|
-  'beforeanysource'|
-  'aftersourceset'|
-  'afteranysource'|
-  'beforecolumnsgather'|
-  'beforecolumnsset'|
-  'beforecolumnapplied'|
-  'aftercolumnsset'|
-  'beforefilterapply'|
-  'beforefiltertrimmed'|
-  'beforetrimmed'|
-  'aftertrimmed'|
-  'viewportscroll'|
-  'beforeexport'|
-  'beforeeditstart'|
-  'aftercolumnresize'|
-  'beforerowdefinition'|
-  'filterconfigchanged'|
-  'sortingconfigchanged'|
-  'rowheaderschanged'|
-  'beforegridrender'|
-  'aftergridrender'|
-  'aftergridinit'|
-  'additionaldatachanged'|
-  'afterthemechanged'|
-  'created'|
-  'beforepaste'|
-  'beforepasteapply'|
-  'pasteregion'|
-  'afterpasteapply'|
-  'beforecut'|
-  'clearregion'|
-  'beforecopy'|
-  'beforecopyapply'|
-  'copyregion'|
-  'beforerowrender'|
-  'afterrender'|
-  'beforecellrender'|
-  'beforedatarender'|
-  'dragstartcell'|
-  'celleditinit'|
-  'closeedit'|
-  'filterChange'|
-  'resetChange'|
-  'beforefocusrender'|
-  'beforescrollintoview'|
-  'afterfocus'|
-  'beforeheaderclick'|
-  'headerresize'|
-  'beforeheaderresize'|
-  'headerdblclick'|
-  'beforeheaderrender'|
-  'beforegroupheaderrender'|
-  'afterheaderrender'|
-  'rowdragstartinit'|
-  'rowdragendinit'|
-  'rowdragmoveinit'|
-  'rowdragmousemove'|
-  'rowdropinit'|
-  'roworderchange'|
-  'beforecopyregion'|
-  'beforepasteregion'|
-  'celleditapply'|
-  'beforecellfocusinit'|
-  'beforenextvpfocus'|
-  'setedit'|
-  'beforeapplyrange'|
-  'beforesetrange'|
-  'setrange'|
-  'beforeeditrender'|
-  'selectall'|
-  'canceledit'|
-  'settemprange'|
-  'beforesettemprange'|
-  'applyfocus'|
-  'focuscell'|
-  'beforerangedataapply'|
-  'selectionchangeinit'|
-  'beforerangecopyapply'|
-  'rangeeditapply'|
-  'clipboardrangecopy'|
-  'clipboardrangepaste'|
-  'beforekeydown'|
-  'beforekeyup'|
-  'beforecellsave'|
-  'celledit'|
-  'scrollview'|
-  'ref'|
-  'scrollvirtual'|
-  'scrollviewport'|
-  'resizeviewport'|
-  'scrollchange'|
-  'scrollviewportsilent'|
-  'html'
+export type RevogridEvents =
+  | 'contentsizechanged'
+  | 'beforeedit'
+  | 'beforerangeedit'
+  | 'afteredit'
+  | 'beforeautofill'
+  | 'beforerange'
+  | 'afterfocus'
+  | 'roworderchanged'
+  | 'beforesorting'
+  | 'beforesourcesortingapply'
+  | 'beforesortingapply'
+  | 'aftersortingapply'
+  | 'rowdragstart'
+  | 'headerclick'
+  | 'beforecellfocus'
+  | 'beforefocuslost'
+  | 'beforesourceset'
+  | 'beforeanysource'
+  | 'aftersourceset'
+  | 'afteranysource'
+  | 'beforecolumnsgather'
+  | 'beforecolumnsset'
+  | 'beforecolumnapplied'
+  | 'aftercolumnsset'
+  | 'beforefilterapply'
+  | 'beforefiltertrimmed'
+  | 'afterfilterapply'
+  | 'beforetrimmed'
+  | 'aftertrimmed'
+  | 'viewportscroll'
+  | 'beforeexport'
+  | 'beforeeditstart'
+  | 'aftercolumnresize'
+  | 'beforerowdefinition'
+  | 'filterconfigchanged'
+  | 'sortingconfigchanged'
+  | 'rowheaderschanged'
+  | 'beforegridrender'
+  | 'aftergridrender'
+  | 'aftergridinit'
+  | 'additionaldatachanged'
+  | 'afterthemechanged'
+  | 'created'
+  | 'beforepaste'
+  | 'beforepasteapply'
+  | 'pasteregion'
+  | 'afterpasteapply'
+  | 'beforecut'
+  | 'clearregion'
+  | 'beforecopy'
+  | 'beforecopyapply'
+  | 'copyregion'
+  | 'beforerowrender'
+  | 'afterrender'
+  | 'beforecellrender'
+  | 'beforedatarender'
+  | 'dragstartcell'
+  | 'celleditinit'
+  | 'closeedit'
+  | 'filterChange'
+  | 'resetChange'
+  | 'beforefocusrender'
+  | 'beforescrollintoview'
+  | 'beforeheaderclick'
+  | 'headerresize'
+  | 'beforeheaderresize'
+  | 'headerdblclick'
+  | 'beforeheaderrender'
+  | 'beforegroupheaderrender'
+  | 'afterheaderrender'
+  | 'columndragstart'
+  | 'columndragmousemove'
+  | 'beforecolumndragend'
+  | 'columndragend'
+  | 'beforerowresize'
+  | 'rowresize'
+  | 'afterrowresize'
+  | 'rowresizecancel'
+  | 'rowdragstartinit'
+  | 'rowdragendinit'
+  | 'rowdragmoveinit'
+  | 'rowdragmousemove'
+  | 'rowdropinit'
+  | 'roworderchange'
+  | 'beforecopyregion'
+  | 'beforepasteregion'
+  | 'celleditapply'
+  | 'beforecellfocusinit'
+  | 'beforenextvpfocus'
+  | 'setedit'
+  | 'beforeapplyrange'
+  | 'beforesetrange'
+  | 'setrange'
+  | 'beforeeditrender'
+  | 'selectall'
+  | 'canceledit'
+  | 'settemprange'
+  | 'beforesettemprange'
+  | 'applyfocus'
+  | 'focuscell'
+  | 'beforerangedataapply'
+  | 'selectionchangeinit'
+  | 'beforerangecopyapply'
+  | 'rangeeditapply'
+  | 'clipboardrangecopy'
+  | 'clipboardrangepaste'
+  | 'beforekeydown'
+  | 'beforekeyup'
+  | 'beforecellsave'
+  | 'celledit'
+  | 'scrollview'
+  | 'ref'
+  | 'scrollvirtual'
+  | 'scrollviewport'
+  | 'resizeviewport'
+  | 'scrollchange'
+  | 'scrollviewportsilent'
+  | 'html';
 export const REVOGRID_EVENTS = new Map<RevogridEvents, RevogridEvents>([
   ['contentsizechanged', 'contentsizechanged'],
   ['beforeedit', 'beforeedit'],
@@ -120,6 +129,7 @@ export const REVOGRID_EVENTS = new Map<RevogridEvents, RevogridEvents>([
   ['beforesorting', 'beforesorting'],
   ['beforesourcesortingapply', 'beforesourcesortingapply'],
   ['beforesortingapply', 'beforesortingapply'],
+  ['aftersortingapply', 'aftersortingapply'],
   ['rowdragstart', 'rowdragstart'],
   ['headerclick', 'headerclick'],
   ['beforecellfocus', 'beforecellfocus'],
@@ -134,6 +144,7 @@ export const REVOGRID_EVENTS = new Map<RevogridEvents, RevogridEvents>([
   ['aftercolumnsset', 'aftercolumnsset'],
   ['beforefilterapply', 'beforefilterapply'],
   ['beforefiltertrimmed', 'beforefiltertrimmed'],
+  ['afterfilterapply', 'afterfilterapply'],
   ['beforetrimmed', 'beforetrimmed'],
   ['aftertrimmed', 'aftertrimmed'],
   ['viewportscroll', 'viewportscroll'],
@@ -170,7 +181,6 @@ export const REVOGRID_EVENTS = new Map<RevogridEvents, RevogridEvents>([
   ['resetChange', 'resetChange'],
   ['beforefocusrender', 'beforefocusrender'],
   ['beforescrollintoview', 'beforescrollintoview'],
-  ['afterfocus', 'afterfocus'],
   ['beforeheaderclick', 'beforeheaderclick'],
   ['headerresize', 'headerresize'],
   ['beforeheaderresize', 'beforeheaderresize'],
@@ -178,6 +188,14 @@ export const REVOGRID_EVENTS = new Map<RevogridEvents, RevogridEvents>([
   ['beforeheaderrender', 'beforeheaderrender'],
   ['beforegroupheaderrender', 'beforegroupheaderrender'],
   ['afterheaderrender', 'afterheaderrender'],
+  ['columndragstart', 'columndragstart'],
+  ['columndragmousemove', 'columndragmousemove'],
+  ['beforecolumndragend', 'beforecolumndragend'],
+  ['columndragend', 'columndragend'],
+  ['beforerowresize', 'beforerowresize'],
+  ['rowresize', 'rowresize'],
+  ['afterrowresize', 'afterrowresize'],
+  ['rowresizecancel', 'rowresizecancel'],
   ['rowdragstartinit', 'rowdragstartinit'],
   ['rowdragendinit', 'rowdragendinit'],
   ['rowdragmoveinit', 'rowdragmoveinit'],
@@ -217,5 +235,5 @@ export const REVOGRID_EVENTS = new Map<RevogridEvents, RevogridEvents>([
   ['resizeviewport', 'resizeviewport'],
   ['scrollchange', 'scrollchange'],
   ['scrollviewportsilent', 'scrollviewportsilent'],
-  ['html', 'html']
+  ['html', 'html'],
 ]);

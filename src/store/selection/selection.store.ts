@@ -4,7 +4,13 @@
 
 import { setStore, Observable } from '../../utils';
 import { getRange } from '@store';
-import type { SelectionStoreState, Cell, TempRange, RangeArea, Nullable } from '@type';
+import type {
+  SelectionStoreState,
+  Cell,
+  TempRange,
+  RangeArea,
+  Nullable,
+} from '@type';
 import { createStore } from '@stencil/store';
 
 function defaultState(): SelectionStoreState {
@@ -31,12 +37,20 @@ export class SelectionStore {
     });
   }
 
-  onChange<Key extends keyof SelectionStoreState>(propName: Key, cb: (newValue: SelectionStoreState[Key]) => void) {
+  onChange<Key extends keyof SelectionStoreState>(
+    propName: Key,
+    cb: (newValue: SelectionStoreState[Key]) => void,
+  ) {
     this.unsubscribe.push(this.store.onChange(propName, cb));
   }
 
   clearFocus() {
-    setStore(this.store, { focus: null, range: null, edit: null, tempRange: null });
+    setStore(this.store, {
+      focus: null,
+      range: null,
+      edit: null,
+      tempRange: null,
+    });
   }
 
   setFocus(focus: Cell, end?: Cell) {
@@ -57,7 +71,11 @@ export class SelectionStore {
   }
 
   setTempArea(range: Nullable<TempRange> | null) {
-    setStore(this.store, { tempRange: range?.area, tempRangeType: range?.type, edit: null });
+    setStore(this.store, {
+      tempRange: range?.area,
+      tempRangeType: range?.type,
+      edit: null,
+    });
   }
 
   clearTemp() {
@@ -89,7 +107,7 @@ export class SelectionStore {
   }
 
   dispose() {
-    this.unsubscribe.forEach(f => f());
+    this.unsubscribe.forEach((f) => f());
     this.store.dispose();
   }
 }

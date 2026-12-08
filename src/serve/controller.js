@@ -1,15 +1,89 @@
-import { generateFakeDataObject } from './data.js';
+import { generateFakeDataObjectAsync } from './data.js';
+import { modernThemeDefinitions } from './build/index.esm.js';
+import { createFrameworkMount, uiComponents } from './revo-ui/revo-ui.js';
+
+const dataPresets = {
+  '1 × 1': { rows: 1, cols: 1 },
+  '20 × 2': { rows: 20, cols: 2 },
+  '100 × 100': { rows: 100, cols: 100 },
+  '1K × 1K': { rows: 1000, cols: 1000 },
+  '10K × 5K': { rows: 10000, cols: 5000 },
+  '1M × 2': { rows: 1000000, cols: 2 },
+};
+const initialDataPreset = '100 × 100';
+
+const themes = {
+  default: 'Excel',
+  material: 'Material',
+  darkMaterial: 'Material dark',
+  compact: 'Compact',
+  darkCompact: 'Compact dark',
+  ocean: 'Ocean',
+  midnight: 'Midnight',
+  aurora: 'Aurora',
+  highContrast: 'High contrast',
+  highContrastDark: 'High contrast dark',
+};
+
+const pinPositions = [
+  { value: 'topPinned', label: 'Top', index: 0 },
+  { value: 'bottomPinned', label: 'Bottom', index: 1 },
+  { value: 'colPinStart', label: 'Left', index: 0 },
+  { value: 'colPinEnd', label: 'Right', index: 1 },
+];
+
+function mountPicker(
+  id,
+  component,
+  source,
+  { value, onChange, placeholder, actionOnly = false },
+) {
+  const mount = createFrameworkMount(
+    document.getElementById(`${id}-picker`),
+    () => {},
+    { styles: false },
+  );
+  const render = () =>
+    mount.render(component, {
+      source,
+      value,
+      placeholder,
+      className: component === uiComponents.Dropdown ? 'rv-select' : undefined,
+      config: { ariaLabelledBy: `${id}-label`, topLayer: true },
+      onChange(nextValue) {
+        if (!actionOnly) {
+          value = nextValue;
+          render();
+        }
+        onChange(nextValue);
+      },
+    });
+  render();
+}
+
+function mountActionPicker(id, placeholder, actions) {
+  mountPicker(
+    id,
+    uiComponents.Dropdown,
+    Object.keys(actions).map((value) => ({ value, label: value })),
+    {
+      onChange: (value) => actions[value](),
+      placeholder,
+      actionOnly: true,
+    },
+  );
+}
 
 /**
  * Map of prevented events
  */
-window.eventsPrevented = {};
+globalThis.eventsPrevented = {};
 
 /**
  * Toggle row headers visibility
  * @param {boolean} isShow - Show row headers if true, hide otherwise
  */
-window.showRowHeaders = function (isShow) {
+globalThis.showRowHeaders = function (isShow) {
   const grid = document.querySelector('revo-grid');
   grid.rowHeaders = isShow;
 };
@@ -18,8 +92,8 @@ window.showRowHeaders = function (isShow) {
  * Toggle column grouping visibility
  * @param {boolean} isShow - Show column grouping if true, hide otherwise
  */
-window.showColGrouping = function (isShow) {
-  setData({
+globalThis.showColGrouping = function (isShow) {
+  void globalThis.setData({
     groupedHeader: isShow,
   });
 };
@@ -28,9 +102,22 @@ window.showColGrouping = function (isShow) {
  * Set row size
  * @param {number} s - Row size
  */
-window.setRowSize = function (s) {
+globalThis.setRowSize = function (s) {
   const grid = document.querySelector('revo-grid');
   grid.rowSize = s;
+};
+
+/**
+ * Apply several custom row sizes.
+ */
+globalThis.setCustomRowSizes = function () {
+  const grid = document.querySelector('revo-grid');
+  grid.rowDefinitions = [
+    { type: 'rgRow', index: 1, size: 64 },
+    { type: 'rgRow', index: 3, size: 96 },
+    { type: 'rgRow', index: 6, size: 48 },
+    { type: 'rgRow', index: 10, size: 120 },
+  ];
 };
 
 /**
@@ -38,7 +125,7 @@ window.setRowSize = function (s) {
  * @param {number} rgRow - Row index
  * @param {string} prop - Column property
  */
-window.setEdit = function (rgRow, prop) {
+globalThis.setEdit = function (rgRow, prop) {
   const grid = document.querySelector('revo-grid');
   grid.setCellEdit(rgRow, prop);
 };
@@ -47,7 +134,7 @@ window.setEdit = function (rgRow, prop) {
  * Scroll to column
  * @param {number} [x=30] - Column index
  */
-window.scrollToCol = function (x = 30) {
+globalThis.scrollToCol = function (x = 30) {
   const grid = document.querySelector('revo-grid');
   grid.scrollToColumnProp(x);
 };
@@ -55,7 +142,7 @@ window.scrollToCol = function (x = 30) {
 /**
  * Clear grouping
  */
-window.clearGrouping = function () {
+globalThis.clearGrouping = function () {
   const grid = document.querySelector('revo-grid');
   grid.grouping = {};
 };
@@ -65,15 +152,36 @@ window.clearGrouping = function () {
  * @param {Array} props - Array of properties to group by
  * @param {boolean} expandedAll - Expand all groups if true, collapse otherwise
  */
-window.setGrouping = function (props = [], expandedAll = false) {
+globalThis.setGrouping = function (props = [], expandedAll = false) {
   const grid = document.querySelector('revo-grid');
   grid.grouping = {
     props,
     expandedAll,
-    prevExpanded: { 'a': true, 'a,c': true },
-    groupLabelTemplate(createElement, { name, depth, expanded, providers }) {
-      if (providers.colType !== 'rgCol') return;
-      return createElement('span', null, `${expanded ? '-' : '+'} ${props[depth]}: ${name}`);
+    prevExpanded: { a: true, 'a,c': true },
+    groupCellTemplate(createElement, { column, group, value }) {
+      if (group.isLabelColumn) {
+        const { name } = group;
+        const label = `${group.prop}: ${name == null || name === '' ? '(empty)' : name}`;
+        if (!group.canExpand) {
+          return label;
+        }
+        const button = createElement(
+          'button',
+          {
+            type: 'button',
+            class: 'group-expand',
+            'aria-expanded': String(group.expanded),
+            'aria-label': `${group.expanded ? 'Collapse' : 'Expand'} ${label}`,
+            onClick: group.onExpand,
+          },
+          group.expanded ? '−' : '+',
+        );
+        return createElement('span', null, button, label);
+      }
+      if (column.prop === 1 && value === undefined) {
+        return createElement('span', { class: 'text-muted' }, 'Paste a note');
+      }
+      return value ?? null;
     },
   };
 };
@@ -82,7 +190,7 @@ window.setGrouping = function (props = [], expandedAll = false) {
  * Set trimmed rows
  * @param {Array} rows - Array of row indexes to trim
  */
-window.setTrimmed = function (rows = []) {
+globalThis.setTrimmed = function (rows = []) {
   const grid = document.querySelector('revo-grid');
   grid.trimmedRows = rows.reduce((r, v) => {
     r[v] = true;
@@ -94,16 +202,19 @@ window.setTrimmed = function (rows = []) {
  * Export grid
  * @param {string} [filename='new file'] - File name
  */
-window.exportGrid = function (filename = 'new file') {
+globalThis.exportGrid = function (filename = 'new file') {
   const grid = document.querySelector('revo-grid');
-  grid.getPlugins().then(plugins => {
-    plugins.forEach(p => {
-      if (p.exportFile) {
-        const exportPlugin = p;
-        exportPlugin.exportFile({ filename });
-      }
-    });
-  });
+  grid
+    .getPlugins()
+    .then((plugins) => {
+      plugins.forEach((p) => {
+        if (p.exportFile) {
+          const exportPlugin = p;
+          exportPlugin.exportFile({ filename });
+        }
+      });
+    })
+    .catch((error) => console.error('Grid export failed:', error));
 };
 
 let defaultData = {
@@ -116,68 +227,100 @@ let defaultData = {
   colPinStart: [],
 };
 
+let dataGenerationId = 0;
+
+function formatNumber(value) {
+  return new Intl.NumberFormat('en').format(value);
+}
+
+function setLoader(text, visible = true) {
+  const $loader = document.querySelector('.loader');
+  if (!$loader) {
+    return;
+  }
+  $loader.textContent = text;
+  $loader.style.display = visible ? 'block' : 'none';
+}
+
+function cancelDataGeneration() {
+  dataGenerationId++;
+  setLoader('', false);
+}
+
 /**
  * Set data
  * @param {Object} [config={}] - Data configuration
  */
-window.setData = function (config = {}) {
+globalThis.setData = async function (config = {}) {
   defaultData = { ...defaultData, ...config };
-  const $loader = document.querySelector('.loader');
-  $loader.style.display = 'block';
-  setTimeout(() => {
+  const generationId = ++dataGenerationId;
+  const totalCells = defaultData.rows * defaultData.cols;
+  setLoader(
+    `Preparing ${formatNumber(defaultData.rows)} rows x ${formatNumber(defaultData.cols)} columns...`,
+  );
+
+  try {
+    // Let the loader paint before data generation starts.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const data = await generateFakeDataObjectAsync(defaultData, {
+      isCanceled: () => generationId !== dataGenerationId,
+      onProgress: ({ rows, totalRows }) => {
+        if (generationId !== dataGenerationId) {
+          return;
+        }
+        setLoader(
+          `Generated ${formatNumber(rows)} / ${formatNumber(totalRows)} rows (${formatNumber(totalCells)} cells)...`,
+        );
+      },
+    });
+
+    if (generationId !== dataGenerationId || !data) {
+      return;
+    }
+
     const grid = document.querySelector('revo-grid');
-    const data = generateFakeDataObject(defaultData);
+    if (!grid) {
+      return;
+    }
 
     grid.columns = data.headers;
     grid.source = data.rows;
 
     grid.pinnedTopSource = data.pinnedTopRows;
     grid.pinnedBottomSource = data.pinnedBottomRows;
-    $loader.style.display = 'none';
-  }, 0);
-};
-
-window.setRtl = function (checked) {
-  const grid = document.querySelector('revo-grid');
-  grid.rtl = checked;
-  window.document.dir = checked ? 'rtl' : 'ltr';
-};
-
-/**
- * Set pinned rows/columns
- * @param {string} type - Type of pinned rows/columns
- * @param {boolean} checked - True if rows/columns are pinned, false otherwise
- */
-window.setPinned = function (type, checked) {
-  const val = [];
-  if (checked) {
-    switch (type) {
-      case 'colPinStart':
-        val.push(0);
-        break;
-      case 'colPinEnd':
-        val.push(1);
-        break;
-      case 'topPinned':
-        val.push(0);
-        break;
-      case 'bottomPinned':
-        val.push(1);
-        break;
+    setLoader('', false);
+  } catch (error) {
+    if (generationId === dataGenerationId) {
+      setLoader(`Data generation failed: ${error?.message || error}`);
+      throw error;
     }
   }
-  setData({
-    [type]: val,
-  });
 };
+
+globalThis.setRtl = function (checked) {
+  const grid = document.querySelector('revo-grid');
+  grid.rtl = checked;
+  globalThis.document.dir = checked ? 'rtl' : 'ltr';
+};
+
+function setPinned(positions) {
+  void globalThis.setData(
+    Object.fromEntries(
+      pinPositions.map(({ value, index }) => [
+        value,
+        positions.includes(value) ? [index] : [],
+      ]),
+    ),
+  );
+}
 
 /**
  * Prevent event debug
  * @param {string} name - Event name
  * @param {boolean} checked - True if event should be prevented, false otherwise
  */
-window.preventEvent = function (name, checked) {
-  eventsPrevented[name] = checked;
+globalThis.preventEvent = function (name, checked) {
+  globalThis.eventsPrevented[name] = checked;
 };
 
 let keys = 2;
@@ -187,7 +330,7 @@ let attrs = {};
  * Toggle visibility of grid
  * @param {boolean} checked - True if grid is visible, false otherwise
  */
-window.toggleVisibility = function (checked) {
+globalThis.toggleVisibility = function (checked) {
   if (!checked) {
     const grid = document.querySelector('revo-grid');
     attrs = {};
@@ -204,12 +347,12 @@ window.toggleVisibility = function (checked) {
     const holder = document.querySelector('.grid-holder');
     const grid = document.createElement('revo-grid', { is: 'revo-grid' });
     // Recover attributes
-    Object.keys(attrs).forEach(key => {
+    Object.keys(attrs).forEach((key) => {
       grid.setAttribute(key, attrs[key]);
     });
     grid.setAttribute('key', keys++);
     holder.appendChild(grid);
-    setData();
+    void globalThis.setData();
   }
 };
 
@@ -220,7 +363,7 @@ let timerUpdateInterval;
  * @param {boolean} checked - True if timer should be updated, false otherwise
  * @param {number} [inteval=3] - Update interval in seconds
  */
-window.timerUpdate = function (checked, inteval = 3) {
+globalThis.timerUpdate = function (checked, inteval = 3) {
   clearInterval(timerUpdateInterval);
   if (checked) {
     timerUpdateInterval = setInterval(() => {
@@ -234,36 +377,43 @@ window.timerUpdate = function (checked, inteval = 3) {
  * Set theme
  * @param {string} theme - Theme name
  */
-window.theme = function (theme) {
+globalThis.theme = function (theme) {
   const grid = document.querySelector('revo-grid');
-  if (theme && theme.indexOf('dark') > -1) {
-    document.documentElement.setAttribute('data-bs-theme', 'dark');
-  } else {
-    document.documentElement.removeAttribute('data-bs-theme');
-  }
-  grid.theme = theme || 'default';
+  const selectedTheme = theme || 'default';
+  const definition = modernThemeDefinitions.find(
+    (item) => item.name === selectedTheme,
+  );
+  const dark =
+    definition?.colorScheme === 'dark' ||
+    selectedTheme.toLowerCase().includes('dark');
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  grid.theme = selectedTheme;
 };
 
-window.onload = onLoad;
+globalThis.onload = onLoad;
 
-window.clearFilter = () => {
+globalThis.clearFilter = () => {
   const grid = document.querySelector('revo-grid');
   grid.filter = {};
 };
 
-window.sortColumn = (columnProp= 0, additive = false) => {
+globalThis.sortColumn = (columnProp = 0, additive = false) => {
   const grid = document.querySelector('revo-grid');
-  grid.updateColumnSorting({
-    prop: columnProp,
-  }, 'asc', additive);
+  void grid.updateColumnSorting(
+    {
+      prop: columnProp,
+    },
+    'asc',
+    additive,
+  );
 };
 
-window.clearSorting = () => {
+globalThis.clearSorting = () => {
   const grid = document.querySelector('revo-grid');
-  grid.clearSorting();
+  void grid.clearSorting();
 };
 
-window.setFilter = () => {
+globalThis.setFilter = () => {
   const grid = document.querySelector('revo-grid');
   const filterFunc = (cellValue, extraValue) => {
     if (!cellValue) {
@@ -290,7 +440,7 @@ window.setFilter = () => {
     multiFilterItems: {
       0: [
         {
-          type: "contains",
+          type: 'contains',
           value: '9:0',
         },
       ],
@@ -304,7 +454,8 @@ window.setFilter = () => {
  * Deep groups should align with a1/a2/a3/b1/b2/b3.
  * https://github.com/revolist/revogrid/issues/828
  */
-window.setColumnGroupOffsetBugDemo = () => {
+globalThis.setColumnGroupOffsetBugDemo = () => {
+  cancelDataGeneration();
   const grid = document.querySelector('revo-grid');
 
   grid.columns = [
@@ -350,8 +501,26 @@ window.setColumnGroupOffsetBugDemo = () => {
   ];
 
   grid.source = [
-    { q1: 'left-1', q2: 'left-2', a1: 'a1', a2: 'a2', a3: 'a3', b1: 'b1', b2: 'b2', b3: 'b3' },
-    { q1: 'left-3', q2: 'left-4', a1: 'a4', a2: 'a5', a3: 'a6', b1: 'b4', b2: 'b5', b3: 'b6' },
+    {
+      q1: 'left-1',
+      q2: 'left-2',
+      a1: 'a1',
+      a2: 'a2',
+      a3: 'a3',
+      b1: 'b1',
+      b2: 'b2',
+      b3: 'b3',
+    },
+    {
+      q1: 'left-3',
+      q2: 'left-4',
+      a1: 'a4',
+      a2: 'a5',
+      a3: 'a6',
+      b1: 'b4',
+      b2: 'b5',
+      b3: 'b6',
+    },
   ];
 
   grid.pinnedTopSource = [];
@@ -365,13 +534,61 @@ window.setColumnGroupOffsetBugDemo = () => {
 function onLoad() {
   const grid = document.querySelector('revo-grid');
 
+  grid.themeDefinitions = modernThemeDefinitions;
   grid.readonly = false;
   grid.range = true;
+  grid.useClipboard = { rangeFill: true };
   grid.resize = true;
-  grid.filter = true;
+  grid.resizeRow = { fullRow: true };
+  grid.filter = { disableDynamicFiltering: true };
 
   grid.exporting = true;
   grid.rowHeaders = true;
+  const initialTheme =
+    new URLSearchParams(location.search).get('theme') || 'default';
+  globalThis.theme(initialTheme);
+  mountPicker(
+    'data',
+    uiComponents.Dropdown,
+    Object.keys(dataPresets).map((value) => ({ value, label: value })),
+    {
+      value: initialDataPreset,
+      onChange: (value) => void globalThis.setData(dataPresets[value]),
+    },
+  );
+  mountPicker(
+    'theme',
+    uiComponents.Dropdown,
+    Object.entries(themes).map(([value, label]) => ({ value, label })),
+    {
+      value: Object.hasOwn(themes, initialTheme) ? initialTheme : 'default',
+      onChange: globalThis.theme,
+    },
+  );
+  mountPicker('pin', uiComponents.MultiSelect, pinPositions, {
+    value: [],
+    onChange: setPinned,
+    placeholder: 'Select positions',
+  });
+  mountActionPicker('filter', 'Filter actions', {
+    'Set filter': globalThis.setFilter,
+    'Clear filter': globalThis.clearFilter,
+    'Trim 3rd row': () => globalThis.setTrimmed([2]),
+    'Clear trimmed': () => globalThis.setTrimmed([]),
+  });
+  mountActionPicker('sorting', 'Sorting actions', {
+    'Sort 2nd': () => globalThis.sortColumn(1),
+    'Clear sorting': globalThis.clearSorting,
+  });
+  mountActionPicker('row-grouping', 'Row grouping actions', {
+    'Group rows': () => globalThis.setGrouping(['key', 'key2']),
+    'Clear row grouping': globalThis.clearGrouping,
+  });
+  mountActionPicker('column-grouping', 'Column grouping actions', {
+    'Group columns': () => globalThis.showColGrouping(true),
+    'Clear column grouping': () => globalThis.showColGrouping(false),
+    'Column grouping demo': globalThis.setColumnGroupOffsetBugDemo,
+  });
   // grid.rowDefinitions = [{
   //   size: 200,
   //   type: 'rgRow',
@@ -383,14 +600,14 @@ function onLoad() {
     mode: 'autoSizeAll',
   };*/
   // default
-  setData({ rows: 100, cols: 100 });
+  void globalThis.setData(dataPresets[initialDataPreset]);
 
   // events testing
   // 'beforerange', 'setRange', 'beforefocuslost', 'beforecellfocus', 'afterfocus', 'beforeedit', 'aftercolumnresize'
   const events = ['aftercolumnresize'];
-  events.forEach(e => {
-    grid.addEventListener(e, $e => {
-      if (window.eventsPrevented[e]) {
+  events.forEach((e) => {
+    grid.addEventListener(e, ($e) => {
+      if (globalThis.eventsPrevented[e]) {
         $e.preventDefault();
       }
       console.log(

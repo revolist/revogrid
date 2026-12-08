@@ -10,7 +10,7 @@ export default class GridResizeService {
     height: 0,
   };
   readonly apply = throttle(
-    (e: { width: number, height: number }) => {
+    (e: { width: number; height: number }) => {
       const entry = {
         width: e.width,
         height: e.height,
@@ -22,7 +22,7 @@ export default class GridResizeService {
     {
       leading: false,
       trailing: true,
-    }
+    },
   );
   constructor(
     el: HTMLElement,
@@ -42,7 +42,7 @@ export default class GridResizeService {
   }
 
   init(el: HTMLElement, extras: HTMLElement[] = []) {
-    const observer = this.resizeObserver = new ResizeObserver((e) => {
+    const observer = (this.resizeObserver = new ResizeObserver((e) => {
       if (e.length) {
         if (e[0].target === el) {
           this.apply(e[0].contentRect);
@@ -50,7 +50,7 @@ export default class GridResizeService {
           this.apply(el.getBoundingClientRect());
         }
       }
-    });
+    }));
     observer.observe(el);
     extras.forEach((extra) => {
       observer.observe(extra);
@@ -58,6 +58,7 @@ export default class GridResizeService {
   }
 
   destroy() {
+    this.apply.cancel();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
   }

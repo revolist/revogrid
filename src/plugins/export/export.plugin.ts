@@ -18,7 +18,10 @@ export type ExportFormat = Partial<CSVFormat>;
 
 export class ExportFilePlugin extends BasePlugin {
   /** Exports string */
-  async exportString(options: ExportFormat = {}, t: ExportTypes = ExportTypes.csv) {
+  async exportString(
+    options: ExportFormat = {},
+    t: ExportTypes = ExportTypes.csv,
+  ) {
     const data = await this.beforeexport();
     if (!data) {
       return null;
@@ -27,12 +30,18 @@ export class ExportFilePlugin extends BasePlugin {
   }
 
   /** Exports Blob */
-  async exportBlob(options: ExportFormat = {}, t: ExportTypes = ExportTypes.csv) {
+  async exportBlob(
+    options: ExportFormat = {},
+    t: ExportTypes = ExportTypes.csv,
+  ) {
     return await this.getBlob(this.formatter(t, options));
   }
 
   /** Export file */
-  async exportFile(options: ExportFormat = {}, t: ExportTypes = ExportTypes.csv) {
+  async exportFile(
+    options: ExportFormat = {},
+    t: ExportTypes = ExportTypes.csv,
+  ) {
     const formatter = this.formatter(t, options);
 
     // url
@@ -43,7 +52,10 @@ export class ExportFilePlugin extends BasePlugin {
     const name = `${filename}.${fileKind}`;
 
     const blob = await this.getBlob(formatter);
-    const url = blob ? URL.createObjectURL(blob) : '';
+    if (!blob) {
+      return;
+    }
+    const url = URL.createObjectURL(blob);
 
     a.style.display = 'none';
     a.setAttribute('href', url);
@@ -73,7 +85,9 @@ export class ExportFilePlugin extends BasePlugin {
   // before event
   private async beforeexport() {
     let data = await this.getData();
-    const event: CustomEvent<{ data: DataInput }> = this.emit('beforeexport', { data });
+    const event: CustomEvent<{ data: DataInput }> = this.emit('beforeexport', {
+      data,
+    });
     if (event.defaultPrevented) {
       return null;
     }
@@ -85,7 +99,7 @@ export class ExportFilePlugin extends BasePlugin {
     const colSource: ColSource[] = [];
     const colPromises: Promise<ColSource>[] = [];
     columnTypes.forEach((t, i) => {
-      colPromises.push(this.getColPerSource(t).then(s => (colSource[i] = s)));
+      colPromises.push(this.getColPerSource(t).then((s) => (colSource[i] = s)));
     });
     await Promise.all(colPromises);
     const columns: ColSource = {
@@ -120,7 +134,11 @@ export class ExportFilePlugin extends BasePlugin {
       colNames.push(source[v].name || '');
       colProps.push(prop);
     });
-    const rows: string[][] = this.getGroupHeaders(depth, groups, virtualIndexes);
+    const rows: string[][] = this.getGroupHeaders(
+      depth,
+      groups,
+      virtualIndexes,
+    );
     rows.push(colNames);
     return {
       headers: rows,
@@ -151,19 +169,16 @@ export class ExportFilePlugin extends BasePlugin {
   }
 
   private async getSource() {
-    const data: DataType[][] = [];
-    const promisesData: Promise<number>[] = [];
-    rowTypes.forEach(t => {
-      const dataPart: DataType[] = [];
-      data.push(dataPart);
-      const promise = this.revogrid.getVisibleSource(t).then((d: DataType[]) => dataPart.push(...d));
-      promisesData.push(promise);
-    });
-    await Promise.all(promisesData);
-    return data.reduce((r, v) => {
-      r.push(...v);
-      return r;
-    }, []);
+    const sections = await Promise.all(
+      rowTypes.map((type) => this.revogrid.getVisibleSource(type)),
+    );
+    const rows: DataType[] = [];
+    for (const section of sections) {
+      for (const row of section) {
+        rows.push(row);
+      }
+    }
+    return rows;
   }
 
   // get correct class for future multiple types support

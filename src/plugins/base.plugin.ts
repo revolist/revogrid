@@ -1,7 +1,6 @@
 import { h } from '@stencil/core';
 import type { PluginProviders, PluginBaseComponent } from '../types';
 
-
 export type WatchConfig = { immediate: boolean };
 
 /**
@@ -12,7 +11,14 @@ export type WatchConfig = { immediate: boolean };
 export class BasePlugin implements PluginBaseComponent {
   readonly h = h;
   readonly subscriptions: Record<string, (...args: any[]) => void> = {};
-  constructor(public revogrid: HTMLRevoGridElement, public providers: PluginProviders) {}
+  private readonly eventSubscriptions: Array<{
+    eventName: string;
+    callback: (...args: any[]) => void;
+  }> = [];
+  constructor(
+    public revogrid: HTMLRevoGridElement,
+    public providers: PluginProviders,
+  ) {}
   /**
    *
    * @param eventName - event name to subscribe to in revo-grid component (e.g. 'beforeheaderclick')
@@ -20,10 +26,17 @@ export class BasePlugin implements PluginBaseComponent {
    */
   addEventListener<K extends keyof HTMLRevoGridElementEventMap>(
     eventName: K,
-    callback: (this: BasePlugin, e: CustomEvent<HTMLRevoGridElementEventMap[K]>) => void,
+    callback: (
+      this: BasePlugin,
+      e: CustomEvent<HTMLRevoGridElementEventMap[K]>,
+    ) => void,
   ) {
     this.revogrid.addEventListener(eventName as string, callback);
     this.subscriptions[eventName as string] = callback;
+    this.eventSubscriptions.push({
+      eventName: eventName as string,
+      callback,
+    });
   }
 
   /**
@@ -41,7 +54,10 @@ export class BasePlugin implements PluginBaseComponent {
   ) {
     const nativeValueDesc =
       Object.getOwnPropertyDescriptor(this.revogrid, prop) ||
-      Object.getOwnPropertyDescriptor(this.revogrid.constructor.prototype, prop);
+      Object.getOwnPropertyDescriptor(
+        this.revogrid.constructor.prototype,
+        prop,
+      );
 
     // Overwrite property descriptor for this instance
     Object.defineProperty(this.revogrid, prop, {
@@ -61,7 +77,11 @@ export class BasePlugin implements PluginBaseComponent {
       },
     });
     if (immediate) {
-      callback(nativeValueDesc?.value);
+      callback(
+        nativeValueDesc?.get
+          ? nativeValueDesc.get.call(this.revogrid)
+          : nativeValueDesc?.value,
+      );
     }
   }
 
@@ -70,7 +90,16 @@ export class BasePlugin implements PluginBaseComponent {
    * @param eventName
    */
   removeEventListener(eventName: string) {
-    this.revogrid.removeEventListener(eventName, this.subscriptions[eventName]);
+    this.eventSubscriptions
+      .filter((subscription) => subscription.eventName === eventName)
+      .forEach(({ callback }) =>
+        this.revogrid.removeEventListener(eventName, callback),
+      );
+    for (let i = this.eventSubscriptions.length - 1; i >= 0; i--) {
+      if (this.eventSubscriptions[i].eventName === eventName) {
+        this.eventSubscriptions.splice(i, 1);
+      }
+    }
     delete this.subscriptions[eventName];
   }
 
@@ -101,4 +130,4 @@ export class BasePlugin implements PluginBaseComponent {
   }
 }
 
-export type GridPlugin = (typeof BasePlugin);
+export type GridPlugin = typeof BasePlugin;

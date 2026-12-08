@@ -2,7 +2,13 @@ import each from 'lodash/each';
 import { calculateRowHeaderSize } from '../utils/row-header-utils';
 import { getScrollbarSize } from '../utils';
 import { BasePlugin } from './base.plugin';
-import { DimensionCols, DimensionType, PluginBaseComponent, PluginProviders, ColumnRegular } from '@type';
+import {
+  DimensionCols,
+  DimensionType,
+  PluginBaseComponent,
+  PluginProviders,
+  ColumnRegular,
+} from '@type';
 import { ColumnCollection } from '../utils/column.utils';
 
 /**

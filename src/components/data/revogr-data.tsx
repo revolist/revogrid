@@ -19,11 +19,14 @@ import { type DSourceState, getSourceItem } from '@store';
 import RowRenderer, { PADDING_DEPTH } from './row-renderer';
 import GroupingRowRenderer from '../../plugins/groupingRow/grouping.row.renderer';
 import { isGrouping } from '../../plugins/groupingRow/grouping.service';
-import type { AllDimensionType, CellTemplateProp, DimensionCols, DimensionRows } from '@type';
 import { RowHighlightPlugin } from './row-highlight.plugin';
 import { convertVNodeToHTML } from '../vnode/vnode.utils';
 import { CellRenderer } from './cell-renderer';
 import type {
+  AllDimensionType,
+  CellTemplateProp,
+  DimensionCols,
+  DimensionRows,
   ViewportState,
   DimensionSettingsState,
   BeforeRowRenderEvent,
@@ -109,7 +112,7 @@ export class RevogrData {
    * Before each row render
    */
   @Event() beforerowrender: EventEmitter<BeforeRowRenderEvent>;
-  
+
   /**
    * When data render finished for the designated type
    */
@@ -139,7 +142,12 @@ export class RevogrData {
     col: number; // virtual
   }) {
     // Stencil tweak to update cell content
-    const cell = this.renderedRows.get(e.row)?.$children$?.[e.col];
+    const cells = this.renderedRows.get(e.row)?.$children$;
+    const indexedCell = cells?.[e.col];
+    const cell =
+      indexedCell?.$attrs$?.[DATA_COL] === e.col
+        ? indexedCell
+        : cells?.find((child) => child.$attrs$?.[DATA_COL] === e.col);
     if (cell?.$attrs$?.redraw) {
       const children = await convertVNodeToHTML(
         this.element,
@@ -204,7 +212,9 @@ export class RevogrData {
       rowType: this.type,
       colType: this.colType as DimensionCols,
     });
-    return Promise.all(this.jobsBeforeRender.map(p => typeof p === 'function' ? p() : p));
+    return Promise.all(
+      this.jobsBeforeRender.map((p) => (typeof p === 'function' ? p() : p)),
+    );
   }
 
   componentDidRender() {
@@ -228,7 +238,10 @@ export class RevogrData {
     const rowsEls: VNode[] = [];
     const depth = this.dataStore.get('groupingDepth');
     const groupingCustomRenderer = this.dataStore.get('groupingCustomRenderer');
+    const groupingCellRenderer = this.dataStore.get('groupingCellRenderer');
     const groupDepth = this.columnService.hasGrouping ? depth : 0;
+    const rowRenderOffset = this.viewportRow.get('renderOffset') || 0;
+    const colRenderOffset = this.viewportCol.get('renderOffset') || 0;
     for (let rgRow of rows) {
       const dataItem = getSourceItem(this.dataStore, rgRow.itemIndex);
 
@@ -236,15 +249,22 @@ export class RevogrData {
       if (isGrouping(dataItem)) {
         const gmodel: RowGroupingProps = {
           ...rgRow,
+          start: rgRow.start - rowRenderOffset,
           index: rgRow.itemIndex,
           model: dataItem,
           groupingCustomRenderer,
+          groupingCellRenderer,
+          additionalData: this.additionalData,
           // Only show expand button if grouping is enabled and not in row headers
-          hasExpand: this.columnService.hasGrouping && this.colType !== 'rowHeaders',
+          hasExpand:
+            this.columnService.hasGrouping && this.colType !== 'rowHeaders',
           columnItems: cols,
           providers: this.providers,
         };
-        rowsEls.push(<GroupingRowRenderer {...gmodel} />);
+        const row = <GroupingRowRenderer {...gmodel} />;
+        this.triggerBeforeRowRender(row, rgRow, dataItem);
+        rowsEls.push(row);
+        this.renderedRows.set(rgRow.itemIndex, row);
         continue;
       }
       // #endregion
@@ -253,10 +273,7 @@ export class RevogrData {
       // #region Cells
       for (let rgCol of cols) {
         const smodel: CellTemplateProp = {
-          ...this.columnService.rowDataModel(
-            rgRow.itemIndex,
-            rgCol.itemIndex,
-          ),
+          ...this.columnService.rowDataModel(rgRow.itemIndex, rgCol.itemIndex),
           providers: this.providers,
         };
 
@@ -277,7 +294,7 @@ export class RevogrData {
           [DATA_ROW]: rowProps.itemIndex,
           style: {
             width: `${columnProps.size}px`,
-            transform: `translateX(${columnProps.start}px)`,
+            transform: `translateX(${columnProps.start - colRenderOffset}px)`,
             height: rowProps.size ? `${rowProps.size}px` : undefined,
           },
         };
@@ -297,14 +314,16 @@ export class RevogrData {
 
         // Never use webcomponent for cell render
         // It's very slow because of webcomponent initialization takes time
-        const cellNode = <CellRenderer
-          renderProps={{
-            schemaModel,
-            additionalData: this.additionalData,
-            dragStartCell: this.dragStartCell,
-          }}
-          cellProps={props}
-        />;
+        const cellNode = (
+          <CellRenderer
+            renderProps={{
+              schemaModel,
+              additionalData: this.additionalData,
+              dragStartCell: this.dragStartCell,
+            }}
+            cellProps={props}
+          />
+        );
         cells.push(cellNode);
       }
       // #endregion
@@ -321,18 +340,13 @@ export class RevogrData {
           index={rgRow.itemIndex}
           rowClass={rowClass}
           size={rgRow.size}
-          start={rgRow.start}
+          start={rgRow.start - rowRenderOffset}
+          groupingLevel={groupDepth || undefined}
         >
           {cells}
         </RowRenderer>
       );
-      this.beforerowrender.emit({
-        node: row,
-        item: rgRow,
-        model: dataItem,
-        colType: this.columnService.type,
-        rowType: this.type,
-      });
+      this.triggerBeforeRowRender(row, rgRow, dataItem);
       rowsEls.push(row);
       this.renderedRows.set(rgRow.itemIndex, row);
       // #endregion
@@ -343,6 +357,20 @@ export class RevogrData {
         {rowsEls}
       </Host>
     );
+  }
+
+  private triggerBeforeRowRender(
+    node: VNode,
+    item: VirtualPositionItem,
+    model: DataType,
+  ) {
+    this.beforerowrender.emit({
+      node,
+      item,
+      model,
+      colType: this.colType,
+      rowType: this.type,
+    });
   }
 
   triggerBeforeCellRender(

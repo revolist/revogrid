@@ -8,8 +8,11 @@ import {
 } from '../../utils';
 import { getRange } from '@store';
 
-import { isGroupingColumn } from '../../plugins/groupingRow/grouping.service';
-import slice from 'lodash/slice';
+import {
+  getGroupingName,
+  isGrouping,
+  isGroupingColumn,
+} from '../../plugins/groupingRow/grouping.service';
 import {
   DimensionCols,
   DimensionRows,
@@ -37,6 +40,28 @@ export type ColumnStores = {
 };
 export type RowStores = {
   [T in DimensionRows]: Observable<DSourceState<DataType, DimensionRows>>;
+};
+
+type DataToApplyOptions = {
+  start: Cell;
+  data: DataFormat[][];
+  targetRange?: RangeArea | null;
+};
+
+type DataApplyBounds = {
+  startRow: number;
+  startCol: number;
+  endRow: number;
+  colLength: number;
+};
+
+type ClipboardRowApplyOptions = {
+  bounds: DataApplyBounds;
+  copyColLength: number;
+  copyRow: DataFormat[];
+  rowIndex: number;
+  start: Cell;
+  targetRange?: RangeArea | null;
 };
 
 export function getCellEditor(
@@ -68,7 +93,7 @@ export default class ColumnService {
     private source: Observable<DSourceState<ColumnRegular, DimensionCols>>,
   ) {
     this.unsubscribe.push(
-      source.onChange('source', s => this.checkGrouping(s)),
+      source.onChange('source', (s) => this.checkGrouping(s)),
     );
     this.checkGrouping(source.get('source'));
     this.type = source.get('type');
@@ -232,57 +257,132 @@ export default class ColumnService {
     };
   }
 
-  getTransformedDataToApply(
-    start: Cell,
-    data: DataFormat[][],
-  ): {
+  getTransformedDataToApply({ start, data, targetRange }: DataToApplyOptions): {
     changed: DataLookup;
     range: RangeArea | null;
   } {
     const changed: DataLookup = {};
     const copyRowLength = data.length;
+    if (!copyRowLength) {
+      return {
+        changed,
+        range: null,
+      };
+    }
+
     const colLength = this.columns.length;
     const rowLength = this.dataStore.get('items').length;
+    const bounds = this.getDataApplyBounds(
+      start,
+      targetRange,
+      copyRowLength,
+      rowLength,
+      colLength,
+    );
+    if (!bounds) {
+      return {
+        changed,
+        range: null,
+      };
+    }
+
+    const { startRow, startCol, endRow } = bounds;
+    let maxCol = startCol - 1;
+    let lastRow = startRow - 1;
+
     // rows
-    let rowIndex = start.y;
-    let maxCol = 0;
-    for (
-      let i = 0;
-      rowIndex < rowLength && i < copyRowLength;
-      rowIndex++, i++
-    ) {
+    for (let rowIndex = startRow, i = 0; rowIndex <= endRow; rowIndex++, i++) {
       // copy original data link
       const copyRow = data[i % copyRowLength];
       const copyColLength = copyRow?.length || 0;
-      // columns
-      let colIndex = start.x;
-      for (
-        let j = 0;
-        colIndex < colLength && j < copyColLength;
-        colIndex++, j++
-      ) {
-        const p = this.columns[colIndex].prop;
-        const currentCol = j % colLength;
-
-        /** if can write */
-        if (!this.isReadOnly(rowIndex, colIndex)) {
-          /** to show before save */
-          if (!changed[rowIndex]) {
-            changed[rowIndex] = {};
-          }
-          changed[rowIndex][p] = copyRow[currentCol];
-        }
+      if (!copyColLength) {
+        continue;
       }
-      maxCol = Math.max(maxCol, colIndex - 1);
+
+      maxCol = Math.max(
+        maxCol,
+        this.applyClipboardRow(changed, {
+          bounds,
+          copyColLength,
+          copyRow,
+          rowIndex,
+          start,
+          targetRange,
+        }),
+      );
+      lastRow = rowIndex;
     }
-    const range = getRange(start, {
-      y: rowIndex - 1,
-      x: maxCol,
-    });
     return {
       changed,
-      range,
+      range: this.getAppliedRange(bounds, lastRow, maxCol),
     };
+  }
+
+  private getDataApplyBounds(
+    start: Cell,
+    targetRange: RangeArea | null | undefined,
+    copyRowLength: number,
+    rowLength: number,
+    colLength: number,
+  ): DataApplyBounds | null {
+    const startRow = targetRange?.y ?? start.y;
+    const startCol = targetRange?.x ?? start.x;
+    const endRow = Math.min(
+      rowLength - 1,
+      targetRange?.y1 ?? start.y + copyRowLength - 1,
+    );
+    if (endRow < startRow || startCol >= colLength) {
+      return null;
+    }
+    return { startRow, startCol, endRow, colLength };
+  }
+
+  private applyClipboardRow(
+    changed: DataLookup,
+    {
+      bounds,
+      copyColLength,
+      copyRow,
+      rowIndex,
+      start,
+      targetRange,
+    }: ClipboardRowApplyOptions,
+  ): number {
+    const endCol = Math.min(
+      bounds.colLength - 1,
+      targetRange?.x1 ?? start.x + copyColLength - 1,
+    );
+
+    for (
+      let colIndex = bounds.startCol, j = 0;
+      colIndex <= endCol;
+      colIndex++, j++
+    ) {
+      if (this.isReadOnly(rowIndex, colIndex)) {
+        continue;
+      }
+      const prop = this.columns[colIndex].prop;
+      changed[rowIndex] = changed[rowIndex] || {};
+      changed[rowIndex][prop] = copyRow[j % copyColLength];
+    }
+    return endCol;
+  }
+
+  private getAppliedRange(
+    { startRow, startCol }: DataApplyBounds,
+    lastRow: number,
+    maxCol: number,
+  ): RangeArea | null {
+    if (lastRow < startRow || maxCol < startCol) {
+      return null;
+    }
+    return getRange(
+      { x: startCol, y: startRow },
+      {
+        y: lastRow,
+        x: maxCol,
+      },
+    );
   }
 
   getRangeStaticData(d: RangeArea, value: DataFormat): DataLookup {
@@ -347,8 +447,7 @@ export default class ColumnService {
     range: RangeArea,
     store: Observable<DSourceState<DataType, DimensionRows>>,
   ) {
-    const cols = [...this.columns];
-    const props = slice(cols, range.x, range.x1 + 1).map(v => v.prop);
+    const columns = this.columns.slice(range.x, range.x1 + 1);
     const toCopy: DataFormat[][] = [];
     const mapping: { [rowIndex: number]: { [colProp: ColumnProp]: any } } = {};
 
@@ -358,16 +457,16 @@ export default class ColumnService {
       mapping[i] = {};
 
       // columns indexes
-      for (let prop of props) {
-        const item = getSourceItem(store, i);
-
-        // if no item - skip
-        if (!item) {
-          continue;
+      const item = getSourceItem(store, i);
+      if (item) {
+        for (const column of columns) {
+          let value = item[column.prop];
+          if (value == null && isGroupingColumn(column) && isGrouping(item)) {
+            value = getGroupingName(item);
+          }
+          rgRow.push(value);
+          mapping[i][column.prop] = value;
         }
-        const val = item[prop];
-        rgRow.push(val);
-        mapping[i][prop] = val;
       }
 
       toCopy.push(rgRow);
@@ -379,7 +478,7 @@ export default class ColumnService {
   }
 
   destroy() {
-    this.unsubscribe.forEach(f => f());
+    this.unsubscribe.forEach((f) => f());
   }
 }
 

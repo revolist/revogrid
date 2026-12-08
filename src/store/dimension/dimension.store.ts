@@ -48,6 +48,9 @@ function initialState(): DimensionSettingsState {
 
     // initial item size if it wasn't changed
     originItemSize: 0,
+
+    // logical-to-physical render offset used when scroll space is compressed
+    renderOffset: 0,
   };
 }
 
@@ -55,14 +58,19 @@ export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
-    this.store.use(trimmedPlugin({
-      store: this.store,
-      setSizes: this.setDimensionSize.bind(this),
-    }));
-    this.store.use(recalculateRealSizePlugin({
-      store: this.store,
-      setStore: this.setStore.bind(this),
-    }));
+    this.store.use(
+      trimmedPlugin({
+        store: this.store,
+        // Trim projections are already normalized and own their map identity.
+        setSizes: (sizes) => this.applyDimensionSize(sizes),
+      }),
+    );
+    this.store.use(
+      recalculateRealSizePlugin({
+        store: this.store,
+        setStore: this.setStore.bind(this),
+      }),
+    );
   }
 
   getCurrentState(): DimensionSettingsState {
@@ -88,7 +96,10 @@ export class DimensionStore {
   }
 
   drop() {
-    setStore(this.store, initialBase());
+    setStore(this.store, {
+      ...initialBase(),
+      renderOffset: 0,
+    });
   }
 
   /**
@@ -97,6 +108,13 @@ export class DimensionStore {
    * @param sizes - sizes to set
    */
   setDimensionSize(sizes: ViewSettingSizeProp = {}) {
+    const finiteSizes = Object.fromEntries(
+      Object.entries(sizes).filter(([, size]) => Number.isFinite(size)),
+    );
+    this.applyDimensionSize(finiteSizes);
+  }
+
+  private applyDimensionSize(sizes: ViewSettingSizeProp) {
     const dimensionData = calculateDimensionData(
       this.store.get('originItemSize'),
       sizes,
@@ -107,9 +125,12 @@ export class DimensionStore {
     });
   }
 
-  updateSizesPositionByIndexes(newItemsOrder: number[], prevItemsOrder: number[] = []) {
+  updateSizesPositionByIndexes(
+    newItemsOrder: number[],
+    prevItemsOrder: number[] = [],
+  ) {
     // Move custom sizes to new order
-    const customSizes = {...this.store.get('sizes')};
+    const customSizes = { ...this.store.get('sizes') };
     if (!Object.keys(customSizes).length) {
       return;
     }
@@ -127,13 +148,15 @@ export class DimensionStore {
 
     newItemsOrder.forEach((physIndex, virtIndex) => {
       const indices = originalIndices[physIndex]; // Get all original indices for this value
-      
+
       if (indices && indices.length > 0) {
         const originalIndex = indices.shift(); // Get the first available original index
 
-        if (originalIndex !== undefined &&
+        if (
+          originalIndex !== undefined &&
           originalIndex !== virtIndex &&
-            typeof customSizes[originalIndex] === 'number') {
+          typeof customSizes[originalIndex] === 'number'
+        ) {
           newSizes[virtIndex] = customSizes[originalIndex];
           delete customSizes[originalIndex];
         }

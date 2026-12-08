@@ -88,7 +88,6 @@ export function getColumnSizes(cols: ColumnRegular[]): ViewSettingSizeProp {
   return res;
 }
 
-
 /**
  * Check if column is grouping column
  */
@@ -105,7 +104,7 @@ export function getColumns(
   columns: ColumnData,
   level = 0,
   types?: ColumnTypes,
-  resFromRoot?: Partial<ColumnCollection>
+  resFromRoot?: Partial<ColumnCollection>,
 ): ColumnCollection {
   const collection: ColumnCollection = {
     // columns as they are in stores per type
@@ -143,7 +142,8 @@ export function getColumns(
         return res;
       }
       // Column type
-      const columnDefinitionFromType = colData.columnType && types?.[colData.columnType];
+      const columnDefinitionFromType =
+        colData.columnType && types?.[colData.columnType];
       // Regular column
       const regularColumn = {
         ...columnDefinitionFromType,
@@ -188,24 +188,27 @@ export function gatherGroup<T extends ColumnCollection>(
   };
 
   // check columns for update
-  columnTypes.forEach(type => {
+  columnTypes.forEach((type) => {
     const resultItem = res.columns[type];
     const collectionItem = collection.columns[type];
 
     // if column data
     if (isArray(resultItem) && isArray(collectionItem)) {
-
       // fill grouping
       const itemLength = collectionItem.length;
       if (itemLength) {
-        const columnLength = (existingColumnsByType?.[type] || []).length + resultItem.length;
+        const columnLength =
+          (existingColumnsByType?.[type] || []).length + resultItem.length;
         // fill columns
         resultItem.push(...collectionItem);
 
         // fill indexes per each viewport
         res.columnGrouping[type].push({
           ...group,
-          indexes: Array(itemLength).fill(columnLength).map((v, i) => v + i),
+          indexes: Array.from(
+            { length: itemLength },
+            (_, i) => columnLength + i,
+          ),
         });
       }
     }
@@ -215,9 +218,13 @@ export function gatherGroup<T extends ColumnCollection>(
     const key = k as DimensionCols;
     const collectionItem = collection.columnGrouping[key];
     const delta = (existingColumnsByType?.[key] || []).length;
-    const rebasedItem = delta > 0
-      ? collectionItem.map(group => ({ ...group, indexes: group.indexes.map(i => i + delta) }))
-      : collectionItem;
+    const rebasedItem =
+      delta > 0
+        ? collectionItem.map((group) => ({
+            ...group,
+            indexes: group.indexes.map((i) => i + delta),
+          }))
+        : collectionItem;
     res.columnGrouping[key].push(...rebasedItem);
   }
   res.maxLevel = Math.max(res.maxLevel, collection.maxLevel);

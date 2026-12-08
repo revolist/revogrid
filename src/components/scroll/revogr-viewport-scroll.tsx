@@ -8,10 +8,14 @@ import {
   Prop,
   Host,
   Listen,
+  State,
 } from '@stencil/core';
 
 import GridResizeService from '../revoGrid/viewport.resize.service';
-import LocalScrollService from '../../services/local.scroll.service';
+import LocalScrollService, {
+  applyScrollCoordinate,
+  getContentSize,
+} from '../../services/local.scroll.service';
 import { LocalScrollTimer } from '../../services/local.scroll.timer';
 import {
   CONTENT_SLOT,
@@ -30,6 +34,7 @@ import type {
 type Delta = 'deltaX' | 'deltaY';
 type LocalScrollEvent = {
   preventDefault(): void;
+  shiftKey?: boolean;
 } & { [x in Delta]: number };
 
 /**
@@ -60,6 +65,11 @@ export class RevogrViewportScroll implements ElementScroll {
   @Prop() colType!: DimensionCols | 'rowHeaders';
 
   @Prop() noHorizontalScrollTransfer = false;
+
+  /** Enable keyboard access to overflowing vertical viewports. */
+  @Prop() accessible = false;
+
+  @State() hasVerticalScroll = false;
 
   /**
    * Before scroll event
@@ -100,6 +110,7 @@ export class RevogrViewportScroll implements ElementScroll {
   private verticalMouseWheel: (e: Partial<LocalScrollEvent>) => void;
 
   private resizeService?: GridResizeService;
+  private hasLoaded = false;
   private localScrollService: LocalScrollService;
   private localScrollTimer: LocalScrollTimer;
 
@@ -125,15 +136,21 @@ export class RevogrViewportScroll implements ElementScroll {
       return;
     }
     if (e.delta) {
+      let currentPhysicalCoordinate = 0;
       switch (e.dimension) {
         case 'rgCol':
-          e.coordinate = this.horizontalScroll.scrollLeft + e.delta;
+          currentPhysicalCoordinate = this.horizontalScroll.scrollLeft;
           break;
         case 'rgRow':
-          e.coordinate = (this.verticalScroll?.scrollTop ?? 0) + e.delta;
+          currentPhysicalCoordinate = this.verticalScroll?.scrollTop ?? 0;
           break;
       }
-      this.setScroll(e);
+      return (
+        this.localScrollService?.setScrollByDelta(
+          e,
+          currentPhysicalCoordinate,
+        ) ?? e
+      );
     }
     return e;
   }
@@ -187,18 +204,24 @@ export class RevogrViewportScroll implements ElementScroll {
     this.localScrollService = new LocalScrollService({
       // to improve safari smoothnes on scroll
       // skipAnimationFrame: isSafariDesktop(),
-      runScroll: e => this.scrollViewport.emit(e),
-      applyScroll: e => {
-        this.localScrollTimer.setCoordinate(e);
+      runScroll: (e) => this.scrollViewport.emit(e),
+      applyScroll: (e) => {
+        let coordinate = e.coordinate;
         switch (e.dimension) {
           case 'rgCol':
-            // this will trigger on scroll event
-            this.horizontalScroll.scrollLeft = e.coordinate;
+            coordinate = applyScrollCoordinate(
+              this.horizontalScroll,
+              'scrollLeft',
+              e.coordinate,
+            );
             break;
           case 'rgRow':
             if (this.verticalScroll) {
-              // this will trigger on scroll event
-              this.verticalScroll.scrollTop = e.coordinate;
+              coordinate = applyScrollCoordinate(
+                this.verticalScroll,
+                'scrollTop',
+                e.coordinate,
+              );
               // for mobile devices to skip negative scroll loop. only on vertical scroll
               if (this.verticalScroll.style.transform) {
                 this.verticalScroll.style.transform = '';
@@ -206,11 +229,22 @@ export class RevogrViewportScroll implements ElementScroll {
             }
             break;
         }
+        this.localScrollTimer.setCoordinate({ ...e, coordinate });
+        return coordinate;
       },
     });
+    if (this.hasLoaded) {
+      this.initResizeService();
+    }
   }
 
   componentDidLoad() {
+    this.hasLoaded = true;
+    this.initResizeService();
+  }
+
+  private initResizeService() {
+    if (this.resizeService) return;
     // track viewport resize
     this.resizeService = new GridResizeService(
       this.horizontalScroll,
@@ -230,8 +264,7 @@ export class RevogrViewportScroll implements ElementScroll {
         let calculatedHeight = entry.height || 0;
         if (calculatedHeight) {
           calculatedHeight -=
-            (this.header?.clientHeight ?? 0) +
-            (this.footer?.clientHeight ?? 0);
+            (this.header?.clientHeight ?? 0) + (this.footer?.clientHeight ?? 0);
         }
         els.rgRow = {
           size: calculatedHeight,
@@ -246,6 +279,10 @@ export class RevogrViewportScroll implements ElementScroll {
           scroll: this.horizontalScroll.scrollLeft,
           noScroll: this.colType !== 'rgCol',
         };
+        this.setScrollParams({
+          rgRow: calculatedHeight,
+          rgCol: calculatedWidth,
+        });
         // Process changes in order: width first, then height
         const dimensions: DimensionType[] = ['rgCol', 'rgRow'];
         for (const dimension of dimensions) {
@@ -291,6 +328,7 @@ export class RevogrViewportScroll implements ElementScroll {
         break;
       case 'rgRow':
         el = this.verticalScroll;
+        this.hasVerticalScroll = hasScroll;
         break;
     }
     // based on scroll visibility assign or remove class and event
@@ -304,26 +342,14 @@ export class RevogrViewportScroll implements ElementScroll {
 
   disconnectedCallback() {
     this.resizeService?.destroy();
+    this.resizeService = undefined;
   }
 
   async componentDidRender() {
-    this.localScrollService.setParams(
-      {
-        contentSize: this.contentHeight,
-        clientSize: this.verticalScroll?.clientHeight ?? 0,
-        virtualSize: 0,
-      },
-      'rgRow',
-    );
-
-    this.localScrollService.setParams(
-      {
-        contentSize: this.contentWidth,
-        clientSize: this.horizontalScroll.clientWidth,
-        virtualSize: 0,
-      },
-      'rgCol',
-    );
+    this.setScrollParams({
+      rgRow: this.verticalScroll?.clientHeight ?? 0,
+      rgCol: this.horizontalScroll.clientWidth,
+    });
     this.setScrollVisibility(
       'rgRow',
       this.verticalScroll?.clientHeight ?? 0,
@@ -336,7 +362,39 @@ export class RevogrViewportScroll implements ElementScroll {
     );
   }
 
+  private setScrollParams(clientSize: Record<DimensionType, number>) {
+    this.localScrollService.setParams(
+      {
+        contentSize: this.contentHeight,
+        clientSize: clientSize.rgRow,
+        virtualSize: 0,
+      },
+      'rgRow',
+    );
+
+    this.localScrollService.setParams(
+      {
+        contentSize: this.contentWidth,
+        clientSize: clientSize.rgCol,
+        virtualSize: 0,
+      },
+      'rgCol',
+    );
+  }
+
   render() {
+    const clientHeight = this.verticalScroll?.clientHeight ?? 0;
+    // When content fits in the viewport (no scroll needed), don't inflate content-wrapper
+    // to clientHeight — that would prevent inner-content-table from shrinking and push
+    // rowPinEnd (footer) to the bottom instead of letting it follow the data rows.
+    // For large/compressed grids (content > clientHeight), physicalContentHeight handles
+    // the browser scroll-size compression correctly.
+    const physicalContentHeight =
+      this.contentHeight < clientHeight
+        ? Math.max(this.contentHeight, 0)
+        : getContentSize(this.contentHeight, clientHeight);
+    const physicalContentWidth = getContentSize(this.contentWidth, 0);
+    const keyboardScrollable = this.accessible && this.hasVerticalScroll;
     return (
       <Host
         onWheel={this.horizontalMouseWheel}
@@ -344,25 +402,26 @@ export class RevogrViewportScroll implements ElementScroll {
       >
         <div
           class="inner-content-table"
-          style={{ width: `${this.contentWidth}px` }}
+          style={{ width: `${physicalContentWidth}px` }}
         >
-          <div class="header-wrapper" ref={e => (this.header = e)}>
+          <div class="header-wrapper" ref={(e) => (this.header = e)}>
             <slot name={HEADER_SLOT} />
           </div>
           <div
             class="vertical-inner"
-            ref={el => (this.verticalScroll = el)}
+            tabIndex={keyboardScrollable ? 0 : undefined /* NOSONAR */}
+            ref={(el) => (this.verticalScroll = el)}
             onWheel={this.verticalMouseWheel}
             onScroll={(e: MouseEvent) => this.applyScroll('rgRow', e)}
           >
             <div
               class="content-wrapper"
-              style={{ height: `${this.contentHeight}px` }}
+              style={{ height: `${physicalContentHeight}px` }}
             >
               <slot name={CONTENT_SLOT} />
             </div>
           </div>
-          <div class="footer-wrapper" ref={e => (this.footer = e)}>
+          <div class="footer-wrapper" ref={(e) => (this.footer = e)}>
             <slot name={FOOTER_SLOT} />
           </div>
         </div>
@@ -411,12 +470,18 @@ export class RevogrViewportScroll implements ElementScroll {
         undefined,
         outside,
       );
+      this.localScrollTimer.setCoordinateFromScroll({
+        dimension: type,
+        coordinate,
+      });
     };
     // apply after throttling
     if (this.localScrollTimer.isReady(type, coordinate)) {
       lastScrollUpdate();
     } else {
-      this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () => lastScrollUpdate());
+      this.localScrollTimer.throttleLastScrollUpdate(type, coordinate, () =>
+        lastScrollUpdate(),
+      );
     }
   }
 
@@ -431,6 +496,16 @@ export class RevogrViewportScroll implements ElementScroll {
     delta: Delta,
     e: LocalScrollEvent,
   ) {
+    // Some browsers report Shift + wheel as a vertical delta instead of deltaX.
+    // Route it through the existing horizontal scroll path before it can move rows.
+    if (e.shiftKey && !e.deltaX && e.deltaY) {
+      this.horizontalMouseWheel({
+        deltaX: e.deltaY,
+        preventDefault: () => e.preventDefault?.(),
+      });
+      return;
+    }
+
     const scrollTop = this.verticalScroll?.scrollTop ?? 0;
     const clientHeight = this.verticalScroll?.clientHeight ?? 0;
     const scrollHeight = this.verticalScroll?.scrollHeight ?? 0;
@@ -460,6 +535,9 @@ export class RevogrViewportScroll implements ElementScroll {
     if (!e.deltaX) {
       return;
     }
+    // Claim horizontal gestures even at boundaries and in pinned panes, where
+    // deltas can be forwarded. Otherwise macOS can start browser history navigation.
+    e.preventDefault?.();
     const { scrollLeft, scrollWidth, clientWidth } = this.horizontalScroll;
 
     // Detect if the user has reached the right end
@@ -467,8 +545,19 @@ export class RevogrViewportScroll implements ElementScroll {
 
     // Detect if the user has reached the left end
     const atLeft = scrollLeft === 0 && e.deltaX < 0;
-    if (!atRight && !atLeft && !this.noHorizontalScrollTransfer) {
-      e.preventDefault?.();
+    if (this.noHorizontalScrollTransfer) {
+      if (!atRight && !atLeft) {
+        const nextScrollLeft = scrollLeft + e[delta];
+        this.horizontalScroll.scrollLeft = nextScrollLeft;
+        this.localScrollService?.scroll(
+          this.horizontalScroll.scrollLeft,
+          type,
+          undefined,
+          e[delta],
+        );
+        this.localScrollTimer.latestScrollUpdate(type);
+      }
+      return;
     }
     const pos = scrollLeft + e[delta];
     this.localScrollService?.scroll(pos, type, undefined, e[delta]);

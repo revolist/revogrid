@@ -5,12 +5,14 @@ import {
   rowTypes,
   DataStore,
   getSourceItem,
-  getVisibleSourceItem,
   Groups,
   Trimmed,
 } from '@store';
 import DimensionProvider from './dimension.provider';
-import type { GroupLabelTemplateFunc } from '../plugins/groupingRow/grouping.row.types';
+import type {
+  GroupCellTemplateFunc,
+  GroupLabelTemplateFunc,
+} from '../plugins/groupingRow/grouping.row.types';
 import type {
   DataLookup,
   DimensionRows,
@@ -24,7 +26,7 @@ export type RowDataSources = {
 
 /**
  * Data source provider
- * 
+ *
  * @dependsOn DimensionProvider
  */
 
@@ -63,6 +65,7 @@ export class DataProvider {
       depth: number;
       groups?: Groups;
       customRenderer?: GroupLabelTemplateFunc;
+      cellRenderer?: GroupCellTemplateFunc;
     },
     // if true, store will be updated without resetting trimmed state
     silent = false,
@@ -82,7 +85,15 @@ export class DataProvider {
     return getSourceItem(store, virtualIndex);
   }
 
-  changeOrder({ rowType = 'rgRow', from, to }: { rowType: DimensionRows, from: number; to: number }) {
+  changeOrder({
+    rowType = 'rgRow',
+    from,
+    to,
+  }: {
+    rowType: DimensionRows;
+    from: number;
+    to: number;
+  }) {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
@@ -92,14 +103,15 @@ export class DataProvider {
     // take out
     const toMove = newItemsOrder.splice(
       newItemsOrder.indexOf(prevItems[from]), // get index in proxy
-      1
+      1,
     );
+    const targetItem = prevItems[from < to ? to + 1 : to];
+    const targetIndex =
+      targetItem === undefined
+        ? newItemsOrder.length
+        : newItemsOrder.indexOf(targetItem);
     // insert before
-    newItemsOrder.splice(
-      newItemsOrder.indexOf(prevItems[to]),  // get index in proxy
-      0,
-      ...toMove
-    );
+    newItemsOrder.splice(targetIndex, 0, ...toMove);
     storeService.setData({
       proxyItems: newItemsOrder,
     });
@@ -109,12 +121,17 @@ export class DataProvider {
     this.dimensionProvider.updateSizesPositionByNewDataIndexes(
       rowType,
       newItems,
-      prevItems
+      prevItems,
     );
   }
 
   setCellData(
-    { type, rowIndex, prop, val }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>, 
+    {
+      type,
+      rowIndex,
+      prop,
+      val,
+    }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>,
     mutate = true,
   ) {
     const model = this.getModel(rowIndex, type);
@@ -140,10 +157,11 @@ export class DataProvider {
   }
 
   refresh(type: DimensionRows | 'all' = 'all') {
-    if (isRowType(type)) {
+    if (type === 'all') {
+      rowTypes.forEach((t: DimensionRows) => this.refreshItems(t));
+    } else if (isRowType(type)) {
       this.refreshItems(type);
     }
-    rowTypes.forEach((t: DimensionRows) => this.refreshItems(t));
   }
 
   refreshItems(type: DimensionRows = 'rgRow') {
@@ -151,8 +169,23 @@ export class DataProvider {
     this.stores[type].setData({ items: [...items] });
   }
 
-  setGrouping({ depth }: { depth: number }, type: DimensionRows = 'rgRow') {
-    this.stores[type].setData({ groupingDepth: depth });
+  setGrouping(
+    {
+      depth,
+      customRenderer,
+      cellRenderer,
+    }: {
+      depth: number;
+      customRenderer?: GroupLabelTemplateFunc;
+      cellRenderer?: GroupCellTemplateFunc;
+    },
+    type: DimensionRows = 'rgRow',
+  ) {
+    this.stores[type].setData({
+      groupingDepth: depth,
+      groupingCustomRenderer: customRenderer,
+      groupingCellRenderer: cellRenderer,
+    });
   }
 
   setTrimmed(trimmed: Trimmed, type: DimensionRows = 'rgRow') {
@@ -160,10 +193,18 @@ export class DataProvider {
     store.addTrimmed(trimmed);
     this.dimensionProvider.setTrimmed(trimmed, type);
     if (type === 'rgRow') {
-      this.dimensionProvider.setData(
-        getVisibleSourceItem(store.store).length,
-        type,
-      );
+      this.dimensionProvider.setData(store.store.get('items').length, type);
     }
+  }
+
+  /** Keep a row source empty until its current asynchronous update is ready. */
+  setItemsPending(pending: boolean, type: DimensionRows = 'rgRow') {
+    const store = this.stores[type];
+    store.setItemsPending(pending);
+    this.dimensionProvider.setData(
+      store.store.get('items').length,
+      type,
+      type !== 'rgRow',
+    );
   }
 }

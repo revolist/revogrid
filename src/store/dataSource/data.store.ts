@@ -2,10 +2,14 @@ import findIndex from 'lodash/findIndex';
 import range from 'lodash/range';
 import { createStore } from '@stencil/store';
 
-import { gatherTrimmedItems, Trimmed, trimmedPlugin } from './trimmed.plugin';
+import { getVisibleItems, Trimmed, trimmedPlugin } from './trimmed.plugin';
 import { setStore, Observable } from '../../utils';
 import { proxyPlugin } from './data.proxy';
-import type { GroupLabelTemplateFunc } from '../../plugins/groupingRow/grouping.row.types';
+import { pendingItemsPlugin } from './data.pending.plugin';
+import type {
+  GroupCellTemplateFunc,
+  GroupLabelTemplateFunc,
+} from '../../plugins/groupingRow/grouping.row.types';
 import type {
   DimensionRows,
   DimensionCols,
@@ -31,6 +35,7 @@ export type DSourceState<
   T2 extends GDimension,
 > = DataSourceState<T1, T2> & {
   groupingCustomRenderer?: GroupLabelTemplateFunc | null;
+  groupingCellRenderer?: GroupCellTemplateFunc | null;
 };
 
 /**
@@ -39,6 +44,11 @@ export type DSourceState<
  */
 export class DataStore<T extends GDataType, ST extends GDimension> {
   private readonly dataStore: Observable<DSourceState<T, ST>>;
+  /**
+   * The source, proxy order, and trims may continue changing,
+   * but visible items must remain empty until the operation finishes.
+   */
+  private itemsPending = false;
   get store(): Observable<DSourceState<T, ST>> {
     return this.dataStore;
   }
@@ -52,10 +62,12 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
       type,
       trimmed: {},
       groupingCustomRenderer: undefined,
+      groupingCellRenderer: undefined,
       ...storeData,
     }));
     store.use(proxyPlugin(store));
     store.use(trimmedPlugin(store));
+    store.use(pendingItemsPlugin(store, () => this.itemsPending));
   }
 
   /**
@@ -73,6 +85,8 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
       groups?: Groups;
       // custom renderer for group label, if not provided default will be used
       customRenderer?: GroupLabelTemplateFunc;
+      // custom renderer for horizontally virtualized group cells
+      cellRenderer?: GroupCellTemplateFunc;
     },
     // if true, store will be updated without resetting trimmed state
     silent = false,
@@ -80,8 +94,7 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     preserveTrimmed = false,
   ) {
     const trimmed = this.store.get('trimmed');
-    const trimmedItems =
-      silent && preserveTrimmed ? gatherTrimmedItems(trimmed) : null;
+    const preserveCurrentTrimmed = silent && preserveTrimmed;
     // during full update we do drop trim
     if (!silent) {
       this.store.set('trimmed', {});
@@ -99,7 +112,7 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     // across full data refreshes.
     this.store.set(
       'items',
-      trimmedItems ? items.filter(i => !trimmedItems[i]) : items,
+      preserveCurrentTrimmed ? getVisibleItems(items, trimmed) : items,
     );
     // apply grouping if present
     if (grouping) {
@@ -108,6 +121,7 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
         // if groups are not provided, we will consider that there is only one group with all items
         groups: grouping.groups,
         groupingCustomRenderer: grouping.customRenderer,
+        groupingCellRenderer: grouping.cellRenderer,
       });
     }
   }
@@ -116,6 +130,26 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     let trimmed = this.store.get('trimmed');
     trimmed = { ...trimmed, ...some };
     setStore(this.store, { trimmed });
+  }
+
+  /**
+   * Keeps visible items empty while an asynchronous source operation is pending.
+   * Releasing the state restores the current proxy order with all trims applied.
+   */
+  setItemsPending(pending: boolean) {
+    if (this.itemsPending === pending) {
+      return;
+    }
+    this.itemsPending = pending;
+    if (pending) {
+      this.store.set('items', []);
+      return;
+    }
+
+    this.store.set(
+      'items',
+      getVisibleItems(this.store.get('proxyItems'), this.store.get('trimmed')),
+    );
   }
 
   setSourceData(items: Record<number, any>, mutate = true) {
@@ -155,7 +189,7 @@ export function getVisibleSourceItem(
   store: Observable<DSourceState<any, any>>,
 ) {
   const source = store.get('source');
-  return store.get('items').map(v => source[v]);
+  return store.get('items').map((v) => source[v]);
 }
 
 /**
@@ -173,7 +207,10 @@ export const getSourceItem = <T1 extends GDataType, T2 extends GDimension>(
 /**
  * Get physical index from virtual index
  */
-export const getSourcePhysicalIndex = <T1 extends GDataType, T2 extends GDimension>(
+export const getSourcePhysicalIndex = <
+  T1 extends GDataType,
+  T2 extends GDimension,
+>(
   store: Observable<DSourceState<T1, T2>>,
   virtualIndex: number,
 ) => {

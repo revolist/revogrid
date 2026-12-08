@@ -2,7 +2,13 @@ name: Publish NPM
 on:
   release:
     types: [created]
-permissions: write-all
+
+permissions:
+  actions: read
+  contents: write
+  id-token: write
+  packages: write
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -19,9 +25,204 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           npm_token: ${{ secrets.NPM_TOKEN }}
+
+      - name: Pack npm release artifact
+        run: |
+          mkdir -p release-assets
+          npm pack --pack-destination release-assets
+
+      - name: Upload release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*.tgz
+  release_notes:
+    name: Generate release highlights
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      summary: ${{ steps.codex.outputs.final-message }}
+      previous_tag: ${{ steps.context.outputs.previous_tag }}
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      RELEASE_IS_PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare release context
+        id: context
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p .codex-release
+
+          if previous_tag="$(git describe --tags --abbrev=0 "${RELEASE_TAG}^" 2>/dev/null)"; then
+            comparison_range="${previous_tag}..${RELEASE_TAG}"
+          else
+            previous_tag=""
+            root_commit="$(git rev-list --max-parents=0 "$RELEASE_TAG" | tail -n 1)"
+            comparison_range="${root_commit}..${RELEASE_TAG}"
+          fi
+
+          gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json body \
+            --jq '.body // ""' > .codex-release/current-body.md
+
+          awk '
+            /<!-- codex-release-summary:start -->/ { in_summary = 1; next }
+            /<!-- codex-release-summary:end -->/ { in_summary = 0; next }
+            !in_summary { print }
+          ' .codex-release/current-body.md > .codex-release/baseline-notes.md
+
+          jq -n \
+            --arg tag "$RELEASE_TAG" \
+            --arg previousTag "$previous_tag" \
+            --arg comparisonRange "$comparison_range" \
+            --argjson prerelease "$RELEASE_IS_PRERELEASE" \
+            '{
+              tag: $tag,
+              previousTag: $previousTag,
+              comparisonRange: $comparisonRange,
+              prerelease: $prerelease
+            }' > .codex-release/release-context.json
+
+          git log \
+            --date=short \
+            --pretty=format:'%H%x09%ad%x09%an%x09%s' \
+            "$comparison_range" > .codex-release/commits.tsv
+          git diff --stat "$comparison_range" > .codex-release/diff-stat.txt
+          printf 'previous_tag=%s\n' "$previous_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare unprivileged Codex user
+        run: |
+          set -euo pipefail
+
+          # Use a separate UID for Codex so it cannot access the API proxy's memory.
+          # This also avoids drop-sudo's service-socket ACL changes on hosted runners.
+          sudo adduser --system --home /home/codex --shell /bin/bash --group codex
+          sudo usermod -a -G "$(id -gn)" codex
+          sudo chmod 755 /home/codex
+
+          # Allow checkout traversal, context reads, and final-message output writes.
+          sudo chown -R "$(id -un):codex" "$GITHUB_WORKSPACE"
+          sudo chmod -R g+rwX "$GITHUB_WORKSPACE"
+          sudo find "$GITHUB_WORKSPACE" -type d -exec chmod g+s {} +
+
+          # The checkout is owned by runner; trust it for read-only Git inspection.
+          sudo -u codex git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo -u codex git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD
+          sudo -u codex test -r "$GITHUB_WORKSPACE/.codex-release/release-context.json"
+          sudo -u codex test -w "$GITHUB_WORKSPACE/.codex-release"
+
+      - name: Generate release highlights with Codex
+        id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-5.6-luna
+          effort: low
+          prompt-file: .github/codex/prompts/release-notes.md
+          output-file: .codex-release/generated-summary.md
+          codex-args: '["--ephemeral"]'
+          sandbox: read-only
+          safety-strategy: unprivileged-user
+          codex-user: codex
+
+  update_release_notes:
+    name: Update GitHub release notes
+    needs: release_notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      PREVIOUS_TAG: ${{ needs.release_notes.outputs.previous_tag }}
+      CODEX_SUMMARY: ${{ needs.release_notes.outputs.summary }}
+    steps:
+      - name: Publish polished release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$CODEX_SUMMARY" =~ [^[:space:]] ]]; then
+            echo "Codex returned an empty release summary." >&2
+            exit 1
+          fi
+
+          mkdir -p .codex-release
+
+          gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json body \
+            --jq '.body // ""' > .codex-release/current-body.md
+
+          awk '
+            /<!-- codex-release-summary:start -->/ { in_summary = 1; next }
+            /<!-- codex-release-summary:end -->/ { in_summary = 0; next }
+            !in_summary { print }
+          ' .codex-release/current-body.md > .codex-release/baseline-notes.md
+
+          if ! grep -q '[^[:space:]]' .codex-release/baseline-notes.md; then
+            generate_notes_args=(
+              --method POST
+              "repos/${GITHUB_REPOSITORY}/releases/generate-notes"
+              --raw-field "tag_name=${RELEASE_TAG}"
+            )
+            if [[ -n "$PREVIOUS_TAG" ]]; then
+              generate_notes_args+=(--raw-field "previous_tag_name=${PREVIOUS_TAG}")
+            fi
+
+            gh api "${generate_notes_args[@]}" \
+              --jq '.body // ""' > .codex-release/baseline-notes.md
+          fi
+
+          {
+            printf '%s\n' '<!-- codex-release-summary:start -->'
+            printf '%s\n' "$CODEX_SUMMARY"
+            printf '%s\n\n' '<!-- codex-release-summary:end -->'
+            cat .codex-release/baseline-notes.md
+          } > .codex-release/final-notes.md
+
+          gh release edit "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --notes-file .codex-release/final-notes.md
+  sbom:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate SBOM (SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-release-assets: true
+      - name: Generate SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-release-assets: true
   update_submodules:
     needs: publish
     runs-on: ubuntu-latest
+    env:
+      npm_config_prefer_online: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -30,9 +231,12 @@ jobs:
           ref: main
           path: ./actions
           token: ${{ secrets.REPO_TOKEN }}
+      - name: Wait for npm registry availability
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: bash scripts/ci/wait-for-npm-version.sh "$RELEASE_TAG"
       - name: Update submodules
         uses: ./actions/update-submodules
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           repo_token: ${{ secrets.REPO_TOKEN }}
-      

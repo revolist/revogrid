@@ -25,6 +25,7 @@ export {
   pinnedEndCell,
   pinnedTopCell,
   pinnedBottomCell,
+  pinnedCornerCell,
   visibleColumnValues,
   visibleHeaderTexts,
 } from './helpers/locators';
@@ -37,7 +38,13 @@ export {
 export {
   editCellValue,
   cancelEditCellValue,
+  clickFilterButton,
   dragBetweenLocators,
 } from './helpers/interactions';
-export { dispatchClipboardEvent, getCopiedText } from './helpers/clipboard';
+export {
+  dispatchClipboardEvent,
+  getCopiedText,
+  getCutText,
+  getFirefoxCopiedText,
+} from './helpers/clipboard';
 export { getExportCsv } from './helpers/export';

@@ -2,8 +2,10 @@
  * Interface for plugin components
  */
 export interface PluginBaseComponent {
-    /**
-     * Cleans up plugin's resources
-     */
-    destroy?(): void;
+  /** Stable, optional identifier. Names must be unique ignoring case. */
+  readonly name?: string;
+  /**
+   * Cleans up plugin's resources
+   */
+  destroy?(): void;
 }

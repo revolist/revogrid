@@ -7,6 +7,45 @@ import {
   Prop,
 } from '@stencil/core';
 import { DataFormat } from '@type';
+
+/** Read one field while leaving the row/column separator for the caller. */
+function readTextField(data: string, position: number, quotedField: RegExp) {
+  quotedField.lastIndex = position;
+  const quoted = data[position] === '"' ? quotedField.exec(data) : null;
+  let value: string;
+  if (quoted) {
+    value = quoted[1].replace(/""/g, '"');
+    position = quotedField.lastIndex;
+  } else {
+    const start = position;
+    while (position < data.length && !/[\t\r\n]/.test(data[position])) {
+      position++;
+    }
+    value = data.slice(start, position);
+  }
+  return { value, position };
+}
+
+/** Leave native clipboard operations to focused editable controls, including shadow DOM. */
+function isNativeClipboardTarget(event: ClipboardEvent): boolean {
+  const path = event.composedPath?.() ?? [event.target];
+  for (const target of path) {
+    if (!(target instanceof HTMLElement)) {
+      continue;
+    }
+    if (target.matches('input, textarea, select')) {
+      return true;
+    }
+    if (target.contentEditable === 'false') {
+      return false;
+    }
+    if (target.isContentEditable) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * This Clipboard provides functionality for handling clipboard events in a web application.
  */
@@ -16,6 +55,9 @@ export class Clipboard {
    * If readonly mode - disabled Paste event
    */
   @Prop() readonly: boolean;
+
+  /** @internal Resolve the selected cells during native copy and cut events. */
+  @Prop() getCopyData?: () => DataFormat[][] | false | undefined;
 
   /**
    * Paste 1. Fired before paste applied to the grid
@@ -90,21 +132,23 @@ export class Clipboard {
 
   /**
    * Copy 2. Fired when region copied
-   * defaultPrevented - if true, copy will be canceled
+   * Call preventDefault() to skip the default clipboard write.
+   * Use beforecut to cancel a cut before the source cells are cleared.
    */
-  @Event({ eventName: 'copyregion' })
+  @Event({ eventName: 'copyregion', cancelable: true })
   copyRegion: EventEmitter<DataTransfer>;
 
   @Listen('paste', { target: 'document' }) onPaste(e: ClipboardEvent) {
     // if readonly do nothing
-    if (this.readonly) {
+    if (this.readonly || isNativeClipboardTarget(e)) {
       return;
     }
     const clipboardData = this.getData(e);
-    const isHTML = (clipboardData?.types.indexOf('text/html') || -1) > -1;
-    const data = (isHTML
-      ? clipboardData?.getData('text/html')
-      : clipboardData?.getData('text')) || '';
+    const isHTML = !!clipboardData?.types?.includes('text/html');
+    const data =
+      (isHTML
+        ? clipboardData?.getData('text/html')
+        : clipboardData?.getData('text')) || '';
     const dataText = clipboardData?.getData('text') || '';
 
     const beforePaste = this.beforePaste.emit({
@@ -123,7 +167,7 @@ export class Clipboard {
     if (beforePaste.detail.isHTML) {
       const table = this.htmlParse(beforePaste.detail.raw);
       // fallback to text if not possible to parse as html
-      parsedData = table || this.textParse(dataText || '');
+      parsedData = table || this.textParse(beforePaste.detail.dataText || '');
     } else {
       parsedData = this.textParse(beforePaste.detail.raw);
     }
@@ -140,7 +184,7 @@ export class Clipboard {
     // post paste action
     const afterPasteApply = this.afterPasteApply.emit({
       raw: data,
-      parsed: parsedData,
+      parsed: beforePasteApply.detail.parsed,
       dataText,
       event: e,
     });
@@ -155,6 +199,9 @@ export class Clipboard {
    * Listen to copy event and emit copy region event
    */
   @Listen('copy', { target: 'document' }) copyStarted(e: ClipboardEvent) {
+    if (isNativeClipboardTarget(e)) {
+      return;
+    }
     const beforeCopy = this.beforeCopy.emit({
       event: e,
     });
@@ -162,14 +209,22 @@ export class Clipboard {
       return;
     }
     const data = this.getData(beforeCopy.detail.event);
-    this.copyRegion.emit(data || undefined);
     e.preventDefault();
+    const values = this.getCopyData ? this.getCopyData() : false;
+    const copyRegion = this.copyRegion.emit(data || undefined);
+    if (data && values !== false && !copyRegion.defaultPrevented) {
+      // The browser only allows clipboard writes during native event dispatch.
+      this.writeCopyData(data, values);
+    }
   }
 
   /**
    * Listen to copy event and emit copy region event
    */
   @Listen('cut', { target: 'document' }) cutStarted(e: ClipboardEvent) {
+    if (isNativeClipboardTarget(e)) {
+      return;
+    }
     const beforeCut = this.beforeCut.emit({
       event: e,
     });
@@ -189,6 +244,10 @@ export class Clipboard {
   }
 
   @Method() async doCopy(e: DataTransfer, data?: DataFormat[][]) {
+    this.writeCopyData(e, data);
+  }
+
+  private writeCopyData(e: DataTransfer, data?: DataFormat[][]) {
     const beforeCopyApply = this.beforeCopyApply.emit({
       event: e,
       data,
@@ -201,14 +260,55 @@ export class Clipboard {
   }
 
   parserCopy(data: DataFormat[][]) {
-    return data.map(rgRow => rgRow.join('\t')).join('\n');
+    return data
+      .map((rgRow, rowIndex) =>
+        rgRow
+          .map((value) => {
+            const text = value == null ? '' : String(value);
+            // A final one-cell blank row otherwise looks like a row terminator.
+            if (
+              text === '' &&
+              rgRow.length === 1 &&
+              rowIndex === data.length - 1 &&
+              rowIndex > 0
+            ) {
+              return '""';
+            }
+            return /[\t\r\n"]/.test(text)
+              ? `"${text.replace(/"/g, '""')}"`
+              : text;
+          })
+          .join('\t'),
+      )
+      .join('\n');
   }
 
   private textParse(data: string) {
-    const result: string[][] = [];
-    const rows = data.split(/\r\n|\n|\r/);
-    for (let y in rows) {
-      result.push(rows[y].split('\t'));
+    const result: string[][] = [[]];
+    // Only recognize complete quoted fields. Ordinary or unmatched quotes
+    // remain literal text, as they did before quoted TSV was supported.
+    const quotedField = /"((?:[^"]|"")*)"(?=\t|\r|\n|$)/y;
+    let position = 0;
+    while (position <= data.length) {
+      const field = readTextField(data, position, quotedField);
+      const value = field.value;
+      position = field.position;
+      result[result.length - 1].push(value);
+      if (position === data.length) {
+        break;
+      }
+      if (data[position] !== '\t') {
+        if (data[position] === '\r' && data[position + 1] === '\n') {
+          position++;
+        }
+        // The last row separator terminates the previous row; it does not
+        // represent another cell. Earlier separators still preserve blank rows.
+        if (position + 1 === data.length) {
+          break;
+        }
+        result.push([]);
+      }
+      position++;
     }
     return result;
   }
@@ -221,7 +321,7 @@ export class Clipboard {
       return null;
     }
     for (const rgRow of Array.from(table.rows)) {
-      result.push(Array.from(rgRow.cells).map(cell => cell.innerText));
+      result.push(Array.from(rgRow.cells).map((cell) => cell.innerText));
     }
     return result;
   }
@@ -229,7 +329,7 @@ export class Clipboard {
   private getData(e: ClipboardEvent) {
     return (
       e.clipboardData ||
-      (window as unknown as { clipboardData: DataTransfer | null })
+      (globalThis as unknown as { clipboardData: DataTransfer | null })
         ?.clipboardData
     );
   }

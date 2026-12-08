@@ -39,8 +39,8 @@ export class SelectionStoreConnector {
             entity: this.stores[y][x],
             cell: focused,
             position: {
-              x: parseInt(x, 10),
-              y: parseInt(y, 10),
+              x: Number.parseInt(x, 10),
+              y: Number.parseInt(y, 10),
             },
           };
         }
@@ -62,13 +62,11 @@ export class SelectionStoreConnector {
   }
 
   registerColumn(x: number, type: DimensionCols): SelectionStore {
+    this.updateColumnTypeMapping(x, type);
     if (this.columnStores[x]) {
       return this.columnStores[x];
     }
     this.columnStores[x] = new SelectionStore();
-    // build cross-linking type to position
-    this.storesByType[type] = x;
-    this.storesXToType[x] = type;
     return this.columnStores[x];
   }
 
@@ -97,7 +95,7 @@ export class SelectionStoreConnector {
     }
     this.stores[y][x] = store = new SelectionStore();
     // proxy update, column store trigger only range area
-    store.onChange('range', c => {
+    store.onChange('range', (c) => {
       this.columnStores[x].setRangeArea(c);
       this.rowStores[y].setRangeArea(c);
     });
@@ -140,7 +138,7 @@ export class SelectionStoreConnector {
 
   /**
    * Sets the next focus cell before the current one.
-   * 
+   *
    * @param focus - The cell to set as the next focus.
    */
   beforeNextFocusCell(focus: Cell) {
@@ -151,7 +149,9 @@ export class SelectionStoreConnector {
 
     // Get the next store based on the current focus and the last cell.
     const lastCell = this.focusedStore.entity.store.get('lastCell');
-    const next = lastCell && this.getNextStore(focus, this.focusedStore.position, lastCell);
+    const next =
+      lastCell &&
+      this.getNextStore(focus, this.focusedStore.position, lastCell);
 
     // Set the next focus cell in the store.
     next?.store?.setNextFocus({ ...focus, ...next.item });
@@ -170,7 +170,8 @@ export class SelectionStoreConnector {
 
     // check for the focus in nearby store/viewport
     const lastCell = store.store.get('lastCell');
-    const next = lastCell && this.getNextStore(focus, currentStorePointer, lastCell);
+    const next =
+      lastCell && this.getNextStore(focus, currentStorePointer, lastCell);
 
     // if next store present - update
     if (next?.store) {
@@ -181,7 +182,7 @@ export class SelectionStoreConnector {
 
     if (lastCell) {
       focus = cropCellToMax(focus, lastCell);
-      end = cropCellToMax(end, lastCell);  
+      end = cropCellToMax(end, lastCell);
     }
     store.setFocus(focus, end);
     return focus;
@@ -204,9 +205,9 @@ export class SelectionStoreConnector {
           s.clearFocus();
         } else {
           // Update the current store pointer with the active store coordinates
-          currentStorePointer = { 
-            x: parseInt(x, 10), 
-            y: parseInt(y, 10) 
+          currentStorePointer = {
+            x: Number.parseInt(x, 10),
+            y: Number.parseInt(y, 10),
           };
         }
       }
@@ -220,17 +221,15 @@ export class SelectionStoreConnector {
    * If the next store exists, returns an object with the next store and the item in the new store.
    * If the next store does not exist, returns null.
    */
-  getNextStore(
-    focus: Cell,
-    currentStorePointer: Cell,
-    lastCell: Cell,
-  ) {
+  getNextStore(focus: Cell, currentStorePointer: Cell, lastCell: Cell) {
     // item in new store
     const nextItem: Partial<Cell> | null = nextCell(focus, lastCell);
 
     let nextStore: SelectionStore | undefined;
     if (nextItem) {
-      Object.entries(nextItem).forEach(([type, nextItemCoord]: [keyof Cell, number]) => {
+      Object.keys(nextItem).forEach((t) => {
+        const type = t as keyof Cell;
+        const nextItemCoord = nextItem[type] ?? 0;
         let stores;
         switch (type) {
           case 'x':
@@ -253,7 +252,7 @@ export class SelectionStoreConnector {
             nextItem[type] = nextLastCell[type] + nextItemCoord;
           }
         }
-    });
+      });
     }
     // if last cell is empty store is empty, no next store
     const lastCellNext = nextStore?.store.get('lastCell');
@@ -292,12 +291,14 @@ export class SelectionStoreConnector {
           continue;
         }
         const lastCell = store.store.get('lastCell');
-        if (lastCell) {
-          store.setRange(
-            { x: 0, y: 0 },
-            { x: lastCell.x - 1, y: lastCell.y - 1 },
-          );
+        if (!lastCell || lastCell.x <= 0 || lastCell.y <= 0) {
+          store.setRangeArea(null);
+          continue;
         }
+        store.setRange(
+          { x: 0, y: 0 },
+          { x: lastCell.x - 1, y: lastCell.y - 1 },
+        );
       }
     }
   }
@@ -312,5 +313,37 @@ export class SelectionStoreConnector {
       stores[i] = this.stores[i][x];
     }
     return stores;
+  }
+
+  /**
+   * Keep column viewport positions and types in sync across pin/unpin rerenders.
+   * Regression case: when a selected rgCol cell was pinned left, colPinStart
+   * could take over x=0 and render the stale rgCol focus store in the pinned area.
+   */
+  private updateColumnTypeMapping(x: number, type: DimensionCols) {
+    const previousType = this.storesXToType[x];
+    const previousX = this.storesByType[type];
+    let shouldClearFocus = false;
+
+    this.storesByType[type] = x;
+    this.storesXToType[x] = type;
+
+    if (previousType && previousType !== type) {
+      shouldClearFocus = true;
+      if (this.storesByType[previousType] === x) {
+        delete this.storesByType[previousType];
+      }
+    }
+    if (
+      typeof previousX === 'number' &&
+      previousX !== x &&
+      this.storesXToType[previousX] === type
+    ) {
+      delete this.storesXToType[previousX];
+      shouldClearFocus = true;
+    }
+    if (shouldClearFocus) {
+      this.clearAll();
+    }
   }
 }

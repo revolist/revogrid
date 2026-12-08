@@ -30,6 +30,7 @@ revogr-viewport-scroll {
 
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   position: relative;
   z-index: 1;
   height: 100%;
@@ -49,7 +50,8 @@ revogr-viewport-scroll {
   }
 
   .content-wrapper {
-    overflow: hidden;
+    // Focusing an editor that overflows its row must not scroll one viewport independently.
+    overflow: clip;
   }
 
   .inner-content-table {
@@ -64,11 +66,18 @@ revogr-viewport-scroll {
 
   .vertical-inner {
     overflow-y: auto;
+    // This nested scroll container is the gesture target over data cells.
+    overscroll-behavior-x: contain;
     position: relative;
     width: 100%;
     flex-grow: 1;
     outline: none; // avoid accessibility focus issue
     @include noScroll;
+
+    &[tabindex='0']:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
 
     revogr-data,
     revogr-overlay-selection {

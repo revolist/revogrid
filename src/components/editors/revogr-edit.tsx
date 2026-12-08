@@ -6,12 +6,13 @@ import {
   h,
   Element,
   Host,
+  Listen,
   Method,
 } from '@stencil/core';
 import { EDIT_INPUT_WR } from '../../utils/consts';
 import { TextEditor } from './text-editor';
-import { ColumnDataSchemaModel } from '@type';
 import {
+  ColumnDataSchemaModel,
   EditCell,
   EditorCtr,
   SaveDataDetails,
@@ -48,6 +49,9 @@ export class RevoEdit {
    * Save on editor close. Defines if data should be saved on editor close.
    */
   @Prop() saveOnClose = false;
+
+  /** Prepare the editor to start editing through the selection owner. */
+  @Prop() requestEdit?: () => boolean;
   /**
    * Additional data to pass to renderer
    */
@@ -84,6 +88,13 @@ export class RevoEdit {
    */
   @Method() async beforeDisconnect() {
     this.currentEditor?.beforeDisconnect?.();
+  }
+
+  @Listen('internalappendeditvalue')
+  onInternalAppendEditValue(e: CustomEvent<string>) {
+    if (this.currentEditor?.appendPendingInput?.(e.detail)) {
+      e.preventDefault();
+    }
   }
 
   onAutoSave() {
@@ -139,12 +150,12 @@ export class RevoEdit {
             this.onSave(e, preventFocus);
           },
           // cancel callback
-          focusNext => {
+          (focusNext) => {
             this.preventSaveOnClose = true;
             this.closeEdit.emit(focusNext);
           },
         );
-      // if editor is function
+        // if editor is function
       } else {
         this.currentEditor = this.editor(
           this.column,
@@ -153,7 +164,7 @@ export class RevoEdit {
             this.onSave(e, preventFocus);
           },
           // cancel callback
-          focusNext => {
+          (focusNext) => {
             this.preventSaveOnClose = true;
             this.closeEdit.emit(focusNext);
           },
@@ -197,8 +208,19 @@ export class RevoEdit {
   render() {
     if (this.currentEditor) {
       this.currentEditor.editCell = this.editCell;
+      if (this.requestEdit) {
+        this.preventSaveOnClose = false;
+      }
+      if (this.editor?.prepareOnFocus) {
+        this.currentEditor.prepareForEdit?.(this.requestEdit);
+      }
       return (
-        <Host class={EDIT_INPUT_WR}>
+        <Host
+          class={{
+            [EDIT_INPUT_WR]: true,
+            'editor-prepared': !!this.requestEdit,
+          }}
+        >
           {this.currentEditor.render(h, this.additionalData)}
         </Host>
       );

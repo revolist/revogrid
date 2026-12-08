@@ -1,12 +1,19 @@
 revogr-edit {
   display: block;
   position: absolute;
-  background-color: #fff;
+  background-color: var(--rg-theme-background);
 
   input {
     height: 100%;
     width: 100%;
     box-sizing: border-box;
+    padding: var(--rg-theme-cell-padding);
+    background-color: var(--rg-theme-background);
+  }
+
+  &.editor-prepared {
+    opacity: 0;
+    pointer-events: none;
   }
 
   revo-dropdown {
