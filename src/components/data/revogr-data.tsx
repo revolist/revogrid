@@ -7,6 +7,7 @@ import {
   Event,
   Prop,
   EventEmitter,
+  forceUpdate,
   h,
   Method,
   State,
@@ -16,6 +17,7 @@ import ColumnService from './column.service';
 import { DATA_COL, DATA_ROW, ROW_FOCUSED_CLASS } from '../../utils/consts';
 
 import { type DSourceState, getSourceItem } from '@store';
+import type { ChangedCells, RowDataStore } from '../../store/dataSource/row.data.store';
 import RowRenderer, { PADDING_DEPTH } from './row-renderer';
 import GroupingRowRenderer from '../../plugins/groupingRow/grouping.row.renderer';
 import { isGrouping } from '../../plugins/groupingRow/grouping.service';
@@ -90,6 +92,8 @@ export class RevogrData {
    * Data rows source
    */
   @Prop() dataStore!: Observable<DSourceState<DataType, DimensionRows>>;
+  /** @internal Row store that publishes sparse cell changes. */
+  @Prop() rowStore?: RowDataStore;
   /**
    * Row data type
    */
@@ -167,6 +171,36 @@ export class RevogrData {
    */
   private renderedRows = new Map<number, VNode>();
   private rangeUnsubscribe: (() => void) | undefined;
+  private cellUpdatesUnsubscribe?: () => void;
+  private pendingCellUpdates: (() => void)[] = [];
+  private runningRenderJobs = false;
+
+  @Watch('rowStore') onRowStoreChange() {
+    this.cellUpdatesUnsubscribe?.();
+    this.cellUpdatesUnsubscribe = this.rowStore?.onCellUpdates(changes => this.renderChangedViewport(changes));
+  }
+
+  private renderChangedViewport(changes: ChangedCells): Promise<void> | void {
+    // Updates from a pre-render job are already included in the upcoming render.
+    if (this.runningRenderJobs || !this.renderedRows.size || !this.element.isConnected) return;
+
+    const visibleProps = this.viewportCol.get('items').map(({ itemIndex }) =>
+      getSourceItem(this.colData, itemIndex)?.prop,
+    );
+    for (const { itemIndex } of this.viewportRow.get('items')) {
+      const props = changes.get(itemIndex);
+      if (props && visibleProps.some(prop => prop !== undefined && props.has(String(prop)))) {
+        return new Promise(resolve => {
+          this.pendingCellUpdates.push(resolve);
+          forceUpdate(this);
+        });
+      }
+    }
+  }
+
+  private completeCellUpdates() {
+    for (const complete of this.pendingCellUpdates.splice(0)) complete();
+  }
 
   @Watch('dataStore') onDataStoreChange() {
     this.onStoreChange();
@@ -200,14 +234,18 @@ export class RevogrData {
   connectedCallback() {
     this.rowHighlightPlugin = new RowHighlightPlugin();
     this.onStoreChange();
+    this.onRowStoreChange();
   }
 
   disconnectedCallback() {
     this.columnService?.destroy();
     this.rangeUnsubscribe?.();
+    this.cellUpdatesUnsubscribe?.();
+    this.completeCellUpdates();
   }
 
   async componentWillRender() {
+    this.runningRenderJobs = this.jobsBeforeRender.length > 0;
     this.beforeDataRender.emit({
       rowType: this.type,
       colType: this.colType as DimensionCols,
@@ -218,10 +256,12 @@ export class RevogrData {
   }
 
   componentDidRender() {
+    this.completeCellUpdates();
     this.afterrender.emit({ type: this.type });
   }
 
   render() {
+    this.runningRenderJobs = false;
     this.renderedRows = new Map();
     const columnsData = this.columnService.columns;
     if (!columnsData.length) {
