@@ -2,6 +2,42 @@ import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
 import { mountGrid, mainDataRows, dataCell, scrollToCell } from './helpers';
 
+test('moves a custom height after a source refresh and direct proxy reorder', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+    rowSize: 30,
+    height: 300,
+  });
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const { data, dimension } = (await grid.getProviders())!;
+    dimension.setCustomSizes('rgRow', { 0: 55 });
+    const rows = data.stores.rgRow;
+    rows.refresh();
+    const order = [2, 0, 1];
+    rows.store.set('proxyItems', order);
+    dimension.updateSizesPositionByNewDataIndexes('rgRow', order, [0, 1, 2]);
+  });
+
+  await expect
+    .poll(() =>
+      mainDataRows(page).evaluateAll((rows) =>
+        rows.map((row) => [
+          row.textContent?.trim(),
+          row.getBoundingClientRect().height,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['C', 30],
+      ['A', 55],
+      ['B', 30],
+    ]);
+});
+
 test('keeps projected detail row heights when a filter clears', async ({
   page,
 }) => {

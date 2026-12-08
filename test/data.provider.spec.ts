@@ -154,6 +154,18 @@ describe('DataProvider trim dimensions', () => {
     expect(sizes()).toEqual({ 0: 48, 1: 60, 2: 75 });
   });
 
+  it('moves row heights after a source refresh and direct proxy reorder', () => {
+    const { dimensions, rows, sizes } = setup(3);
+    dimensions.setCustomSizes('rgRow', { 0: 55 });
+    rows.refresh();
+    const order = [2, 0, 1];
+    rows.store.set('proxyItems', order);
+    dimensions.updateSizesPositionByNewDataIndexes('rgRow', order, [0, 1, 2]);
+
+    expect(rows.store.get('items')).toEqual(order);
+    expect(sizes()).toEqual({ 1: 55 });
+  });
+
   it('keeps row heights by position when a plugin renumbers the physical indexes', () => {
     const { dimensions, provider, rows, sizes } = setup(3);
     dimensions.setCustomSizes('rgRow', { 2: 65 });

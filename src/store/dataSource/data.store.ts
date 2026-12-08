@@ -75,15 +75,22 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
   onProxyOrderChange(
     callback: (order: number[], change: ProxyOrderChange) => void,
   ) {
-    let sourceChanged = false;
-    const unsubscribeSource = this.store.onChange('source', () => {
-      sourceChanged = true;
+    let previousSource = this.store.get('source');
+    let sourceOrderChanged = false;
+    const unsubscribeSource = this.store.onChange('source', (source) => {
+      // Refresh can publish a new array without changing any physical indexes.
+      if (!sourceOrderChanged && this.proxyOrderChange !== 'source') {
+        sourceOrderChanged =
+          source.length !== previousSource.length ||
+          source.some((row, index) => row !== previousSource[index]);
+      }
+      previousSource = source;
     });
     const unsubscribeProxy = this.store.onChange('proxyItems', (order) => {
       // Direct source and proxy writes can renumber an existing row layout.
       const change =
-        this.proxyOrderChange ?? (sourceChanged ? 'reindex' : 'reorder');
-      sourceChanged = false;
+        this.proxyOrderChange ?? (sourceOrderChanged ? 'reindex' : 'reorder');
+      sourceOrderChanged = false;
       callback(order, change);
     });
     return () => {
