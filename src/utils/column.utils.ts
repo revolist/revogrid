@@ -173,6 +173,21 @@ export function getColumns(
   );
 }
 
+/**
+ * Append items one by one. Spreading into `push` passes every item as an
+ * argument and overflows the call stack for very large arrays.
+ */
+function appendAll<T>(target: T[], items: readonly T[]) {
+  for (const item of items) {
+    target.push(item);
+  }
+}
+
+/**
+ * Merge the gathered children of a column group into `res`, in place.
+ * Adds the group's column indexes per viewport, rebases nested groups,
+ * and merges sorting and the prop index. Returns `res`.
+ */
 export function gatherGroup<T extends ColumnCollection>(
   res: T,
   colData: ColumnGrouping,
@@ -198,9 +213,9 @@ export function gatherGroup<T extends ColumnCollection>(
       const itemLength = collectionItem.length;
       if (itemLength) {
         const columnLength =
-          (existingColumnsByType?.[type] || []).length + resultItem.length;
+          (existingColumnsByType?.[type]?.length ?? 0) + resultItem.length;
         // fill columns
-        resultItem.push(...collectionItem);
+        appendAll(resultItem, collectionItem);
 
         // fill indexes per each viewport
         res.columnGrouping[type].push({
@@ -217,7 +232,7 @@ export function gatherGroup<T extends ColumnCollection>(
   for (let k in collection.columnGrouping) {
     const key = k as DimensionCols;
     const collectionItem = collection.columnGrouping[key];
-    const delta = (existingColumnsByType?.[key] || []).length;
+    const delta = existingColumnsByType?.[key]?.length ?? 0;
     const rebasedItem =
       delta > 0
         ? collectionItem.map((group) => ({
@@ -225,16 +240,17 @@ export function gatherGroup<T extends ColumnCollection>(
             indexes: group.indexes.map((i) => i + delta),
           }))
         : collectionItem;
-    res.columnGrouping[key].push(...rebasedItem);
+    appendAll(res.columnGrouping[key], rebasedItem);
   }
   res.maxLevel = Math.max(res.maxLevel, collection.maxLevel);
 
-  res.sort = res.sort || {};
-  res.columnByProp = res.columnByProp || {};
-
-  Object.assign(res.sort, collection.sort);
-  Object.assign(res.columnByProp, collection.columnByProp);
-
+  // Merge in place: rebuilding these maps for every group is O(n²).
+  Object.assign((res.sort ??= {}), collection.sort);
+  const columnByProp = (res.columnByProp ??= {});
+  for (const prop in collection.columnByProp) {
+    // A prop can repeat across groups; keep every column in declaration order.
+    appendAll((columnByProp[prop] ??= []), collection.columnByProp[prop]);
+  }
   return res;
 }
 
