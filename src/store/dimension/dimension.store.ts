@@ -2,7 +2,6 @@
  * Storing pre-calculated
  * Dimension information and sizes
  */
-import reduce from 'lodash/reduce';
 import { createStore } from '@stencil/store';
 
 import { setStore, Observable } from '../../utils';
@@ -103,17 +102,10 @@ export class DimensionStore {
   }
 
   getCurrentState(): DimensionSettingsState {
-    const state = initialState();
-    const keys = Object.keys(state).filter((key) => key !== 'trimmed');
-    const current = reduce(
-      keys,
-      (r: DimensionSettingsState, k: Item) => {
-        const data = this.store.get(k);
-        r[k] = data as never;
-        return r;
-      },
-      state,
-    );
+    const current = initialState();
+    for (const key of Object.keys(current) as Item[]) {
+      if (key !== 'trimmed') current[key] = this.store.get(key) as never;
+    }
     // Viewport updates copy this snapshot on every scroll. Keep the trim map
     // out of those copies so a deferred merge runs only for real readers.
     Object.defineProperty(current, 'trimmed', {
