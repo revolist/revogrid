@@ -256,12 +256,13 @@ export function gatherGroup<T extends ColumnCollection>(
   res.maxLevel = Math.max(res.maxLevel, collection.maxLevel);
 
   // Merge in place: rebuilding these maps for every group is O(n²).
-  Object.assign((res.sort ??= {}), collection.sort);
-  const columnByProp = (res.columnByProp ??= {});
+  res.sort ??= {};
+  res.columnByProp ??= {};
+  Object.assign(res.sort, collection.sort);
   for (const prop in collection.columnByProp) {
     // A prop can repeat across groups; keep every column in declaration order.
     appendAll(
-      columnsWithProp(columnByProp, prop),
+      columnsWithProp(res.columnByProp, prop),
       collection.columnByProp[prop],
     );
   }
