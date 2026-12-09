@@ -195,20 +195,25 @@ function defineOwn<T>(map: Record<ColumnProp, T>, prop: ColumnProp, value: T) {
 function columnsWithProp(
   columnByProp: ColumnCollection['columnByProp'],
   prop: ColumnProp,
-) {
-  if (!Object.hasOwn(columnByProp, prop)) {
-    defineOwn(columnByProp, prop, []);
+): ColumnRegular[] {
+  const columns = columnByProp[prop];
+  if (columns !== undefined && Object.hasOwn(columnByProp, prop)) {
+    return columns;
   }
-  return columnByProp[prop];
+  const created: ColumnRegular[] = [];
+  defineOwn(columnByProp, prop, created);
+  return created;
 }
 
 /**
  * Append items one by one. Spreading into `push` passes every item as an
- * argument and overflows the call stack for very large arrays.
+ * argument and overflows the call stack for very large arrays. Like spread,
+ * appends only the items present at the call, even when `target === items`.
  */
 function appendAll<T>(target: T[], items: readonly T[]) {
-  for (const item of items) {
-    target.push(item);
+  const count = items.length;
+  for (let i = 0; i < count; i++) {
+    target.push(items[i]);
   }
 }
 
@@ -277,17 +282,16 @@ export function gatherGroup<T extends ColumnCollection>(
 
   // Merge in place: rebuilding these maps for every group is O(n²).
   // Own keys only, defined rather than assigned (see defineOwn).
+  // Missing maps are tolerated, as the former spread merge did.
   res.sort ??= {};
   res.columnByProp ??= {};
-  for (const prop of Object.keys(collection.sort)) {
-    defineOwn(res.sort, prop, collection.sort[prop]);
+  const { sort = {}, columnByProp = {} } = collection;
+  for (const prop of Object.keys(sort)) {
+    defineOwn(res.sort, prop, sort[prop]);
   }
-  for (const prop of Object.keys(collection.columnByProp)) {
+  for (const prop of Object.keys(columnByProp)) {
     // A prop can repeat across groups; keep every column in declaration order.
-    appendAll(
-      columnsWithProp(res.columnByProp, prop),
-      collection.columnByProp[prop],
-    );
+    appendAll(columnsWithProp(res.columnByProp, prop), columnByProp[prop]);
   }
   return res;
 }

@@ -49,7 +49,6 @@ import type {
   AdditionalData,
   PendingColumnFocusRestore,
   ClipboardConfig,
-  ViewSettingSizeProp,
 } from '@type';
 
 import ColumnDataProvider from '../../services/column.data.provider';
@@ -1328,8 +1327,12 @@ export class RevoGridComponent {
     if (!this.viewport || !this.columnProvider) {
       return;
     }
+    const columnsWithProp = this.columnProvider.getColumnByProp(pending.prop);
+    // A duplicated prop can live in several viewports: stay in the focused
+    // one while it still has the prop, otherwise follow the column's move.
     const column =
-      this.columnProvider.getColumnByProp(pending.prop)?.[0] ??
+      columnsWithProp?.find((c) => (c.pin || 'rgCol') === pending.colType) ??
+      columnsWithProp?.[0] ??
       getColumnByProp(this.columns, pending.prop);
     if (!column) {
       return;
@@ -1559,7 +1562,6 @@ export class RevoGridComponent {
     this.dimensionProvider.syncRowDefinitions(newVal);
     const newRows = rowDefinitionByType(newVal);
     const oldRows = rowDefinitionByType(oldVal);
-    const dataProvider = this.dataProvider;
     const dimensionProvider = this.dimensionProvider;
     rowTypes.forEach((t) => {
       const newSizes = newRows[t];
@@ -1567,24 +1569,11 @@ export class RevoGridComponent {
       if (!newSizes && !oldSizes && !forceUpdate) {
         return;
       }
-      const sizes: ViewSettingSizeProp = {
-        ...dimensionProvider.stores[t].store.get('sizes'),
-      };
-      const definitionSizes = newSizes?.sizes || {};
-      const previousDefinitionSizes = oldSizes?.sizes || {};
-      const items = dataProvider.stores[t].store.get('items');
-      items.forEach((physicalIndex, virtualIndex) => {
-        if (
-          Object.hasOwn(previousDefinitionSizes, physicalIndex) &&
-          sizes[virtualIndex] === previousDefinitionSizes[physicalIndex]
-        ) {
-          delete sizes[virtualIndex];
-        }
-        if (Object.hasOwn(definitionSizes, physicalIndex)) {
-          sizes[virtualIndex] = definitionSizes[physicalIndex];
-        }
-      });
-      dimensionProvider.setCustomSizes(t, sizes);
+      dimensionProvider.applyRowDefinitions(
+        t,
+        newSizes?.sizes ?? {},
+        oldSizes?.sizes ?? {},
+      );
     });
   }
 
