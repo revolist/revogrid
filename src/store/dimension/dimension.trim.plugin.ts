@@ -1,10 +1,14 @@
 import isEmpty from 'lodash/isEmpty';
 import type { DimensionSettingsState } from '@type';
 import type { Observable, PluginSubscribe } from '../../utils';
+
+type IsTrimmed = (physicalIndex: number) => boolean;
 /** Retain full-order sizes and publish their visible projection. */
 export const trimmedPlugin = (storeService: {
   store: Observable<DimensionSettingsState>;
   setSizes: (k: DimensionSettingsState['sizes']) => void;
+  /** True while deferred layers are written to `trimmed`; sizes are already projected for them. */
+  isMaterializingTrim?: () => boolean;
 }) => {
   let publishedSizes: DimensionSettingsState['sizes'] | null = null;
   let untrimmedSizes: DimensionSettingsState['sizes'] | null = null;
@@ -12,7 +16,7 @@ export const trimmedPlugin = (storeService: {
   let pendingVisibleSizes:
     | {
         sizes: DimensionSettingsState['sizes'];
-        trim: NonNullable<DimensionSettingsState['trimmed']>;
+        isTrimmed: IsTrimmed;
         order: readonly number[];
       }
     | undefined;
@@ -28,7 +32,7 @@ export const trimmedPlugin = (storeService: {
         unprojectSizes(
           pendingVisibleSizes.sizes,
           untrimmedSizes,
-          pendingVisibleSizes.trim,
+          pendingVisibleSizes.isTrimmed,
           pendingVisibleSizes.order,
         ),
       );
@@ -64,6 +68,7 @@ export const trimmedPlugin = (storeService: {
           break;
         }
         case 'trimmed': {
+          if (storeService.isMaterializingTrim?.()) return;
           projectSizes(val as DimensionSettingsState['trimmed']);
           break;
         }
@@ -76,6 +81,14 @@ export const trimmedPlugin = (storeService: {
       order = items;
     },
     getOrder: () => order,
+    /** Whether any custom size exists, visible or hidden by a trim. */
+    hasSizes() {
+      return (
+        !!pendingVisibleSizes ||
+        hasKeys(storeService.store.get('sizes')) ||
+        (!!untrimmedSizes && hasKeys(untrimmedSizes))
+      );
+    },
     getUntrimmedSizes,
     cacheUntrimmedSizes,
     previewVisibleSizes(sizes: DimensionSettingsState['sizes']) {
@@ -83,6 +96,7 @@ export const trimmedPlugin = (storeService: {
       publish(sizes);
     },
     setVisibleSizes(sizes: DimensionSettingsState['sizes']) {
+      // Reading `trimmed` merges deferred layers once, on the first size write.
       const trim = storeService.store.get('trimmed');
       if (!trim || !order || isEmpty(trim)) {
         storeService.setSizes(sizes);
@@ -91,7 +105,11 @@ export const trimmedPlugin = (storeService: {
 
       // Resize previews can update every frame. Reconcile only the last write
       // before a caller needs the full-order sizes again.
-      pendingVisibleSizes = { sizes, trim, order };
+      pendingVisibleSizes = {
+        sizes,
+        isTrimmed: (physicalIndex) => !!trim[physicalIndex],
+        order,
+      };
       publish(sizes);
     },
     setUntrimmedSizes(sizes: DimensionSettingsState['sizes']) {
@@ -101,20 +119,27 @@ export const trimmedPlugin = (storeService: {
   };
 };
 
+function hasKeys(sizes: DimensionSettingsState['sizes']) {
+  for (const key in sizes) {
+    if (Object.hasOwn(sizes, key)) return true;
+  }
+  return false;
+}
+
 function unprojectSizes(
   sizes: DimensionSettingsState['sizes'],
   previous: DimensionSettingsState['sizes'] | null,
-  trim: NonNullable<DimensionSettingsState['trimmed']>,
+  isTrimmed: IsTrimmed,
   order: readonly number[],
 ) {
   const full: DimensionSettingsState['sizes'] = {};
   for (const index in previous) {
-    if (trim[order[Number(index)]]) full[index] = previous[index];
+    if (isTrimmed(order[Number(index)])) full[index] = previous[index];
   }
   let remaining = Object.keys(sizes).length;
   let visible = 0;
   for (let index = 0; index < order.length && remaining; index++) {
-    if (trim[order[index]]) continue;
+    if (isTrimmed(order[index])) continue;
     const size = sizes[visible++];
     if (size !== undefined) {
       full[index] = size;

@@ -4,6 +4,7 @@ import {
   getItemByIndex,
 } from '../src/store/dimension/dimension.helpers';
 import { DimensionStore } from '../src/store/dimension/dimension.store';
+import { RowPositions } from '../src/store/dimension/row.positions';
 import DimensionProvider, {
   isVirtualXDimension,
 } from '../src/services/dimension.provider';
@@ -338,6 +339,136 @@ describe('custom size input ownership', () => {
     sizes[1] = 999;
     expect(dimension.store.get('sizes')).toEqual({ 1: 65 });
     expect(dimension.store.get('realSize')).toBe(125);
+    dimension.dispose();
+  });
+});
+
+describe('RowPositions', () => {
+  const positionsOf = (positions: RowPositions, item: number) => {
+    const found: number[] = [];
+    positions.forEach(item, (position) => found.push(position));
+    return found;
+  };
+
+  it('finds every position of repeated rows', () => {
+    const positions = new RowPositions([2, 0, 2, 1]);
+    expect(positionsOf(positions, 2)).toEqual([0, 2]);
+    expect(positionsOf(positions, 0)).toEqual([1]);
+    expect(positionsOf(positions, 1)).toEqual([3]);
+    expect(positionsOf(positions, 3)).toEqual([]);
+  });
+
+  it('finds negative, fractional and very sparse indexes', () => {
+    const positions = new RowPositions([3, -2, 1e7, 1.5, 3]);
+    expect(positionsOf(positions, 3)).toEqual([0, 4]);
+    expect(positionsOf(positions, -2)).toEqual([1]);
+    expect(positionsOf(positions, 1e7)).toEqual([2]);
+    expect(positionsOf(positions, 1.5)).toEqual([3]);
+    expect(positionsOf(positions, 0)).toEqual([]);
+  });
+});
+
+describe('DimensionStore.applyRowDefinitions', () => {
+  // The full-order scan the indexed lookup replaced.
+  function scanOrder(
+    order: number[],
+    sizes: Record<number, number>,
+    definitions: Record<number, number>,
+    previous: Record<number, number>,
+  ) {
+    const next = { ...sizes };
+    order.forEach((physicalIndex, index) => {
+      if (next[index] === previous[physicalIndex]) delete next[index];
+      const size = definitions[physicalIndex];
+      if (Number.isFinite(size)) next[index] = size;
+    });
+    return next;
+  }
+
+  it('matches a full-order scan for shuffled orders with repeated rows', () => {
+    let seed = 7;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let round = 0; round < 200; round++) {
+      const count = 3 + random(30);
+      const order = Array.from({ length: count }, (_, i) => i);
+      for (let i = count - 1; i > 0; i--) {
+        const j = random(i + 1);
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      for (let k = random(4); k > 0; k--) {
+        order.splice(random(order.length + 1), 0, random(count));
+      }
+      // Small size range so manual sizes often equal a previous definition.
+      const pick = () => {
+        const sizes: Record<number, number> = {};
+        for (let k = random(8); k > 0; k--) {
+          sizes[random(count + 3)] = 20 + random(4);
+        }
+        if (!random(4)) sizes[random(count)] = NaN;
+        return sizes;
+      };
+      const previous = pick();
+      const definitions = pick();
+
+      const dimension = new DimensionStore('rgRow');
+      dimension.resetRowOrder(order, null, []);
+      dimension.applyRowDefinitions(previous, {});
+      const applied = scanOrder(order, {}, previous, {});
+      expect(dimension.store.get('sizes')).toEqual(applied);
+
+      const start = { ...applied, [random(order.length)]: 20 + random(4) };
+      dimension.setDimensionSize(start);
+      dimension.applyRowDefinitions(definitions, previous);
+      expect(dimension.store.get('sizes')).toEqual(
+        scanOrder(order, start, definitions, previous),
+      );
+      dimension.dispose();
+    }
+  });
+
+  it('ignores definition keys the old scan could not match', () => {
+    const dimension = new DimensionStore('rgRow');
+    dimension.resetRowOrder([0, 1, 2], null, []);
+    dimension.applyRowDefinitions({ '': 50, '01': 60, 2: 70 } as never, {});
+    expect(dimension.store.get('sizes')).toEqual({ 2: 70 });
+    dimension.dispose();
+  });
+
+  it('resizes every frame without walking the row order', () => {
+    const count = 200_000;
+    const dimension = new DimensionStore('rgRow');
+    dimension.resetRowOrder(
+      Array.from({ length: count }, (_, i) => i),
+      null,
+      [],
+    );
+    dimension.setStore({ count: count - 1, originItemSize: 30 });
+    dimension.setTrimmed({ filter: { 0: true } });
+    dimension.setDimensionSize({ [count - 10]: 30 });
+    const start = performance.now();
+    for (let i = 0; i < 50; i++) {
+      dimension.setDimensionSize({
+        ...dimension.store.get('sizes'),
+        [count - 10]: 31 + i,
+      });
+    }
+    // A full-order walk per frame took ~5 ms each here; reuse costs far less.
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(dimension.store.get('sizes')).toEqual({ [count - 10]: 80 });
+    dimension.dispose();
+  });
+
+  it('rebuilds row positions when the order changes', () => {
+    const dimension = new DimensionStore('rgRow');
+    dimension.resetRowOrder([0, 1, 2], null, []);
+    dimension.applyRowDefinitions({ 2: 50 }, {});
+    expect(dimension.store.get('sizes')).toEqual({ 2: 50 });
+    dimension.commitRowOrder([2, 0, 1], 'reorder');
+    dimension.applyRowDefinitions({ 1: 60 }, { 2: 50 });
+    expect(dimension.store.get('sizes')).toEqual({ 2: 60 });
     dimension.dispose();
   });
 });

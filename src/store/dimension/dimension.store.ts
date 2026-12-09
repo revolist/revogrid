@@ -2,7 +2,6 @@
  * Storing pre-calculated
  * Dimension information and sizes
  */
-import reduce from 'lodash/reduce';
 import { createStore } from '@stencil/store';
 
 import { setStore, Observable } from '../../utils';
@@ -16,7 +15,12 @@ import {
 } from '@type';
 import { recalculateRealSizePlugin } from './dimension.recalculate.plugin';
 import { trimmedPlugin } from './dimension.trim.plugin';
-import type { TrimmedEntity } from '../dataSource';
+import { RowPositions } from './row.positions';
+import {
+  gatherTrimmedItems,
+  type Trimmed,
+  type TrimmedEntity,
+} from '../dataSource/trimmed.plugin';
 
 export type DimensionStoreCollection = {
   [T in MultiDimensionType]: DimensionStore;
@@ -59,12 +63,31 @@ function initialState(): DimensionSettingsState {
 export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
   private readonly trim: ReturnType<typeof trimmedPlugin>;
+  /** Trim layers not merged yet because no custom size needed them. */
+  private pendingTrim?: Trimmed;
+  private materializingTrim = false;
+  private rowPositions?: {
+    order: readonly number[];
+    positions: RowPositions;
+  };
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
     this.trim = trimmedPlugin({
       store: this.store,
       // Trim projections are already normalized and own their map identity.
       setSizes: (sizes) => this.applyDimensionSize(sizes),
+      isMaterializingTrim: () => this.materializingTrim,
+    });
+    this.store.use({
+      // Any reader of `trimmed` gets the merged map of the latest layers.
+      get: (key) => {
+        if (key === 'trimmed') this.materializeTrim();
+      },
+      set: (key) => {
+        if (key === 'trimmed' && !this.materializingTrim) {
+          this.pendingTrim = undefined;
+        }
+      },
     });
     this.store.use(this.trim.subscription);
     this.store.use(
@@ -76,32 +99,69 @@ export class DimensionStore {
   }
 
   getCurrentState(): DimensionSettingsState {
-    const state = initialState();
-    const keys = Object.keys(state);
-    return reduce(
-      keys,
-      (r: DimensionSettingsState, k: Item) => {
-        const data = this.store.get(k);
-        r[k] = data as never;
-        return r;
-      },
-      state,
-    );
+    const current = initialState();
+    for (const key of Object.keys(current) as Item[]) {
+      if (key !== 'trimmed') current[key] = this.store.get(key) as never;
+    }
+    // Viewport updates copy this snapshot on every scroll. Keep the trim map
+    // out of those copies so a deferred merge runs only for real readers.
+    Object.defineProperty(current, 'trimmed', {
+      get: () => this.store.get('trimmed'),
+      enumerable: false,
+      configurable: true,
+    });
+    return current;
   }
 
   dispose() {
+    this.pendingTrim = undefined;
     setStore(this.store, initialState());
   }
 
   setStore<T extends Record<string, any>>(data: Partial<T>) {
+    if ('trimmed' in data) this.pendingTrim = undefined;
     setStore(this.store, data);
   }
 
   drop() {
+    this.pendingTrim = undefined;
     setStore(this.store, {
       ...initialBase(),
       renderOffset: 0,
     });
+  }
+
+  /**
+   * Apply trim layers keyed by physical index.
+   * Merging every layer is only needed to project custom sizes, so without
+   * sizes the merge waits until sizes appear or `trimmed` is read.
+   */
+  setTrimmed(trimmed: Trimmed) {
+    if (this.trim.hasSizes()) {
+      this.setStore({ trimmed: gatherTrimmedItems(trimmed) });
+      return;
+    }
+    this.pendingTrim = trimmed;
+  }
+
+  private materializeTrim() {
+    const layers = this.pendingTrim;
+    if (!layers || this.materializingTrim) return;
+    this.pendingTrim = undefined;
+    this.materializingTrim = true;
+    try {
+      // Layers are deferred only without sizes, so there is nothing to project.
+      this.setStore({ trimmed: gatherTrimmedItems(layers) });
+    } finally {
+      this.materializingTrim = false;
+    }
+  }
+
+  private getRowPositions(order: readonly number[]) {
+    if (this.rowPositions?.order !== order) {
+      this.rowPositions = { order, positions: new RowPositions(order) };
+    }
+    return this.rowPositions.positions;
   }
 
   /**
@@ -124,18 +184,26 @@ export class DimensionStore {
     const order = this.trim.getOrder() ?? [];
     const sizes = { ...this.trim.getUntrimmedSizes() };
     if (
-      Object.keys(definitions).length ||
-      Object.keys(previousDefinitions).length
+      order.length &&
+      (Object.keys(definitions).length ||
+        Object.keys(previousDefinitions).length)
     ) {
-      order.forEach((physicalIndex, index) => {
-        if (sizes[index] === previousDefinitions[physicalIndex]) {
-          delete sizes[index];
-        }
-        const size = definitions[physicalIndex];
-        if (Number.isFinite(size)) {
+      // Visit only defined rows; a row can occupy several order positions.
+      const positions = this.getRowPositions(order);
+      for (const key in previousDefinitions) {
+        if (!isIndexKey(key)) continue;
+        const previous = previousDefinitions[key];
+        positions.forEach(Number(key), (index) => {
+          if (sizes[index] === previous) delete sizes[index];
+        });
+      }
+      for (const key in definitions) {
+        const size = definitions[key];
+        if (!isIndexKey(key) || !Number.isFinite(size)) continue;
+        positions.forEach(Number(key), (index) => {
           sizes[index] = size;
-        }
-      });
+        });
+      }
     }
     this.trim.setUntrimmedSizes(sizes);
   }
@@ -175,6 +243,8 @@ export class DimensionStore {
       }
     }
     this.trim.setOrder(order);
+    // The incoming trim replaces deferred layers; do not merge them first.
+    this.pendingTrim = undefined;
     if (this.store.get('trimmed') !== trimmed) {
       this.trim.cacheUntrimmedSizes(reordered);
       this.setStore({ trimmed });
@@ -275,4 +345,9 @@ function remapSizes(
   return missing === 'discard' || Object.keys(mapped).length
     ? { ...remaining, ...mapped }
     : undefined;
+}
+
+/** Matches keys the old full-order scan could look up, e.g. not '01' or ''. */
+function isIndexKey(key: string) {
+  return String(Number(key)) === key;
 }

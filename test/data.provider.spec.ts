@@ -145,6 +145,115 @@ describe('DataProvider trim dimensions', () => {
     });
   });
 
+  it('merges trim layers only when a reader or custom height needs them', () => {
+    const { dimensions, provider, sizes } = setup(4);
+    const dimension = dimensions.stores.rgRow;
+    const trimWrites = jest.fn();
+    dimension.store.on('set', (key) => {
+      if (key === 'trimmed') trimWrites();
+    });
+    provider.setTrimmed({ filter: { 1: true } });
+    provider.setTrimmed({ grouping: { 3: true } });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([0, 2]);
+    expect(trimWrites).not.toHaveBeenCalled();
+    // Viewport updates copy the state snapshot; that copy must not merge.
+    expect({ ...dimension.getCurrentState() }).not.toHaveProperty('trimmed');
+    expect(trimWrites).not.toHaveBeenCalled();
+    expect(dimension.getCurrentState().trimmed).toEqual({ 1: true, 3: true });
+    expect(dimension.store.get('trimmed')).toEqual({ 1: true, 3: true });
+    expect(trimWrites).toHaveBeenCalledTimes(1);
+    expect(sizes()).toEqual({});
+  });
+
+  it('projects heights added while trim layers are deferred', () => {
+    const { dimensions, provider, sizes } = setup(4);
+    provider.setTrimmed({ filter: { 1: true } });
+    // Visible row 1 is physical row 2 while row 1 is hidden.
+    dimensions.setCustomSizes('rgRow', { 1: 70 });
+    dimensions.applyRowDefinitions('rgRow', { 3: 50 }, {});
+    expect(sizes()).toEqual({ 1: 70, 2: 50 });
+    provider.setTrimmed({ filter: {} });
+    expect(sizes()).toEqual({ 2: 70, 3: 50 });
+  });
+
+  it('merges deferred trim layers once when rows are resized', () => {
+    const { dimensions, provider, sizes } = setup(6);
+    const trimWrites = jest.fn();
+    dimensions.stores.rgRow.store.on('set', (key) => {
+      if (key === 'trimmed') trimWrites();
+    });
+    provider.setTrimmed({ filter: { 0: true }, custom: { 2: true } });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([1, 3, 4, 5]);
+    // Visible rows 1 and 2 are physical rows 3 and 4; as during a resize drag.
+    dimensions.setCustomSizes('rgRow', { 1: 70 }, true);
+    dimensions.setCustomSizes('rgRow', { 2: 45 }, true);
+    expect(sizes()).toEqual({ 1: 70, 2: 45 });
+    // The first size write merges; later writes reuse that merge.
+    expect(trimWrites).toHaveBeenCalledTimes(1);
+    provider.setTrimmed({ filter: {} });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([0, 1, 3, 4, 5]);
+    expect(sizes()).toEqual({ 2: 70, 3: 45 });
+    provider.setTrimmed({ custom: {} });
+    expect(sizes()).toEqual({ 3: 70, 4: 45 });
+  });
+
+  it('keeps heights on their rows when a deferred layer is changed in place', () => {
+    const { dimensions, provider, sizes } = setup(3);
+    const layer: Record<number, boolean> = { 0: true };
+    provider.setTrimmed({ external: layer });
+    // Visible row 0 is physical row 1.
+    dimensions.setCustomSizes('rgRow', { 0: 70 });
+    delete layer[0];
+    provider.setTrimmed({ external: layer });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([0, 1, 2]);
+    expect(sizes()).toEqual({ 1: 70 });
+  });
+
+  it('keeps sizes past the last row when deferred trim layers are empty', () => {
+    const { dimensions, provider, sizes } = setup(3);
+    provider.setTrimmed({ filter: {} });
+    dimensions.setCustomSizes('rgRow', { 1: 40, 5: 70 });
+    provider.setTrimmed({ filter: { 0: true } });
+    expect(sizes()).toEqual({ 0: 40, 4: 70 });
+  });
+
+  it('keeps the row of a size written before a layer changes in place', () => {
+    const { dimensions, provider, sizes } = setup(4);
+    const layer: Record<number, boolean> = { 0: true };
+    provider.setTrimmed({ external: layer });
+    dimensions.setCustomSizes('rgRow', { 0: 70 });
+    layer[1] = true;
+    provider.setTrimmed({ external: {} });
+    expect(sizes()).toEqual({ 1: 70 });
+  });
+
+  it('merges trim layers immediately once custom heights exist', () => {
+    const { dimensions, provider, sizes } = setup(4);
+    dimensions.applyRowDefinitions('rgRow', { 3: 50 }, {});
+    const trimWrites = jest.fn();
+    dimensions.stores.rgRow.store.on('set', (key) => {
+      if (key === 'trimmed') trimWrites();
+    });
+    provider.setTrimmed({ filter: { 0: true } });
+    expect(trimWrites).toHaveBeenCalledTimes(1);
+    expect(sizes()).toEqual({ 2: 50 });
+  });
+
+  it('drops deferred trim layers when the source is replaced', () => {
+    const { dimensions, provider } = setup(3);
+    provider.setTrimmed({ filter: { 0: true } });
+    provider.setData([{ id: 'a' }, { id: 'b' }]);
+    expect(provider.stores.rgRow.store.get('items')).toEqual([0, 1]);
+    expect(dimensions.stores.rgRow.store.get('trimmed')).toBeNull();
+  });
+
+  it('drops deferred trim layers when the dimension is reset', () => {
+    const { dimensions, provider } = setup(3);
+    provider.setTrimmed({ filter: { 0: true } });
+    dimensions.stores.rgRow.drop();
+    expect(dimensions.stores.rgRow.store.get('trimmed')).toBeNull();
+  });
+
   it('keeps the row order when dimensions are trimmed directly', () => {
     const { dimensions, provider, sizes } = setup(3);
     dimensions.setCustomSizes('rgRow', { 1: 60 });
