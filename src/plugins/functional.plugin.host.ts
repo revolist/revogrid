@@ -1,5 +1,5 @@
 import type { PluginProviders } from '../types';
-import { BasePlugin } from './base.plugin';
+import { BasePlugin, type WatchConfig } from './base.plugin';
 import {
   PLUGIN_SETUP,
   type FunctionalPlugin,
@@ -46,6 +46,38 @@ export class FunctionalPluginHost<API extends object = {}> extends BasePlugin {
         this.destroyCallbacks.push(cb);
       },
     });
+  }
+
+  /**
+   * Ignored once the plugin is destroyed, so async setup work that finishes
+   * after removal can't leave a watcher behind.
+   */
+  watch<T extends any>(
+    prop: string,
+    callback: (arg: T) => boolean | void,
+    config?: Partial<WatchConfig>,
+  ) {
+    if (this.destroyed) {
+      return;
+    }
+    super.watch(prop, callback, config);
+  }
+
+  /**
+   * Ignored once the plugin is destroyed, so async setup work that finishes
+   * after removal can't leave a listener behind.
+   */
+  addEventListener<K extends keyof HTMLRevoGridElementEventMap>(
+    eventName: K,
+    callback: (
+      this: BasePlugin,
+      e: CustomEvent<HTMLRevoGridElementEventMap[K]>,
+    ) => void,
+  ) {
+    if (this.destroyed) {
+      return;
+    }
+    super.addEventListener(eventName, callback);
   }
 
   /**

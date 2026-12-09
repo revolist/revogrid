@@ -263,6 +263,37 @@ describe('function plugins in PluginService', () => {
     service.destroy();
   });
 
+  it('ignores watchers, listeners and onDestroy registered after removal', async () => {
+    const { grid, setPlugins } = createHarness();
+    const onWatch = jest.fn();
+    const onEvent = jest.fn();
+    const lateCleanup = jest.fn();
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => (release = resolve));
+    const Async = definePlugin(({ watch, addEventListener, onDestroy }) => {
+      ready.then(() => {
+        watch('additionalData', onWatch, { immediate: true });
+        addEventListener('beforeheaderclick', onEvent);
+        onDestroy(lateCleanup);
+      });
+    });
+
+    setPlugins([Async]);
+    setPlugins([], [Async]);
+    release();
+    await ready;
+
+    grid.additionalData = { v: 1 };
+    grid.dispatchEvent(new CustomEvent('beforeheaderclick'));
+    expect(onWatch).not.toHaveBeenCalled();
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(lateCleanup).toHaveBeenCalledTimes(1);
+    expect(
+      Object.getOwnPropertyDescriptor(grid, 'additionalData'),
+    ).toBeUndefined();
+    expect(grid.additionalData).toEqual({ v: 1 });
+  });
+
   it('works with the documented RefreshOnVersion example', async () => {
     const { grid, setPlugins, service } = createHarness();
     const refresh = grid.refresh as jest.Mock;
