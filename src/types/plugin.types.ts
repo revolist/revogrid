@@ -1,4 +1,5 @@
 import { PluginBaseComponent } from '@type';
+import type { FunctionalPlugin } from '../plugins/define.plugin';
 import ColumnDataProvider from '../services/column.data.provider';
 import { DataProvider } from '../services/data.provider';
 import DimensionProvider from '../services/dimension.provider';
@@ -12,7 +13,15 @@ export interface PluginServiceBase {
   getByClass<T extends PluginBaseComponent>(
     pluginClass: new (...args: any[]) => T,
   ): T | undefined;
+  /** Get the instance created for a `definePlugin` definition. */
+  getByClass(
+    definition: FunctionalPlugin<any>,
+  ): PluginBaseComponent | undefined;
   getByName(name: string): PluginBaseComponent | undefined;
+  /** Get the API returned by a `definePlugin` setup, if the plugin is active. */
+  getPlugin<API extends object>(
+    definition: FunctionalPlugin<API>,
+  ): API | undefined;
 }
 
 /**

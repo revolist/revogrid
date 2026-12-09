@@ -111,6 +111,7 @@ export class RowResizePlugin extends BasePlugin {
     const hasConfiguredPlugin = plugins.some(
       (plugin) =>
         plugin !== RowResizePlugin &&
+        typeof plugin === 'function' &&
         plugin.prototype instanceof RowResizePlugin,
     );
     const enabled = !isCorePlugin || (!hasConfiguredPlugin && !!resizeRow);

@@ -1,5 +1,11 @@
 import { PluginBaseComponent, PluginProviders, PluginServiceBase } from '@type';
-import { GridPlugin } from 'src/plugins';
+import type { GridPlugin } from '../../plugins/base.plugin';
+import type { FunctionalPlugin } from '../../plugins/define.plugin';
+import {
+  FunctionalPluginHost,
+  createFunctionalPlugin,
+  isFunctionalPlugin,
+} from '../../plugins/functional.plugin.host';
 
 /**
  * Plugin service
@@ -12,6 +18,8 @@ export class PluginService implements PluginServiceBase {
    */
   internalPlugins: PluginBaseComponent[] = [];
   private readonly pluginsByName = new Map<string, PluginBaseComponent>();
+  /** Instances created from user plugin definitions, keyed by definition */
+  private readonly userPlugins = new Map<GridPlugin, PluginBaseComponent>();
 
   /**
    * Get all plugins
@@ -52,26 +60,44 @@ export class PluginService implements PluginServiceBase {
       prevPlugins?.filter((prevPlugin) => !plugins.includes(prevPlugin)) || [];
 
     // Step 2: Remove old plugins
-    pluginsToRemove.forEach((plugin) => {
-      const index = this.internalPlugins.findIndex(
-        (createdPlugin) => createdPlugin instanceof plugin,
-      );
-      if (index !== -1) {
-        this.remove(this.internalPlugins[index]);
+    pluginsToRemove.forEach((definition) => {
+      const plugin = this.findUserPlugin(definition);
+      if (plugin) {
+        this.remove(plugin);
       }
     });
 
-    // Step 3: Register user plugins
-    plugins?.forEach((userPlugin) => {
-      // check if plugin already exists, if so, skip
-      const existingPlugin = this.internalPlugins.some(
-        (createdPlugin) => createdPlugin instanceof userPlugin,
-      );
-      if (existingPlugin) {
+    // Step 3: Register user plugins, skipping definitions that already have an instance
+    plugins?.forEach((definition) => {
+      if (this.findUserPlugin(definition)) {
         return;
       }
-      this.add(new userPlugin(element, pluginData));
+      const plugin = isFunctionalPlugin(definition)
+        ? createFunctionalPlugin(definition, element, pluginData)
+        : new definition(element, pluginData);
+      this.add(plugin);
+      this.userPlugins.set(definition, plugin);
     });
+  }
+
+  /**
+   * Instance created for a user plugin definition.
+   * Class definitions without one of their own fall back to `instanceof`, as before,
+   * so core plugins and subclass instances keep deduplicating them.
+   */
+  private findUserPlugin(
+    definition: GridPlugin,
+  ): PluginBaseComponent | undefined {
+    const created = this.userPlugins.get(definition);
+    if (created || isFunctionalPlugin(definition)) {
+      return created;
+    }
+    if (typeof definition !== 'function') {
+      throw new TypeError(
+        'Invalid plugin: expected a class extending BasePlugin or a definePlugin() definition',
+      );
+    }
+    return this.internalPlugins.find((p) => p instanceof definition);
   }
 
   getByName(name: string): PluginBaseComponent | undefined {
@@ -79,14 +105,35 @@ export class PluginService implements PluginServiceBase {
   }
 
   /**
-   * Get plugin by class
+   * Get plugin by class, or by a `definePlugin` definition
    */
   getByClass<T extends PluginBaseComponent>(
     pluginClass: new (...args: any[]) => T,
-  ): T | undefined {
-    return this.internalPlugins.find((p) => p instanceof pluginClass) as
-      | T
-      | undefined;
+  ): T | undefined;
+  getByClass(
+    definition: FunctionalPlugin<any>,
+  ): PluginBaseComponent | undefined;
+  getByClass(
+    definition:
+      | (new (...args: any[]) => PluginBaseComponent)
+      | FunctionalPlugin<any>,
+  ): PluginBaseComponent | undefined {
+    if (isFunctionalPlugin(definition)) {
+      return this.userPlugins.get(definition);
+    }
+    return this.internalPlugins.find((p) => p instanceof definition);
+  }
+
+  /**
+   * Get the API returned by a function plugin's setup
+   */
+  getPlugin<API extends object>(
+    definition: FunctionalPlugin<API>,
+  ): API | undefined {
+    const plugin = this.userPlugins.get(definition);
+    return plugin instanceof FunctionalPluginHost
+      ? (plugin.api as API)
+      : undefined;
   }
 
   /**
@@ -95,19 +142,43 @@ export class PluginService implements PluginServiceBase {
   remove(plugin: PluginBaseComponent) {
     const index = this.internalPlugins.indexOf(plugin);
     if (index > -1) {
-      this.internalPlugins[index].destroy?.();
       this.internalPlugins.splice(index, 1);
-      if (plugin.name !== undefined) this.pluginsByName.delete(plugin.name.toLowerCase());
+      const name = plugin.name?.toLowerCase();
+      if (name !== undefined && this.pluginsByName.get(name) === plugin) {
+        this.pluginsByName.delete(name);
+      }
+      this.userPlugins.forEach((created, definition) => {
+        if (created === plugin) {
+          this.userPlugins.delete(definition);
+        }
+      });
+      plugin.destroy?.();
     }
   }
 
   /**
-   * Remove all plugins
+   * Remove all plugins.
+   * Every plugin is destroyed even if one throws; the first error is rethrown.
    */
-
   destroy() {
-    this.internalPlugins.forEach((p) => p.destroy?.());
+    const plugins = this.internalPlugins;
     this.internalPlugins = [];
     this.pluginsByName.clear();
+    this.userPlugins.clear();
+    let failed = false;
+    let firstError: unknown;
+    plugins.forEach((p) => {
+      try {
+        p.destroy?.();
+      } catch (e) {
+        if (!failed) {
+          failed = true;
+          firstError = e;
+        }
+      }
+    });
+    if (failed) {
+      throw firstError;
+    }
   }
 }
