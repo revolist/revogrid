@@ -157,13 +157,10 @@ export function getColumns(
         res.columns[regularColumn.pin].push(regularColumn);
       }
       if (regularColumn.order) {
-        res.sort[regularColumn.prop] = regularColumn;
+        defineOwn(res.sort, regularColumn.prop, regularColumn);
       }
       // it's possible that some columns have same prop, but better to avoid it
-      if (!res.columnByProp[regularColumn.prop]) {
-        res.columnByProp[regularColumn.prop] = [];
-      }
-      res.columnByProp[regularColumn.prop].push(regularColumn);
+      columnsWithProp(res.columnByProp, regularColumn.prop).push(regularColumn);
 
       // trigger setup hook if present
       regularColumn.beforeSetup?.(regularColumn);
@@ -173,6 +170,53 @@ export function getColumns(
   );
 }
 
+/**
+ * Set an own entry of a prop-keyed map. Assigning `__proto__` would replace
+ * the map's prototype instead of adding an entry; every other inherited key
+ * of a plain object is a writable data property, so assignment is safe.
+ */
+function defineOwn<T>(map: Record<ColumnProp, T>, prop: ColumnProp, value: T) {
+  if (prop !== '__proto__') {
+    map[prop] = value;
+    return;
+  }
+  Object.defineProperty(map, prop, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Own entry of the prop index. A plain lookup would return inherited members
+ * for props such as `constructor` or `toString`.
+ */
+function columnsWithProp(
+  columnByProp: ColumnCollection['columnByProp'],
+  prop: ColumnProp,
+) {
+  if (!Object.hasOwn(columnByProp, prop)) {
+    defineOwn(columnByProp, prop, []);
+  }
+  return columnByProp[prop];
+}
+
+/**
+ * Append items one by one. Spreading into `push` passes every item as an
+ * argument and overflows the call stack for very large arrays.
+ */
+function appendAll<T>(target: T[], items: readonly T[]) {
+  for (const item of items) {
+    target.push(item);
+  }
+}
+
+/**
+ * Merge the gathered children of a column group into `res`, in place.
+ * Adds the group's column indexes per viewport, rebases nested groups,
+ * and merges sorting and the prop index. Returns `res`.
+ */
 export function gatherGroup<T extends ColumnCollection>(
   res: T,
   colData: ColumnGrouping,
@@ -197,12 +241,10 @@ export function gatherGroup<T extends ColumnCollection>(
       // fill grouping
       const itemLength = collectionItem.length;
       if (itemLength) {
-        const columnLength = [
-          ...(existingColumnsByType?.[type] || []),
-          ...resultItem,
-        ].length;
+        const columnLength =
+          (existingColumnsByType?.[type]?.length ?? 0) + resultItem.length;
         // fill columns
-        resultItem.push(...collectionItem);
+        appendAll(resultItem, collectionItem);
 
         // fill indexes per each viewport
         res.columnGrouping[type].push({
@@ -215,11 +257,13 @@ export function gatherGroup<T extends ColumnCollection>(
       }
     }
   });
-  // merge column groupings
-  for (let k in collection.columnGrouping) {
-    const key = k as DimensionCols;
+  // merge column groupings; known viewports only, never inherited keys
+  for (const key of columnTypes) {
     const collectionItem = collection.columnGrouping[key];
-    const delta = (existingColumnsByType?.[key] || []).length;
+    if (!collectionItem?.length) {
+      continue;
+    }
+    const delta = existingColumnsByType?.[key]?.length ?? 0;
     const rebasedItem =
       delta > 0
         ? collectionItem.map((group) => ({
@@ -227,14 +271,24 @@ export function gatherGroup<T extends ColumnCollection>(
             indexes: group.indexes.map((i) => i + delta),
           }))
         : collectionItem;
-    res.columnGrouping[key].push(...rebasedItem);
+    appendAll(res.columnGrouping[key], rebasedItem);
   }
   res.maxLevel = Math.max(res.maxLevel, collection.maxLevel);
-  res.sort = { ...res.sort, ...collection.sort };
-  res.columnByProp = {
-    ...res.columnByProp,
-    ...collection.columnByProp,
-  };
+
+  // Merge in place: rebuilding these maps for every group is O(n²).
+  // Own keys only, defined rather than assigned (see defineOwn).
+  res.sort ??= {};
+  res.columnByProp ??= {};
+  for (const prop of Object.keys(collection.sort)) {
+    defineOwn(res.sort, prop, collection.sort[prop]);
+  }
+  for (const prop of Object.keys(collection.columnByProp)) {
+    // A prop can repeat across groups; keep every column in declaration order.
+    appendAll(
+      columnsWithProp(res.columnByProp, prop),
+      collection.columnByProp[prop],
+    );
+  }
   return res;
 }
 
