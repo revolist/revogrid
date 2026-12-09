@@ -107,13 +107,26 @@ export const trimmedPlugin = (storeService: {
         return;
       }
 
+      if (layers) {
+        // Callers may change a layer in place later, so place the sizes now.
+        // The walk stops at the last sized row, so it is cheap near the top.
+        cacheUntrimmedSizes(
+          unprojectSizes(
+            sizes,
+            getUntrimmedSizes(),
+            (physicalIndex) => layers.some((layer) => !!layer[physicalIndex]),
+            order,
+          ),
+        );
+        publish(sizes);
+        return;
+      }
+
       // Resize previews can update every frame. Reconcile only the last write
       // before a caller needs the full-order sizes again.
       pendingVisibleSizes = {
         sizes,
-        isTrimmed: layers
-          ? (physicalIndex) => layers.some((layer) => !!layer[physicalIndex])
-          : (physicalIndex) => !!trim?.[physicalIndex],
+        isTrimmed: (physicalIndex) => !!trim?.[physicalIndex],
         order,
       };
       publish(sizes);

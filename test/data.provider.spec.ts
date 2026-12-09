@@ -196,6 +196,18 @@ describe('DataProvider trim dimensions', () => {
     expect(sizes()).toEqual({ 3: 70, 4: 45 });
   });
 
+  it('keeps heights on their rows when a deferred layer is changed in place', () => {
+    const { dimensions, provider, sizes } = setup(3);
+    const layer: Record<number, boolean> = { 0: true };
+    provider.setTrimmed({ external: layer });
+    // Visible row 0 is physical row 1.
+    dimensions.setCustomSizes('rgRow', { 0: 70 });
+    delete layer[0];
+    provider.setTrimmed({ external: layer });
+    expect(provider.stores.rgRow.store.get('items')).toEqual([0, 1, 2]);
+    expect(sizes()).toEqual({ 1: 70 });
+  });
+
   it('merges trim layers immediately once custom heights exist', () => {
     const { dimensions, provider, sizes } = setup(4);
     dimensions.applyRowDefinitions('rgRow', { 3: 50 }, {});
