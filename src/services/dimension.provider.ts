@@ -162,9 +162,7 @@ export default class DimensionProvider {
    * @param type
    */
   setTrimmed(trimmed: Trimmed, type: MultiDimensionType) {
-    const allTrimmed = gatherTrimmedItems(trimmed);
-    const dimStoreType = this.stores[type];
-    dimStoreType.setStore({ trimmed: allTrimmed });
+    this.stores[type].setTrimmed(trimmed);
     this.setViewPortCoordinate({
       type,
       force: true,

@@ -16,7 +16,12 @@ import {
 } from '@type';
 import { recalculateRealSizePlugin } from './dimension.recalculate.plugin';
 import { trimmedPlugin } from './dimension.trim.plugin';
-import type { TrimmedEntity } from '../dataSource';
+import { RowPositions } from './row.positions';
+import {
+  gatherTrimmedItems,
+  type Trimmed,
+  type TrimmedEntity,
+} from '../dataSource/trimmed.plugin';
 
 export type DimensionStoreCollection = {
   [T in MultiDimensionType]: DimensionStore;
@@ -59,14 +64,36 @@ function initialState(): DimensionSettingsState {
 export class DimensionStore {
   readonly store: Observable<DimensionSettingsState>;
   private readonly trim: ReturnType<typeof trimmedPlugin>;
+  /** Trim layers not merged yet because no custom size needed them. */
+  private pendingTrim?: Trimmed;
+  private materializingTrim = false;
+  private rowPositions?: {
+    order: readonly number[];
+    positions: RowPositions;
+  };
   constructor(public readonly type: MultiDimensionType) {
     this.store = createStore(initialState());
     this.trim = trimmedPlugin({
       store: this.store,
       // Trim projections are already normalized and own their map identity.
       setSizes: (sizes) => this.applyDimensionSize(sizes),
+      getDeferredTrimLayers: () =>
+        this.pendingTrim &&
+        Object.values(this.pendingTrim).filter((layer) => !!layer),
+      isMaterializingTrim: () => this.materializingTrim,
     });
     this.store.use(this.trim.subscription);
+    this.store.use({
+      // Any reader of `trimmed` gets the merged map of the latest layers.
+      get: (key) => {
+        if (key === 'trimmed') this.materializeTrim();
+      },
+      set: (key) => {
+        if (key === 'trimmed' && !this.materializingTrim) {
+          this.pendingTrim = undefined;
+        }
+      },
+    });
     this.store.use(
       recalculateRealSizePlugin({
         store: this.store,
@@ -77,8 +104,8 @@ export class DimensionStore {
 
   getCurrentState(): DimensionSettingsState {
     const state = initialState();
-    const keys = Object.keys(state);
-    return reduce(
+    const keys = Object.keys(state).filter((key) => key !== 'trimmed');
+    const current = reduce(
       keys,
       (r: DimensionSettingsState, k: Item) => {
         const data = this.store.get(k);
@@ -87,21 +114,65 @@ export class DimensionStore {
       },
       state,
     );
+    // Viewport updates copy this snapshot on every scroll. Keep the trim map
+    // out of those copies so a deferred merge runs only for real readers.
+    Object.defineProperty(current, 'trimmed', {
+      get: () => this.store.get('trimmed'),
+      enumerable: false,
+      configurable: true,
+    });
+    return current;
   }
 
   dispose() {
+    this.pendingTrim = undefined;
     setStore(this.store, initialState());
   }
 
   setStore<T extends Record<string, any>>(data: Partial<T>) {
+    if ('trimmed' in data) this.pendingTrim = undefined;
     setStore(this.store, data);
   }
 
   drop() {
+    this.pendingTrim = undefined;
     setStore(this.store, {
       ...initialBase(),
       renderOffset: 0,
     });
+  }
+
+  /**
+   * Apply trim layers keyed by physical index.
+   * Merging every layer is only needed to project custom sizes, so without
+   * sizes the merge waits until sizes appear or `trimmed` is read.
+   */
+  setTrimmed(trimmed: Trimmed) {
+    if (this.trim.hasSizes()) {
+      this.setStore({ trimmed: gatherTrimmedItems(trimmed) });
+      return;
+    }
+    this.pendingTrim = trimmed;
+  }
+
+  private materializeTrim() {
+    const layers = this.pendingTrim;
+    if (!layers || this.materializingTrim) return;
+    this.pendingTrim = undefined;
+    this.materializingTrim = true;
+    try {
+      // Sizes set since the deferral were already projected for these layers.
+      this.setStore({ trimmed: gatherTrimmedItems(layers) });
+    } finally {
+      this.materializingTrim = false;
+    }
+  }
+
+  private getRowPositions(order: readonly number[]) {
+    if (this.rowPositions?.order !== order) {
+      this.rowPositions = { order, positions: new RowPositions(order) };
+    }
+    return this.rowPositions.positions;
   }
 
   /**
@@ -124,18 +195,25 @@ export class DimensionStore {
     const order = this.trim.getOrder() ?? [];
     const sizes = { ...this.trim.getUntrimmedSizes() };
     if (
-      Object.keys(definitions).length ||
-      Object.keys(previousDefinitions).length
+      order.length &&
+      (Object.keys(definitions).length ||
+        Object.keys(previousDefinitions).length)
     ) {
-      order.forEach((physicalIndex, index) => {
-        if (sizes[index] === previousDefinitions[physicalIndex]) {
-          delete sizes[index];
-        }
-        const size = definitions[physicalIndex];
-        if (Number.isFinite(size)) {
+      // Visit only defined rows; a row can occupy several order positions.
+      const positions = this.getRowPositions(order);
+      for (const key in previousDefinitions) {
+        const previous = previousDefinitions[key];
+        positions.forEach(Number(key), (index) => {
+          if (sizes[index] === previous) delete sizes[index];
+        });
+      }
+      for (const key in definitions) {
+        const size = definitions[key];
+        if (!Number.isFinite(size)) continue;
+        positions.forEach(Number(key), (index) => {
           sizes[index] = size;
-        }
-      });
+        });
+      }
     }
     this.trim.setUntrimmedSizes(sizes);
   }
@@ -175,6 +253,8 @@ export class DimensionStore {
       }
     }
     this.trim.setOrder(order);
+    // The incoming trim replaces deferred layers; do not merge them first.
+    this.pendingTrim = undefined;
     if (this.store.get('trimmed') !== trimmed) {
       this.trim.cacheUntrimmedSizes(reordered);
       this.setStore({ trimmed });
