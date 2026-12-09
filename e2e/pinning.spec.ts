@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
 import type { E2EPage } from '@stencil/playwright';
+import type { ColumnData } from '../src';
 import {
   SELECTORS,
   buildRows,
@@ -405,6 +406,52 @@ test.describe('pinning', () => {
         rowType: 'rgRow',
       });
   });
+
+  for (const colType of ['rgCol', 'colPinStart'] as const) {
+    test(`keeps ${colType} focus when a duplicated prop is also in another viewport`, async ({
+      page,
+    }) => {
+      // The same prop in a pinned group and a regular group.
+      const columns = (): ColumnData => [
+        {
+          name: 'Pinned',
+          children: [{ prop: 'code', name: 'Code', pin: 'colPinStart' }],
+        },
+        {
+          name: 'Main',
+          children: [
+            { prop: 'code', name: 'Code' },
+            { prop: 'name', name: 'Name' },
+          ],
+        },
+      ];
+      await mountGrid(page, {
+        columns: columns(),
+        source: buildRows(4, ['code', 'name']),
+        width: 520,
+        height: 240,
+        range: true,
+      });
+
+      await setCellsFocus(page, { x: 0, y: 2 }, { x: 0, y: 2 }, colType);
+      await expect
+        .poll(() => getSelectedRange(page))
+        .toMatchObject({ x: 0, y: 2, colType });
+
+      await page.evaluate((next) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not found');
+        }
+        grid.columns = next;
+      }, columns());
+      await page.waitForChanges();
+
+      await expect
+        .poll(() => getSelectedRange(page))
+        .toMatchObject({ x: 0, y: 2, x1: 0, y1: 2, colType });
+    });
+  }
 
   test('keeps pinned areas aligned after compressed deep row scroll', async ({
     page,
