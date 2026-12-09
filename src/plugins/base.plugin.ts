@@ -1,5 +1,6 @@
 import { h } from '@stencil/core';
 import type { PluginProviders, PluginBaseComponent } from '../types';
+import type { FunctionalPlugin } from './define.plugin';
 
 export type WatchConfig = { immediate: boolean };
 
@@ -14,6 +15,11 @@ export class BasePlugin implements PluginBaseComponent {
   private readonly eventSubscriptions: Array<{
     eventName: string;
     callback: (...args: any[]) => void;
+  }> = [];
+  private readonly watchers: Array<{
+    target: object;
+    prop: string;
+    registration: WatchRegistration;
   }> = [];
   constructor(
     public revogrid: HTMLRevoGridElement,
@@ -43,6 +49,10 @@ export class BasePlugin implements PluginBaseComponent {
    * Subscribe to property change in revo-grid component
    * You can return false in callback to prevent default value set
    *
+   * Several plugins can watch the same property: every callback runs, in
+   * registration order, and the value is not set if any of them returns false.
+   * Watchers are removed when the plugin is destroyed.
+   *
    * @param prop - property name
    * @param callback - callback function
    * @param immediate - trigger callback immediately with current value
@@ -52,36 +62,12 @@ export class BasePlugin implements PluginBaseComponent {
     callback: (arg: T) => boolean | void,
     { immediate }: Partial<WatchConfig> = { immediate: false },
   ) {
-    const nativeValueDesc =
-      Object.getOwnPropertyDescriptor(this.revogrid, prop) ||
-      Object.getOwnPropertyDescriptor(
-        this.revogrid.constructor.prototype,
-        prop,
-      );
-
-    // Overwrite property descriptor for this instance
-    Object.defineProperty(this.revogrid, prop, {
-      configurable: true,
-      enumerable: nativeValueDesc?.enumerable ?? true,
-      set(val: T) {
-        const keepDefault = callback(val);
-        if (keepDefault === false) {
-          return;
-        }
-        // Continue with native behavior
-        return nativeValueDesc?.set?.call(this, val);
-      },
-      get() {
-        // Continue with native behavior
-        return nativeValueDesc?.get?.call(this);
-      },
-    });
+    const entry = getWatchEntry(this.revogrid, prop);
+    const registration: WatchRegistration = { callback };
+    entry.registrations.push(registration);
+    this.watchers.push({ target: this.revogrid, prop, registration });
     if (immediate) {
-      callback(
-        nativeValueDesc?.get
-          ? nativeValueDesc.get.call(this.revogrid)
-          : nativeValueDesc?.value,
-      );
+      callback(entry.read(this.revogrid));
     }
   }
 
@@ -127,7 +113,151 @@ export class BasePlugin implements PluginBaseComponent {
    */
   destroy() {
     this.clearSubscriptions();
+    this.clearWatchers();
+  }
+
+  /**
+   * Remove every property watcher registered by this plugin
+   */
+  private clearWatchers() {
+    for (const { target, prop, registration } of this.watchers.splice(0)) {
+      releaseWatchEntry(target, prop, registration);
+    }
   }
 }
 
-export type GridPlugin = typeof BasePlugin;
+/**
+ * Plugin definition accepted by the `plugins` property:
+ * a class extending `BasePlugin`, or a definition created with `definePlugin`.
+ */
+export type GridPlugin = typeof BasePlugin | FunctionalPlugin<any>;
+
+type WatchRegistration = { callback: (arg: any) => boolean | void };
+
+type WatchEntry = {
+  registrations: WatchRegistration[];
+  /** Reads the current value of the property, bypassing watchers. */
+  read: (target: object) => any;
+  /** Removes the shared descriptor, restoring the property as it was before. */
+  restore: () => void;
+};
+
+/**
+ * One shared descriptor per (element, prop). Each descriptor holds the list of
+ * watcher callbacks, so plugins do not overwrite or chain each other and a
+ * destroyed plugin's callbacks can be removed.
+ */
+const watchEntries = new WeakMap<object, Map<string, WatchEntry>>();
+
+function getWatchEntry(target: object, prop: string): WatchEntry {
+  let entries = watchEntries.get(target);
+  if (!entries) {
+    entries = new Map();
+    watchEntries.set(target, entries);
+  }
+  const existing = entries.get(prop);
+  if (existing) {
+    return existing;
+  }
+
+  const original = Object.getOwnPropertyDescriptor(target, prop);
+  const native = original || findInheritedDescriptor(target, prop);
+  const isAccessor = !!(native?.get || native?.set);
+  // Data properties (or missing ones) keep their value here while watched
+  let value = native && !isAccessor ? native.value : undefined;
+  let written = false;
+
+  const read = (self: object) => (isAccessor ? native?.get?.call(self) : value);
+  const registrations: WatchRegistration[] = [];
+  function get(this: object) {
+    return read(this);
+  }
+  function set(this: object, val: any) {
+    let keepDefault = true;
+    // Snapshot so callbacks may unwatch while running
+    for (const { callback } of registrations.slice()) {
+      if (callback(val) === false) {
+        keepDefault = false;
+      }
+    }
+    if (!keepDefault) {
+      return;
+    }
+    if (isAccessor) {
+      native?.set?.call(this, val);
+    } else {
+      value = val;
+      written = true;
+    }
+  }
+
+  Object.defineProperty(target, prop, {
+    configurable: true,
+    enumerable: native?.enumerable ?? true,
+    get,
+    set,
+  });
+
+  const entry: WatchEntry = {
+    registrations,
+    read,
+    restore() {
+      entries?.delete(prop);
+      const current = Object.getOwnPropertyDescriptor(target, prop);
+      if (current?.get !== get || current?.set !== set) {
+        // Someone redefined the property after us: leave their descriptor alone
+        return;
+      }
+      if (original) {
+        Object.defineProperty(
+          target,
+          prop,
+          isAccessor ? original : { ...original, value },
+        );
+      } else if (!isAccessor && written) {
+        Object.defineProperty(target, prop, {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value,
+        });
+      } else {
+        delete (target as Record<string, unknown>)[prop];
+      }
+    },
+  };
+  entries.set(prop, entry);
+  return entry;
+}
+
+function findInheritedDescriptor(target: object, prop: string) {
+  for (
+    let proto = Object.getPrototypeOf(target);
+    proto;
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    const desc = Object.getOwnPropertyDescriptor(proto, prop);
+    if (desc) {
+      return desc;
+    }
+  }
+  return undefined;
+}
+
+function releaseWatchEntry(
+  target: object,
+  prop: string,
+  registration: WatchRegistration,
+) {
+  const entry = watchEntries.get(target)?.get(prop);
+  if (!entry) {
+    return;
+  }
+  const index = entry.registrations.indexOf(registration);
+  if (index > -1) {
+    entry.registrations.splice(index, 1);
+  }
+  if (!entry.registrations.length) {
+    entry.restore();
+  }
+}

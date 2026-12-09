@@ -18,6 +18,7 @@ import { ColumnCollection } from "./utils/column.utils";
 import { DataInput } from "./plugins/export/types";
 import { Observable } from "./utils";
 import { DimensionStore, DSourceState, Groups } from "./store/index";
+import { FunctionalPlugin } from "./plugins/define.plugin";
 import { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 import { ResizeProps } from "./components/header/resizable.directive";
 import { HeaderRenderProps } from "./components/header/header-renderer";
@@ -37,6 +38,7 @@ export { ColumnCollection } from "./utils/column.utils";
 export { DataInput } from "./plugins/export/types";
 export { Observable } from "./utils";
 export { DimensionStore, DSourceState, Groups } from "./store/index";
+export { FunctionalPlugin } from "./plugins/define.plugin";
 export { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 export { ResizeProps } from "./components/header/resizable.directive";
 export { HeaderRenderProps } from "./components/header/header-renderer";
@@ -171,9 +173,9 @@ export namespace Components {
          */
         "getFocused": () => Promise<FocusedData | null>;
         /**
-          * Get an active plugin by constructor or case-insensitive stable name.
+          * Get an active plugin by constructor or case-insensitive stable name. For a `definePlugin` definition, resolves to the API its setup returned.
          */
-        "getPlugin": <T extends PluginBaseComponent>(plugin: string | (new (...args: any[]) => T)) => Promise<T | undefined>;
+        "getPlugin": <T extends object = PluginBaseComponent>(plugin: string | (new (...args: any[]) => T) | FunctionalPlugin<T>) => Promise<T | undefined>;
         /**
           * Get all active plugins instances
          */
@@ -234,7 +236,7 @@ export namespace Components {
          */
         "pinnedTopSource": DataType[];
         /**
-          * Custom grid plugins. Can be added or removed at runtime. Every plugin should be inherited from BasePlugin class.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
+          * Custom grid plugins. Can be added or removed at runtime. Each plugin is either a class extending BasePlugin or a definition created with `definePlugin`.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
           * @default []
          */
         "plugins": GridPlugin[];
@@ -1753,7 +1755,7 @@ declare namespace LocalJSX {
          */
         "pinnedTopSource"?: DataType[];
         /**
-          * Custom grid plugins. Can be added or removed at runtime. Every plugin should be inherited from BasePlugin class.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
+          * Custom grid plugins. Can be added or removed at runtime. Each plugin is either a class extending BasePlugin or a definition created with `definePlugin`.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
           * @default []
          */
         "plugins"?: GridPlugin[];

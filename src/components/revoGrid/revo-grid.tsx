@@ -86,6 +86,8 @@ import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
 import type { Observable } from '../../utils';
 import type { BasePlugin, GridPlugin } from '../../plugins/base.plugin';
+import type { FunctionalPlugin } from '../../plugins/define.plugin';
+import { isFunctionalPlugin } from '../../plugins/functional.plugin.host';
 import {
   ColumnCollection,
   getColumnByProp,
@@ -224,7 +226,8 @@ export class RevoGridComponent {
 
   /**
    * Custom grid plugins. Can be added or removed at runtime.
-   * Every plugin should be inherited from BasePlugin class.
+   * Each plugin is either a class extending BasePlugin
+   * or a definition created with `definePlugin`.
    *
    * For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
    */
@@ -969,13 +972,28 @@ export class RevoGridComponent {
     return this.pluginService.get();
   }
 
-  /** Get an active plugin by constructor or case-insensitive stable name. */
-  @Method() getPlugin<T extends PluginBaseComponent>(
-    plugin: string | (new (...args: any[]) => T),
+  /**
+   * Get an active plugin by constructor or case-insensitive stable name.
+   * For a `definePlugin` definition, resolves to the API its setup returned.
+   */
+  @Method() getPlugin<T extends object = PluginBaseComponent>(
+    plugin: string | (new (...args: any[]) => T) | FunctionalPlugin<T>,
   ): Promise<T | undefined> {
-    return Promise.resolve((typeof plugin === 'string'
-      ? this.pluginService.getByName(plugin)
-      : this.pluginService.getByClass(plugin)) as T | undefined);
+    if (typeof plugin === 'string') {
+      return Promise.resolve(
+        this.pluginService.getByName(plugin) as T | undefined,
+      );
+    }
+    if (isFunctionalPlugin(plugin)) {
+      return Promise.resolve(
+        this.pluginService.getPlugin(plugin as FunctionalPlugin<T>),
+      );
+    }
+    return Promise.resolve(
+      this.pluginService.getByClass(
+        plugin as new (...args: any[]) => T & PluginBaseComponent,
+      ),
+    );
   }
 
   /**

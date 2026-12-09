@@ -1,4 +1,5 @@
 export * from './base.plugin';
+export * from './define.plugin';
 export * from './column.auto-size.plugin';
 export * from './column.stretch.plugin';
 export * from './dispatcher';
