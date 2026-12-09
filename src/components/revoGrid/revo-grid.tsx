@@ -973,9 +973,11 @@ export class RevoGridComponent {
   @Method() getPlugin<T extends PluginBaseComponent>(
     plugin: string | (new (...args: any[]) => T),
   ): Promise<T | undefined> {
-    return Promise.resolve((typeof plugin === 'string'
-      ? this.pluginService.getByName(plugin)
-      : this.pluginService.getByClass(plugin)) as T | undefined);
+    return Promise.resolve(
+      (typeof plugin === 'string'
+        ? this.pluginService.getByName(plugin)
+        : this.pluginService.getByClass(plugin)) as T | undefined,
+    );
   }
 
   /**
@@ -1310,8 +1312,12 @@ export class RevoGridComponent {
     if (!this.viewport || !this.columnProvider) {
       return;
     }
+    const columnsWithProp = this.columnProvider.getColumnByProp(pending.prop);
+    // A duplicated prop can live in several viewports: stay in the focused
+    // one while it still has the prop, otherwise follow the column's move.
     const column =
-      this.columnProvider.getColumnByProp(pending.prop)?.[0] ??
+      columnsWithProp?.find((c) => (c.pin || 'rgCol') === pending.colType) ??
+      columnsWithProp?.[0] ??
       getColumnByProp(this.columns, pending.prop);
     if (!column) {
       return;
