@@ -172,22 +172,38 @@ function getWatchEntry(target: object, prop: string): WatchEntry {
   function get(this: object) {
     return read(this);
   }
+  // While a set is running, restoring is deferred until it finishes, so a
+  // callback that releases the last watcher doesn't lose the value being set
+  let activeSets = 0;
+  let restorePending = false;
   function set(this: object, val: any) {
-    let keepDefault = true;
-    // Snapshot so callbacks may unwatch while running
-    for (const { callback } of registrations.slice()) {
-      if (callback(val) === false) {
-        keepDefault = false;
+    activeSets++;
+    try {
+      let keepDefault = true;
+      // Snapshot so callbacks may unwatch while running
+      for (const { callback } of registrations.slice()) {
+        if (callback(val) === false) {
+          keepDefault = false;
+        }
       }
-    }
-    if (!keepDefault) {
-      return;
-    }
-    if (isAccessor) {
-      native?.set?.call(this, val);
-    } else {
-      value = val;
-      written = true;
+      if (!keepDefault) {
+        return;
+      }
+      if (isAccessor) {
+        native?.set?.call(this, val);
+      } else {
+        value = val;
+        written = true;
+      }
+    } finally {
+      activeSets--;
+      if (restorePending && !activeSets) {
+        restorePending = false;
+        // A watcher may have registered again while the set was running
+        if (!registrations.length) {
+          restoreNow();
+        }
+      }
     }
   }
 
@@ -198,32 +214,40 @@ function getWatchEntry(target: object, prop: string): WatchEntry {
     set,
   });
 
+  function restoreNow() {
+    entries?.delete(prop);
+    const current = Object.getOwnPropertyDescriptor(target, prop);
+    if (current?.get !== get || current?.set !== set) {
+      // Someone redefined the property after us: leave their descriptor alone
+      return;
+    }
+    if (original) {
+      Object.defineProperty(
+        target,
+        prop,
+        isAccessor ? original : { ...original, value },
+      );
+    } else if (!isAccessor && written) {
+      Object.defineProperty(target, prop, {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value,
+      });
+    } else {
+      delete (target as Record<string, unknown>)[prop];
+    }
+  }
+
   const entry: WatchEntry = {
     registrations,
     read,
     restore() {
-      entries?.delete(prop);
-      const current = Object.getOwnPropertyDescriptor(target, prop);
-      if (current?.get !== get || current?.set !== set) {
-        // Someone redefined the property after us: leave their descriptor alone
+      if (activeSets) {
+        restorePending = true;
         return;
       }
-      if (original) {
-        Object.defineProperty(
-          target,
-          prop,
-          isAccessor ? original : { ...original, value },
-        );
-      } else if (!isAccessor && written) {
-        Object.defineProperty(target, prop, {
-          configurable: true,
-          enumerable: true,
-          writable: true,
-          value,
-        });
-      } else {
-        delete (target as Record<string, unknown>)[prop];
-      }
+      restoreNow();
     },
   };
   entries.set(prop, entry);

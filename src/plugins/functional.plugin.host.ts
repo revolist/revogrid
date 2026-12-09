@@ -52,7 +52,7 @@ export class FunctionalPluginHost<API extends object = {}> extends BasePlugin {
    * Ignored once the plugin is destroyed, so async setup work that finishes
    * after removal can't leave a watcher behind.
    */
-  watch<T extends any>(
+  watch<T>(
     prop: string,
     callback: (arg: T) => boolean | void,
     config?: Partial<WatchConfig>,

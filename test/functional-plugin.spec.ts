@@ -432,4 +432,75 @@ describe('BasePlugin.watch shared descriptors', () => {
     });
     expect(target.missing).toBe(3);
   });
+
+  it('keeps the value being set when its callback releases the last watcher', () => {
+    const target = { bar: 1 } as { bar: number };
+    const grid = target as unknown as HTMLRevoGridElement;
+    const plugin = new BasePlugin(grid, {} as never);
+    plugin.watch<number>('bar', () => {
+      plugin.destroy();
+    });
+
+    target.bar = 2;
+    expect(target.bar).toBe(2);
+    expect(Object.getOwnPropertyDescriptor(target, 'bar')).toMatchObject({
+      value: 2,
+      writable: true,
+    });
+  });
+
+  it('forwards the set and restores a prototype accessor when the callback releases the last watcher', () => {
+    const grid = new FakeGrid() as unknown as HTMLRevoGridElement;
+    const plugin = new BasePlugin(grid, {} as never);
+    plugin.watch('additionalData', () => {
+      plugin.destroy();
+    });
+
+    grid.additionalData = { v: 1 };
+    expect(grid.additionalData).toEqual({ v: 1 });
+    expect(
+      Object.getOwnPropertyDescriptor(grid, 'additionalData'),
+    ).toBeUndefined();
+  });
+
+  it('still vetoes and restores when a callback returns false after releasing the last watcher', () => {
+    const target = { bar: 1 } as { bar: number };
+    const grid = target as unknown as HTMLRevoGridElement;
+    const plugin = new BasePlugin(grid, {} as never);
+    plugin.watch<number>('bar', () => {
+      plugin.destroy();
+      return false;
+    });
+
+    target.bar = 2;
+    expect(target.bar).toBe(1);
+    expect(Object.getOwnPropertyDescriptor(target, 'bar')).toMatchObject({
+      value: 1,
+      writable: true,
+    });
+  });
+
+  it('keeps watching when a callback releases the last watcher and registers a new one', () => {
+    const target = { bar: 1 } as { bar: number };
+    const grid = target as unknown as HTMLRevoGridElement;
+    const first = new BasePlugin(grid, {} as never);
+    const second = new BasePlugin(grid, {} as never);
+    const next = jest.fn();
+    first.watch<number>('bar', () => {
+      first.destroy();
+      second.watch<number>('bar', next);
+    });
+
+    target.bar = 2;
+    target.bar = 3;
+    expect(target.bar).toBe(3);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith(3);
+
+    second.destroy();
+    expect(Object.getOwnPropertyDescriptor(target, 'bar')).toMatchObject({
+      value: 3,
+      writable: true,
+    });
+  });
 });
