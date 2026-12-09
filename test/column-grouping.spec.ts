@@ -160,6 +160,40 @@ describe('column grouping', () => {
       expect(ownerOf(child.columnByProp.value)).toEqual(['grouped']);
     });
 
+    it('merges a collection into itself once, as a spread merge did', () => {
+      const collection = getColumns([
+        { prop: 'a', name: 'a' },
+        { prop: 'b', name: 'b', order: 'asc' },
+      ]);
+
+      gatherGroup(collection, { name: 'G', children: [] }, collection);
+
+      expect(collection.columns.rgCol.map((c) => c.prop)).toEqual([
+        'a',
+        'b',
+        'a',
+        'b',
+      ]);
+      expect(ownerOf(collection.columnByProp.a)).toEqual(['a', 'a']);
+      expect(Object.keys(collection.sort)).toEqual(['b']);
+    });
+
+    it('tolerates a child collection without sort or prop index', () => {
+      const res = getColumns([{ prop: 'a', name: 'a' }]);
+      const child = getColumns([{ prop: 'b', name: 'b' }], 1);
+      const partial = { ...child, sort: undefined, columnByProp: undefined };
+
+      expect(() =>
+        gatherGroup(
+          res,
+          { name: 'G', children: [] },
+          partial as unknown as typeof child,
+        ),
+      ).not.toThrow();
+      expect(res.columns.rgCol.map((c) => c.prop)).toEqual(['a', 'b']);
+      expect(Object.keys(res.columnByProp)).toEqual(['a']);
+    });
+
     it.each(['constructor', 'toString', 'hasOwnProperty', '__proto__'])(
       'indexes and sorts columns whose prop is the inherited key %s',
       (prop) => {
