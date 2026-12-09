@@ -76,12 +76,8 @@ export class DimensionStore {
       store: this.store,
       // Trim projections are already normalized and own their map identity.
       setSizes: (sizes) => this.applyDimensionSize(sizes),
-      getDeferredTrimLayers: () =>
-        this.pendingTrim &&
-        Object.values(this.pendingTrim).filter((layer) => !!layer),
       isMaterializingTrim: () => this.materializingTrim,
     });
-    this.store.use(this.trim.subscription);
     this.store.use({
       // Any reader of `trimmed` gets the merged map of the latest layers.
       get: (key) => {
@@ -93,6 +89,7 @@ export class DimensionStore {
         }
       },
     });
+    this.store.use(this.trim.subscription);
     this.store.use(
       recalculateRealSizePlugin({
         store: this.store,
@@ -153,7 +150,7 @@ export class DimensionStore {
     this.pendingTrim = undefined;
     this.materializingTrim = true;
     try {
-      // Sizes set since the deferral were already projected for these layers.
+      // Layers are deferred only without sizes, so there is nothing to project.
       this.setStore({ trimmed: gatherTrimmedItems(layers) });
     } finally {
       this.materializingTrim = false;
@@ -194,6 +191,7 @@ export class DimensionStore {
       // Visit only defined rows; a row can occupy several order positions.
       const positions = this.getRowPositions(order);
       for (const key in previousDefinitions) {
+        if (!isIndexKey(key)) continue;
         const previous = previousDefinitions[key];
         positions.forEach(Number(key), (index) => {
           if (sizes[index] === previous) delete sizes[index];
@@ -201,7 +199,7 @@ export class DimensionStore {
       }
       for (const key in definitions) {
         const size = definitions[key];
-        if (!Number.isFinite(size)) continue;
+        if (!isIndexKey(key) || !Number.isFinite(size)) continue;
         positions.forEach(Number(key), (index) => {
           sizes[index] = size;
         });
@@ -347,4 +345,9 @@ function remapSizes(
   return missing === 'discard' || Object.keys(mapped).length
     ? { ...remaining, ...mapped }
     : undefined;
+}
+
+/** Matches keys the old full-order scan could look up, e.g. not '01' or ''. */
+function isIndexKey(key: string) {
+  return String(Number(key)) === key;
 }

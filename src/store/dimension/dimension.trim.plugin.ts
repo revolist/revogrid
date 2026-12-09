@@ -1,15 +1,12 @@
 import isEmpty from 'lodash/isEmpty';
 import type { DimensionSettingsState } from '@type';
 import type { Observable, PluginSubscribe } from '../../utils';
-import type { TrimmedEntity } from '../dataSource/trimmed.plugin';
 
 type IsTrimmed = (physicalIndex: number) => boolean;
 /** Retain full-order sizes and publish their visible projection. */
 export const trimmedPlugin = (storeService: {
   store: Observable<DimensionSettingsState>;
   setSizes: (k: DimensionSettingsState['sizes']) => void;
-  /** Trim layers not merged into `trimmed` yet. */
-  getDeferredTrimLayers?: () => readonly TrimmedEntity[] | undefined;
   /** True while deferred layers are written to `trimmed`; sizes are already projected for them. */
   isMaterializingTrim?: () => boolean;
 }) => {
@@ -99,26 +96,10 @@ export const trimmedPlugin = (storeService: {
       publish(sizes);
     },
     setVisibleSizes(sizes: DimensionSettingsState['sizes']) {
-      // Check deferred layers directly: merging them can cost a frame on large grids.
-      const layers = storeService.getDeferredTrimLayers?.();
-      const trim = layers ? null : storeService.store.get('trimmed');
-      if (!order || (!layers && (!trim || isEmpty(trim)))) {
+      // Reading `trimmed` merges deferred layers once, on the first size write.
+      const trim = storeService.store.get('trimmed');
+      if (!trim || !order || isEmpty(trim)) {
         storeService.setSizes(sizes);
-        return;
-      }
-
-      if (layers) {
-        // Callers may change a layer in place later, so place the sizes now.
-        // The walk stops at the last sized row, so it is cheap near the top.
-        cacheUntrimmedSizes(
-          unprojectSizes(
-            sizes,
-            getUntrimmedSizes(),
-            (physicalIndex) => layers.some((layer) => !!layer[physicalIndex]),
-            order,
-          ),
-        );
-        publish(sizes);
         return;
       }
 
@@ -126,7 +107,7 @@ export const trimmedPlugin = (storeService: {
       // before a caller needs the full-order sizes again.
       pendingVisibleSizes = {
         sizes,
-        isTrimmed: (physicalIndex) => !!trim?.[physicalIndex],
+        isTrimmed: (physicalIndex) => !!trim[physicalIndex],
         order,
       };
       publish(sizes);

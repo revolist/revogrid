@@ -176,7 +176,7 @@ describe('DataProvider trim dimensions', () => {
     expect(sizes()).toEqual({ 2: 70, 3: 50 });
   });
 
-  it('resizes rows under deferred trim layers without merging them', () => {
+  it('merges deferred trim layers once when rows are resized', () => {
     const { dimensions, provider, sizes } = setup(6);
     const trimWrites = jest.fn();
     dimensions.stores.rgRow.store.on('set', (key) => {
@@ -188,7 +188,8 @@ describe('DataProvider trim dimensions', () => {
     dimensions.setCustomSizes('rgRow', { 1: 70 }, true);
     dimensions.setCustomSizes('rgRow', { 2: 45 }, true);
     expect(sizes()).toEqual({ 1: 70, 2: 45 });
-    expect(trimWrites).not.toHaveBeenCalled();
+    // The first size write merges; later writes reuse that merge.
+    expect(trimWrites).toHaveBeenCalledTimes(1);
     provider.setTrimmed({ filter: {} });
     expect(provider.stores.rgRow.store.get('items')).toEqual([0, 1, 3, 4, 5]);
     expect(sizes()).toEqual({ 2: 70, 3: 45 });
@@ -205,6 +206,24 @@ describe('DataProvider trim dimensions', () => {
     delete layer[0];
     provider.setTrimmed({ external: layer });
     expect(provider.stores.rgRow.store.get('items')).toEqual([0, 1, 2]);
+    expect(sizes()).toEqual({ 1: 70 });
+  });
+
+  it('keeps sizes past the last row when deferred trim layers are empty', () => {
+    const { dimensions, provider, sizes } = setup(3);
+    provider.setTrimmed({ filter: {} });
+    dimensions.setCustomSizes('rgRow', { 1: 40, 5: 70 });
+    provider.setTrimmed({ filter: { 0: true } });
+    expect(sizes()).toEqual({ 0: 40, 4: 70 });
+  });
+
+  it('keeps the row of a size written before a layer changes in place', () => {
+    const { dimensions, provider, sizes } = setup(4);
+    const layer: Record<number, boolean> = { 0: true };
+    provider.setTrimmed({ external: layer });
+    dimensions.setCustomSizes('rgRow', { 0: 70 });
+    layer[1] = true;
+    provider.setTrimmed({ external: {} });
     expect(sizes()).toEqual({ 1: 70 });
   });
 

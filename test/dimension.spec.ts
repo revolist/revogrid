@@ -429,6 +429,38 @@ describe('DimensionStore.applyRowDefinitions', () => {
     }
   });
 
+  it('ignores definition keys the old scan could not match', () => {
+    const dimension = new DimensionStore('rgRow');
+    dimension.resetRowOrder([0, 1, 2], null, []);
+    dimension.applyRowDefinitions({ '': 50, '01': 60, 2: 70 } as never, {});
+    expect(dimension.store.get('sizes')).toEqual({ 2: 70 });
+    dimension.dispose();
+  });
+
+  it('resizes every frame without walking the row order', () => {
+    const count = 200_000;
+    const dimension = new DimensionStore('rgRow');
+    dimension.resetRowOrder(
+      Array.from({ length: count }, (_, i) => i),
+      null,
+      [],
+    );
+    dimension.setStore({ count: count - 1, originItemSize: 30 });
+    dimension.setTrimmed({ filter: { 0: true } });
+    dimension.setDimensionSize({ [count - 10]: 30 });
+    const start = performance.now();
+    for (let i = 0; i < 50; i++) {
+      dimension.setDimensionSize({
+        ...dimension.store.get('sizes'),
+        [count - 10]: 31 + i,
+      });
+    }
+    // A full-order walk per frame took ~5 ms each here; reuse costs far less.
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(dimension.store.get('sizes')).toEqual({ [count - 10]: 80 });
+    dimension.dispose();
+  });
+
   it('rebuilds row positions when the order changes', () => {
     const dimension = new DimensionStore('rgRow');
     dimension.resetRowOrder([0, 1, 2], null, []);
