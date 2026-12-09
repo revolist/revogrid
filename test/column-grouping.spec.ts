@@ -160,21 +160,44 @@ describe('column grouping', () => {
       expect(ownerOf(child.columnByProp.value)).toEqual(['grouped']);
     });
 
-    it.each(['constructor', 'toString', 'hasOwnProperty'])(
-      'indexes a column whose prop is the inherited key %s',
+    it.each(['constructor', 'toString', 'hasOwnProperty', '__proto__'])(
+      'indexes and sorts columns whose prop is the inherited key %s',
       (prop) => {
         const collection = getColumns([
-          { prop, name: 'plain' },
-          { name: 'G', children: [{ prop, name: 'grouped' }] },
+          { prop, name: 'plain', order: 'asc' },
+          { name: 'G', children: [{ prop, name: 'grouped', order: 'desc' }] },
+          { prop, name: 'plain-again' },
         ]);
 
-        expect(Object.hasOwn(collection.columnByProp, prop)).toBe(true);
+        expect(Object.getPrototypeOf(collection.columnByProp)).toBe(
+          Object.prototype,
+        );
+        expect(Object.getPrototypeOf(collection.sort)).toBe(Object.prototype);
+        expect(Object.keys(collection.columnByProp)).toEqual([prop]);
         expect(ownerOf(collection.columnByProp[prop])).toEqual([
           'plain',
           'grouped',
+          'plain-again',
         ]);
+        expect(Object.keys(collection.sort)).toEqual([prop]);
+        expect(collection.sort[prop].name).toBe('grouped');
       },
     );
+  });
+
+  it('ignores keys enumerable on Object.prototype', () => {
+    const polluted = Object.prototype as Record<string, unknown>;
+    polluted.injected = [{ prop: 'injected', name: 'injected' }];
+    try {
+      const collection = getColumns([
+        { name: 'G', children: [{ prop: 'value', order: 'asc' }] },
+      ]);
+
+      expect(Object.keys(collection.columnByProp)).toEqual(['value']);
+      expect(Object.keys(collection.sort)).toEqual(['value']);
+    } finally {
+      delete polluted.injected;
+    }
   });
 
   it('collects sorted grouped columns; the last declared duplicate wins', () => {
