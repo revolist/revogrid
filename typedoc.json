@@ -1,5 +1,5 @@
 {
-  "plugin": ["typedoc-plugin-markdown"],
+  "plugin": ["./scripts/typedoc-minimatch-compat.cjs", "typedoc-plugin-markdown"],
   "out": "./docs/guide/types",
   "entryPoints": ["./src/index.ts"],
   "membersWithOwnFile": ["Enum", "Interface", "TypeAlias"],

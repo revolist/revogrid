@@ -103,7 +103,7 @@
     "api:clear": "rm -rf docs/guide/api",
     "api:update": "./scripts/generate_api.sh",
     "readme": "node ./scripts/generate_readme.mjs",
-    "test": "stencil test --spec",
+    "test": "node --require ./scripts/jest-glob-compat.cjs ./node_modules/@stencil/core/bin/stencil test --spec",
     "test:hydrate": "tsc --noEmit --strict --skipLibCheck --target es2020 --moduleResolution node test/hydrate-types.ts && tsc --noEmit --strict --skipLibCheck --target es2020 --module nodenext --moduleResolution nodenext test/hydrate-package-types.ts",
     "test:package-formats": "node --test scripts/package-formats.test.mjs",
     "test:e2e": "playwright test",
@@ -149,10 +149,17 @@
     "sass-embedded": "1.100.0",
     "svelte": "^5.38.10",
     "typedoc": "^0.26.5",
-    "typedoc-plugin-markdown": "^4.2.3",
+    "typedoc-plugin-markdown": "~4.2.3",
     "typescript": "^5.5.4",
     "url": "^0.11.3",
     "vue": "^3.5.13"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "babel-plugin-istanbul": {
+      "test-exclude": "^8.0.0"
+    },
+    "minimatch@>=7": "^11.0.8"
   },
   "publishConfig": {
     "access": "public"
