@@ -27,15 +27,14 @@ RevoGrid is an MIT-licensed JavaScript data grid for building editable tables. P
 
 ## Installation
 
-```sh
-npm install @revolist/revogrid
-```
+Choose one command for your package manager.
 
-Or with Yarn
-
-```sh
-yarn add @revolist/revogrid
-```
+| Package manager | Command |
+| --- | --- |
+| npm | `npm i @revolist/revogrid` |
+| pnpm | `pnpm add @revolist/revogrid` |
+| Yarn | `yarn add @revolist/revogrid` |
+| Bun | `bun add @revolist/revogrid` |
 
 ## Basic Usage
 
