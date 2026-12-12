@@ -105,6 +105,25 @@ function activeSortingEntries(
 }
 
 /**
+ * Folds one raw cell into the value the default comparer orders by.
+ *
+ * Numbers stay numeric. Missing values stay missing. Text uses the default
+ * Unicode lowercase mapping, then drops the combining dot that mapping
+ * inserts after U+0130 (İ → i + U+0307) so that letter ties with i.
+ * Dotless ı and other marks are left in place.
+ */
+function foldDefaultCompareValue(value: any) {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const text = value?.toString();
+  if (text === undefined) {
+    return undefined;
+  }
+  return text.toLowerCase().replace(/\u0069\u0307/g, 'i');
+}
+
+/**
  * Reads and normalizes a value for the built-in default comparer.
  */
 function getDefaultCompareValue(
@@ -115,7 +134,7 @@ function getDefaultCompareValue(
   const aRaw = column
     ? getCellRaw(item, column as ColumnRegular)
     : item?.[prop];
-  return typeof aRaw === 'number' ? aRaw : aRaw?.toString().toLowerCase();
+  return foldDefaultCompareValue(aRaw);
 }
 
 function isEmptyCompareValue(value: any) {
@@ -313,8 +332,8 @@ export function defaultCellCompare(
 ) {
   const aRaw = this.column ? getCellRaw(a, this.column) : a?.[prop];
   const bRaw = this.column ? getCellRaw(b, this.column) : b?.[prop];
-  const av = typeof aRaw === 'number' ? aRaw : aRaw?.toString().toLowerCase();
-  const bv = typeof bRaw === 'number' ? bRaw : bRaw?.toString().toLowerCase();
+  const av = foldDefaultCompareValue(aRaw);
+  const bv = foldDefaultCompareValue(bRaw);
   return compareValues(av, bv);
 }
 
