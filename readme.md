@@ -1,12 +1,12 @@
 <p align="center">
   <a href="https://rv-grid.com">
-    <img src="./assets/logo.svg" alt="RevoGrid Data Grid" height="150" />
+    <img src="./assets/logo.svg" alt="RevoGrid Data Grid" height="92" />
   </a>
 </p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@revolist/revogrid"><img src="https://img.shields.io/npm/v/@revolist/revogrid" alt="Latest Version on NPM"/></a>
-  <a href="https://github.com/revolist/revogrid/blob/master/LICENSE"><img src="https://img.shields.io/npm/l/@revolist/revogrid" alt="Software License"/></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/npm/l/@revolist/revogrid" alt="Software License"/></a>
   <a href="https://www.npmjs.com/package/@revolist/revogrid"><img src="https://img.shields.io/npm/dm/@revolist/revogrid" alt="NPM downloads per month"/></a>
   <img src="https://sonarcloud.io/api/project_badges/measure?project=revolist_revogrid&metric=alert_status" alt="Sonar Quality Gate"/>
   <a href="https://github.com/revolist/revogrid/actions/workflows/unit.yml">
@@ -17,31 +17,96 @@
   </a>
 </p>
 
+# RevoGrid
 
-<h3 align="center">Powerful data grid component built with <a href="https://stenciljs.com" target="_blank">StencilJS</a>.</h3>
-<p align="center">
-Render 1M+ rows, millions of cells, and thousands of columns efficiently with no hard row limit in the grid.
-</p>
-<p align="center">
-Used by some of the largest companies in Europe and the United States.
-</p>
+RevoGrid is an MIT-licensed JavaScript data grid for building editable tables. Paste a range from Excel, pin the columns you need, and scroll through large datasets. The grid virtualizes both rows and columns.
 
-<p align="center">
-  <a href="https://rv-grid.com/demo/">Demo and API</a> •
-  <a href="#key-features">Key Features</a> •
-  <a href="#revogrid-pro-features">Pro Features</a> •
-  <a href="#basic-usage">How To Use</a> •
-  <a href="#installation">Installation</a> •
-  <a href="https://rv-grid.com/guide/">Docs</a> •
-  <a href="#license">License</a>
-</p>
+[**Try the free grid**](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_grid) · [Quick start](#installation) · [Docs](https://rv-grid.com/guide/) · [Framework guides](#framework) · [Core and Pro demos](#key-features) · [Pricing](https://rv-grid.com/pricing?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_pricing)
 
-<img src="./assets/material.jpg" alt="Material grid preview" width="100%" />
-<i>RevoGrid material theme.</i>
-<br>
+[![RevoGrid in the Material theme](./assets/material.jpg)](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=preview)
 
+## Installation
+
+Choose one command for your package manager.
+
+| Package manager | Command |
+| --- | --- |
+| npm | `npm i @revolist/revogrid` |
+| pnpm | `pnpm add @revolist/revogrid` |
+| Yarn | `yarn add @revolist/revogrid` |
+| Bun | `bun add @revolist/revogrid` |
+
+## Basic Usage
+
+In a project with a bundler such as Vite, add the grid to your HTML and give it a height.
+
+```html
+<revo-grid style="height: 240px"></revo-grid>
+```
+
+<a id="javascript-data-grid-simple-usage"></a>
+
+### Connect your data
+
+In your JavaScript entry file, register the web component and pass it an array of objects. Each column's `prop` matches a key in the data.
+
+```js
+import { defineCustomElements } from '@revolist/revogrid/loader';
+
+await defineCustomElements(window);
+const grid = document.querySelector('revo-grid');
+
+grid.columns = [
+  { prop: 'task', name: 'Task', size: 200 },
+  { prop: 'owner', name: 'Owner', sortable: true },
+  { prop: 'hours', name: 'Hours' },
+];
+
+grid.source = [
+  { task: 'Review designs', owner: 'Sam', hours: 2 },
+  { task: 'Build prototype', owner: 'Alex', hours: 6 },
+  { task: 'Test keyboard input', owner: 'Jo', hours: 3 },
+];
+```
+
+Click **Owner** to sort the rows. Double-click a task to edit it, then press **Enter** to save the change in the grid.
+
+[Installation options](https://rv-grid.com/guide/installation) · [Grid documentation](https://rv-grid.com/guide/) · [AI coding assistants and MCP](https://rv-grid.com/guide/mcp)
+
+## Framework
+
+RevoGrid is a web component built with [Stencil](https://stenciljs.com/). Use `<revo-grid>` directly or follow a framework guide.
+
+[React](https://rv-grid.com/guide/react/) · [Vue 3](https://rv-grid.com/guide/vue3/) · [Vue 2](https://rv-grid.com/guide/vue2/) · [Angular](https://rv-grid.com/guide/angular/) · [Svelte](https://rv-grid.com/guide/svelte/) · [Dash for Python](https://rv-grid.com/guide/dash/)
 
 ## Key Features
+
+**Core is free for commercial use under the [MIT license](./LICENSE).** It includes cell editing, range selection, copy and paste, sorting, filtering, row grouping, pinned rows and columns, and CSV export.
+
+| What you want to build | Live example | Edition |
+| --- | --- | --- |
+| Scroll through a large workforce dataset | [Grid at scale](https://rv-grid.com/demo/grid-at-scale?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=grid-at-scale) | Core |
+| Narrow the visible rows with column filters | [Built-in filtering](https://rv-grid.com/guide/filters?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=core-filtering) | Core |
+| Organize projects into collapsible groups | [Row grouping](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=project-portfolio) | Core |
+| Browse records with parent and child relationships | [Tree data](https://rv-grid.com/demo/tree-data?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=tree-data) | Pro Lite or Advanced |
+| Expand a row to inspect its details | [Master detail](https://rv-grid.com/demo/row-master?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=row-master) | Pro Lite or Advanced |
+| Summarize records by dragging fields into rows and columns | [Pivot table](https://rv-grid.com/demo/pivot?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=pivot) | Pro Advanced |
+| Plan tasks and dependencies on a timeline | [Gantt chart](https://rv-grid.com/demo/gantt?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=gantt) | Pro Advanced |
+| Assign shifts across a team | [Scheduler](https://rv-grid.com/demo/event-scheduler?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=event-scheduler) | Pro Advanced |
+| Move tasks between stages | [Kanban board](https://rv-grid.com/demo/kanban?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=kanban) | Pro Advanced |
+
+## RevoGrid Pro Features
+
+**Pro Lite** adds grid features such as advanced filtering, validation, conditional formatting, and Excel export. **Pro Advanced** includes Lite, the analytics and planning components above, priority support, and access to the Pro source code.
+
+[**Start a 30-day Pro trial**](https://rv-grid.com/trial?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=pro_trial) · [Compare plans and pricing](https://rv-grid.com/pricing?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=pro_plans) · [Browse all demos](https://rv-grid.com/demo/?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=all_demos)
+
+The trial uses separate evaluation packages. You can try them with your own data without a form or license key. The [trial guide](https://rv-grid.com/trial) explains how trial builds can affect performance and debugging.
+
+## Grid reference
+
+<details>
+<summary>Grid features and configuration guides</summary>
 
 - **High Performance**: Render 1M+ rows and millions of cells with no hard row limit in the grid. Virtualization keeps the DOM focused on the visible viewport.
 
@@ -119,7 +184,7 @@ Used by some of the largest companies in Europe and the United States.
 - **[Row Resizing](https://rv-grid.com/guide/row/resize)**: Resize from row-header edges or enable full-row resize edges with optional height limits.
 - **Auto Size Columns**: Intelligent column width adjustment that automatically adapts to content, ensuring optimal readability and layout efficiency.
 
-- **Pinned/Sticky/Freezed Elements**:
+- **Pinned rows and columns**:
   - [Columns](https://rv-grid.com/guide/column/pin) (define left or right).
   - [Rows](https://rv-grid.com/guide/row/pin) (define top or bottom).
 
@@ -158,12 +223,10 @@ Used by some of the largest companies in Europe and the United States.
 
 - **[AI Agents and MCP](https://rv-grid.com/guide/mcp)**: Connect Codex, Cursor, Claude Code, and VS Code to version-aware RevoGrid docs, examples, migrations, feature availability, and typed API context.
 
-- **Rich API & Additional Improvements**: Explore hundreds of other small customizations and improvements in [RevoGrid](https://rv-grid.com/).
+</details>
 
-
-## RevoGrid Pro Features
-
-RevoGrid Pro extends the core grid with production plugins for advanced data entry, analytics, layout, validation, remote data workflows, and enterprise planning.
+<details>
+<summary>Pro plugins and components by use case</summary>
 
 - **Advanced Data Structures**:
   - **Hierarchical Data View**: Display tree data with expandable rows, nested relationships, sorting, filtering, editing, and drag-and-drop friendly hierarchy handling.
@@ -280,116 +343,32 @@ RevoGrid Pro extends the core grid with production plugins for advanced data ent
   - **Support via GitHub**: Get engineering support through GitHub-based workflows.
   - **Support via Email**: Get direct support for Pro and enterprise implementation questions.
 
+</details>
 
-<h2 align="center">Framework Friendly</h2>
+### Custom cell template
 
-<p align="center">
-<img src="./assets/framework.png" alt="Framework friendly" width="100%" max-width="500px" style="max-width: 600px"/>
-<p align="center">
-<i>I am RevoGrid, your solution for efficiently representing large datasets <br /> in an "Excel-like" data table or as a list. Render native components inside each cell!</i>
-</p>
-</p>
+Use a [cell template](https://rv-grid.com/guide/cell/renderer) to change how a value appears while keeping the underlying data intact. Replace the Hours column in the example above with this definition.
 
-<br>
-<br>
-<br>
-
-
-## Installation
-
-The library published as a [scoped NPM package](https://docs.npmjs.com/misc/scope) in the [NPMJS Revolist account](https://www.npmjs.com/org/revolist).
-[Check for more info on our demo side](https://rv-grid.com/guide/installation).
-
-With NPM:
-
-```bash
-npm i @revolist/revogrid --save;
-```
-
-With Yarn:
-
-```bash
-yarn add @revolist/revogrid;
+```js
+{
+  prop: 'hours',
+  name: 'Hours',
+  cellTemplate(h, { value }) {
+    return h('span', {}, `${value} h`);
+  },
+}
 ```
 
 ## Browser Support
 
-| ![Chrome](https://raw.github.com/alrra/browser-logos/master/src/chrome/chrome_48x48.png) | ![Firefox](https://raw.github.com/alrra/browser-logos/master/src/firefox/firefox_48x48.png) | ![Safari](https://raw.github.com/alrra/browser-logos/master/src/safari/safari_48x48.png) | ![Opera](https://raw.github.com/alrra/browser-logos/master/src/opera/opera_48x48.png) | ![Edge](https://raw.github.com/alrra/browser-logos/master/src/edge/edge_48x48.png) |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Latest ✔   | Latest ✔ | Latest ✔ | Latest ✔ | Latest ✔ |
-|
-
-## Framework
-
-In `<revo-grid />` we have developed a sophisticated Continuous Delivery (CD) system powered by GitHub Actions. This advanced system automatically builds and delivers grid versions across multiple frameworks, including React, Angular, Svelte, Vue 2, Vue 3, and Plotly Dash for Python, with full type support. This ensures continuous version delivery, providing the latest grid enhancements and upgrades across all supported frameworks ✨. In the future (version 5), we are planning to switch to monorepo-based development.
-
-
-- [![VueJs](./assets/vuejs.svg) Vue 3](https://rv-grid.com/guide/vue3/) and [Vue 2](https://rv-grid.com/guide/vue2/)
-- [![React](./assets/react.svg) React](https://rv-grid.com/guide/react/)
-- [![Angular](./assets/angular.svg) Angular](https://rv-grid.com/guide/angular/)
-- [![Svelte](./assets/svelte.svg) Svelte](https://rv-grid.com/guide/svelte/)
-- [![Python](./assets/python.svg) Dash / Python](https://rv-grid.com/guide/dash/)
-- [![JavaScript](./assets/js.svg) JavaScript](https://rv-grid.com/guide/)
-
-
-## Basic Usage
-
-RevoGrid functions as a web component. Simply place the component on your page and access its properties as you would with any other HTML element. It also offers multiple ways to integrate our grid into your project:
-
-- [Import the grid into your project](https://rv-grid.com/guide/installation)
-
-### JavaScript Data Grid Simple Usage
-
-```javascript
-// Select the RevoGrid element from the DOM
-const grid = document.querySelector('revo-grid');
-
-// Define the columns for the grid
-grid.columns = [{ prop: 'name', name: 'First Column' }, { prop: 'details' }];
-// Define the data source for the grid
-grid.source = [{ name: 'New Item', details: 'Item Description' }];
-```
-
-### Custom cell template
-
-```javascript
-// Select the RevoGrid element from the DOM
-const grid = document.querySelector('revo-grid');
-
-// Define the columns for the grid
-grid.columns = [
-  {
-    prop: 'name',
-    name: 'Custom cell template',
-    // Custom cell template
-    cellTemplate(h, { value }) {
-      return h(
-        'div',
-        {
-          style: { backgroundColor: 'red' }, // Styling the cell background
-          class: { 'inner-cell': true }, // Adding a CSS class
-        },
-        value || '' // Display the cell content or an empty string if undefined
-      );
-    },
-  },
-];
-// Define the data source for the grid
-grid.source = [{ name: 'New Item' }];
-```
-
-[Example and guide](https://rv-grid.com/guide/)
-
-
-- [![VueJs](./assets/vuejs.svg) Vue 3](https://rv-grid.com/guide/vue3/) and [Vue 2](https://rv-grid.com/guide/vue2/)
-- [![React](./assets/react.svg) React](https://rv-grid.com/guide/react/)
-- [![Angular](./assets/angular.svg) Angular](https://rv-grid.com/guide/angular/)
-- [![Svelte](./assets/svelte.svg) Svelte](https://rv-grid.com/guide/svelte/)
-- [![Python](./assets/python.svg) Dash / Python](https://rv-grid.com/guide/dash/)
-- [![JavaScript](./assets/js.svg) JavaScript](https://rv-grid.com/guide/)
-
+RevoGrid supports the latest versions of Chrome, Firefox, Safari, Opera, and Edge.
 
 ## Versions
+
+[Migration guide](https://rv-grid.com/guide/migration) · [Releases](https://github.com/revolist/revogrid/releases) · [Roadmap](https://github.com/users/revolist/projects/3)
+
+<details>
+<summary>Changes in versions 2 through 4</summary>
 
 - **2.0+**: Introduced the plugin system, grouping, sorting, and filtering.
 - **3.0+**: Breaking changes introduced:
@@ -403,7 +382,7 @@ grid.source = [{ name: 'New Item' }];
     -   Added support for pure ESM modules to enable the use of the grid in all modern frontend tooling like Vite, Parcel, etc. You can now import custom elements without lazy loading. Note that you are responsible for polyfills.
 
 
-- **4.0+**: Breaking changes introduced. See the [migration guide](https://rv-grid.com/guide/migration). 
+- **4.0+**: Breaking changes introduced. See the [migration guide](https://rv-grid.com/guide/migration).
 
 -   Redesigned type support:
         - Removed deprecated namespaces:
@@ -426,10 +405,8 @@ grid.source = [{ name: 'New Item' }];
     -   Enhanced plugin support - now with full access to grid providers.
     -   Updated documentation.
     -   Provided full framework support and native render for  Angular, React, Svelte and Vue.
- 
--   **What next?**
-    -   Check our [Roadmap](https://github.com/users/revolist/projects/3)
 
+</details>
 
 ## Our Sponsors
 
@@ -493,7 +470,6 @@ Please follow our [Code of Conduct](https://github.com/revolist/revogrid/blob/ma
 
 ## License
 
-MIT
+RevoGrid Core is available under the [MIT license](./LICENSE). RevoGrid Pro packages are licensed separately.
 
 ---
-
