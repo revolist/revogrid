@@ -21,7 +21,7 @@
 
 RevoGrid is an MIT-licensed JavaScript data grid for building editable tables. Paste a range from Excel, pin the columns you need, and scroll through large datasets. The grid virtualizes both rows and columns.
 
-[**Try the free grid**](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_grid) · [Quick start](#installation) · [Framework guides](#framework) · [Core and Pro demos](#key-features) · [Pricing](https://rv-grid.com/pricing?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_pricing)
+[**Try the free grid**](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_grid) · [Quick start](#installation) · [Docs](https://rv-grid.com/guide/) · [Framework guides](#framework) · [Core and Pro demos](#key-features) · [Pricing](https://rv-grid.com/pricing?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_pricing)
 
 [![RevoGrid in the Material theme](./assets/material.jpg)](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=preview)
 
@@ -29,6 +29,12 @@ RevoGrid is an MIT-licensed JavaScript data grid for building editable tables. P
 
 ```sh
 npm install @revolist/revogrid
+```
+
+Or with Yarn
+
+```sh
+yarn add @revolist/revogrid
 ```
 
 ## Basic Usage
@@ -80,6 +86,8 @@ RevoGrid is a web component built with [Stencil](https://stenciljs.com/). Use `<
 
 | What you want to build | Live example | Edition |
 | --- | --- | --- |
+| Scroll through a large workforce dataset | [Grid at scale](https://rv-grid.com/demo/grid-at-scale?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=grid-at-scale) | Core |
+| Narrow the visible rows with column filters | [Built-in filtering](https://rv-grid.com/guide/filters?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=core-filtering) | Core |
 | Organize projects into collapsible groups | [Row grouping](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=project-portfolio) | Core |
 | Browse records with parent and child relationships | [Tree data](https://rv-grid.com/demo/tree-data?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=tree-data) | Pro Lite or Advanced |
 | Expand a row to inspect its details | [Master detail](https://rv-grid.com/demo/row-master?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=row-master) | Pro Lite or Advanced |
