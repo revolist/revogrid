@@ -58,4 +58,26 @@ test.describe('sorting', () => {
     await page.getByTestId('sort-header-id-nan').click();
     await expectVisibleColumnValues(page, 0, ['NaN', '2', '9']);
   });
+
+  test('sorts dotted capital I beside i', async ({ page }) => {
+    const source: SampleRow[] = [
+      { id: 1, name: 'A', role: 'Engineer', city: 'izmir' },
+      { id: 2, name: 'B', role: 'Designer', city: 'iş' },
+      { id: 3, name: 'C', role: 'Manager', city: 'İZMİR' },
+    ];
+    const columns = buildColumns([
+      {
+        prop: 'city',
+        name: 'City',
+        sortable: true,
+        ...withHeaderTestId('sort-header-city-dotted-i'),
+      },
+    ]);
+
+    await mountGrid(page, { columns, source });
+    await expectVisibleColumnValues(page, 0, ['izmir', 'iş', 'İZMİR']);
+
+    await page.getByTestId('sort-header-city-dotted-i').click();
+    await expectVisibleColumnValues(page, 0, ['izmir', 'İZMİR', 'iş']);
+  });
 });
