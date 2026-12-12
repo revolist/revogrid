@@ -82,6 +82,42 @@ describe('defaultCellCompare', () => {
 });
 
 // ---------------------------------------------------------------------------
+// dotted capital I — U+0130 (İ) must tie with i, including a precomposed
+// combining dot. Dotless ı and other diacritics stay distinct.
+// ---------------------------------------------------------------------------
+describe('dotted capital I', () => {
+  const cmp = defaultCellCompare.bind({ column: undefined });
+
+  it('ties dotted capital I with i without folding dotless i or other marks', () => {
+    expect(cmp('city', { city: 'İZMİR' }, { city: 'izmir' })).toBe(0);
+    expect(cmp('city', { city: 'İSTANBUL' }, { city: 'istanbul' })).toBe(0);
+    expect(cmp('city', { city: 'i\u0307zmir' }, { city: 'izmir' })).toBe(0);
+
+    expect(cmp('city', { city: 'I' }, { city: 'i' })).toBe(0);
+    expect(cmp('city', { city: 'I' }, { city: 'ı' })).not.toBe(0);
+    expect(cmp('city', { city: 'ISPARTA' }, { city: 'isparta' })).toBe(0);
+    expect(cmp('city', { city: 'ISPARTA' }, { city: 'ısparta' })).not.toBe(0);
+    expect(cmp('city', { city: 'café' }, { city: 'cafe' })).not.toBe(0);
+    expect(cmp('name', { name: 'Same' }, { name: 'same' })).toBe(0);
+    expect(cmp('age', { age: 100 }, { age: 9 })).toBeGreaterThan(0);
+  });
+
+  it('keeps dotted capital I beside i on the default column fast path', () => {
+    const source = [{ city: 'izmir' }, { city: 'iş' }, { city: 'İZMİR' }];
+    const comparer = getComparer({ prop: 'city' }, 'asc');
+    const result = sortIndexByItems(
+      [0, 1, 2],
+      source,
+      { city: comparer },
+      { city: 'asc' },
+      { city: { prop: 'city' } },
+    );
+
+    expect(result).toEqual([0, 2, 1]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // descCellCompare — reverses any comparator
 // ---------------------------------------------------------------------------
 describe('descCellCompare', () => {
