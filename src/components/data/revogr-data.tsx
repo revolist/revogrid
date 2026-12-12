@@ -22,6 +22,7 @@ import { isGrouping } from '../../plugins/groupingRow/grouping.service';
 import { RowHighlightPlugin } from './row-highlight.plugin';
 import { convertVNodeToHTML } from '../vnode/vnode.utils';
 import { CellRenderer } from './cell-renderer';
+import { CELL_REDRAW, type CellVNode } from './cell-redraw';
 import type {
   AllDimensionType,
   CellTemplateProp,
@@ -148,11 +149,9 @@ export class RevogrData {
       indexedCell?.$attrs$?.[DATA_COL] === e.col
         ? indexedCell
         : cells?.find((child) => child.$attrs$?.[DATA_COL] === e.col);
-    if (cell?.$attrs$?.redraw) {
-      const children = await convertVNodeToHTML(
-        this.element,
-        cell.$attrs$.redraw,
-      );
+    const redraw = (cell as CellVNode | undefined)?.[CELL_REDRAW];
+    if (cell && redraw) {
+      const children = await convertVNodeToHTML(this.element, redraw);
       cell.$elm$.innerHTML = children.html;
       // Replacing innerHTML detaches the old VNode children. Stencil compares
       // keys with ===, so NaN forces a rebuild even for user-supplied keys.
