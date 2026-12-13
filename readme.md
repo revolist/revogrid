@@ -17,9 +17,12 @@
   </a>
 </p>
 
-<h3 align="center">Open-source JavaScript data grid for large datasets</h3>
+<h3 align="center">JavaScript data grid for large datasets</h3>
 
-<p align="center">Edit cells, paste from Excel, and pin columns.</p>
+<p align="center">
+  Edit cells, paste from Excel, and pin columns.<br />
+  RevoGrid Core is open source under the <a href="./LICENSE">MIT license</a>.
+</p>
 
 <p align="center">
   <a href="https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&amp;utm_medium=referral&amp;utm_campaign=core_readme&amp;utm_content=header_grid"><strong>Try the free grid</strong></a> ·
