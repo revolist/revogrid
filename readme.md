@@ -17,11 +17,16 @@
   </a>
 </p>
 
-# RevoGrid
+<h3 align="center">Open-source JavaScript data grid for large datasets</h3>
 
-RevoGrid is an MIT-licensed JavaScript data grid for building editable tables. Paste a range from Excel, pin the columns you need, and scroll through large datasets. The grid virtualizes both rows and columns.
+<p align="center">Edit cells, paste from Excel, and pin columns.</p>
 
-[**Try the free grid**](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_grid) · [Quick start](#installation) · [Docs](https://rv-grid.com/guide/) · [Framework guides](#framework) · [Core and Pro demos](#key-features) · [Pricing](https://rv-grid.com/pricing?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=header_pricing)
+<p align="center">
+  <a href="https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&amp;utm_medium=referral&amp;utm_campaign=core_readme&amp;utm_content=header_grid"><strong>Try the free grid</strong></a> ·
+  <a href="#installation">Quick start</a> ·
+  <a href="#framework">Framework guides</a> ·
+  <a href="https://rv-grid.com/guide/">Docs</a>
+</p>
 
 [![RevoGrid in the Material theme](./assets/material.jpg)](https://rv-grid.com/demo/project-portfolio?utm_source=revogrid_readme&utm_medium=referral&utm_campaign=core_readme&utm_content=preview)
 
