@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="100px" height="54px" viewBox="0 0 100 54" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <style>
+        @media (prefers-color-scheme: dark) {
+            #evo { fill: #F0F6FC; }
+        }
+    </style>
     <defs>
         <linearGradient x1="37.8581662%" y1="-5.67%" x2="91.3209169%" y2="94.33%" id="linearGradient-1">
             <stop stop-color="#0085FF" offset="0%"></stop>
