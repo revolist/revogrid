@@ -1245,6 +1245,7 @@ export class RevoGridComponent {
   orderService: OrdererService;
   selectionStoreConnector?: SelectionStoreConnector;
   scrollingService: GridScrollingService;
+  private readonly clearEvents = new WeakSet<KeyboardEvent>();
   private pendingColumnFocusRestore?: PendingColumnFocusRestore;
   private appliedThemeRowSize?: number;
   private pendingNormalizedTheme?: string;
@@ -2027,6 +2028,7 @@ export class RevoGridComponent {
         const dataView = (
           <revogr-overlay-selection
             {...data}
+            clearEvents={this.clearEvents}
             canDrag={this.canDrag && data.canDrag}
             isMobileDevice={isMobile}
             onSelectall={() => this.selectionStoreConnector?.selectAll()}

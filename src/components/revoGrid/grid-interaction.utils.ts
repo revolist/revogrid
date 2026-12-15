@@ -4,17 +4,6 @@ import { isClear } from '../../utils/key.utils';
 import { GROUP_EXPAND_BTN } from '../../plugins/groupingRow/grouping.const';
 import { isEditInput } from '../editors/edit.utils';
 
-const clearEventsByGrid = new WeakMap<Element, WeakSet<KeyboardEvent>>();
-
-export function getGridClearEvents(grid: Element): WeakSet<KeyboardEvent> {
-  let clearEvents = clearEventsByGrid.get(grid);
-  if (!clearEvents) {
-    clearEvents = new WeakSet<KeyboardEvent>();
-    clearEventsByGrid.set(grid, clearEvents);
-  }
-  return clearEvents;
-}
-
 export function didHandleClear(
   event: KeyboardEvent,
   clearEvents?: WeakSet<KeyboardEvent>,

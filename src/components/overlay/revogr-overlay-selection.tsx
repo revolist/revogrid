@@ -15,7 +15,6 @@ import { codesLetter } from '../../utils/key.codes';
 import { isClear } from '../../utils/key.utils';
 import {
   didHandleClear,
-  getGridClearEvents,
   shouldLeaveKeyDownToTarget,
 } from '../revoGrid/grid-interaction.utils';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
@@ -97,6 +96,8 @@ export class OverlaySelection {
   /** Stores */
   /** Selection, range, focus. */
   @Prop() selectionStore!: Observable<SelectionStoreState>;
+  /** @internal Clear-key events shared by the selection overlays of one grid. */
+  @Prop({ attribute: null }) clearEvents?: WeakSet<KeyboardEvent>;
   /** Dimension settings Y. */
   @Prop() dimensionRow: Observable<DimensionSettingsState>;
   /** Dimension settings X. */
@@ -365,7 +366,7 @@ export class OverlaySelection {
     if (shouldLeaveKeyDownToTarget(e, grid)) {
       return;
     }
-    const clearEvents = grid ? getGridClearEvents(grid) : undefined;
+    const clearEvents = grid ? this.clearEvents : undefined;
     // Emit before key down event and check if default prevention is set.
     const proxy = this.beforeKeyDown.emit({ original: e, ...this.getData() });
     if (
