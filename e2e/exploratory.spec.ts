@@ -147,6 +147,25 @@ test.describe('Core exploratory sequences', () => {
     retries: 0,
     timeout: reduceReplay ? 240_000 : 180_000,
   });
+  if (enabled && !replay && !fault) {
+    test('pastes from the latest focus after selection or navigation', async ({
+      page,
+    }) => {
+      const actions: Action[] = [
+        { kind: 'mount' },
+        { kind: 'select', start: 7, end: 8 },
+        { kind: 'focus', row: 0 },
+        { kind: 'paste', values: ['focus-0', 'focus-1'] },
+        { kind: 'focus', row: 3 },
+        { kind: 'key', key: 'ArrowDown' },
+        { kind: 'paste', row: 4, values: ['key-4', 'key-5'] },
+      ];
+      await runSequence(page, actions, (_index, _action, executeStep) =>
+        executeStep(),
+      );
+    });
+  }
+
   for (const seed of enabled ? seeds : []) {
     test(`seed ${seed}`, async ({ page, browserName, browser }, testInfo) => {
       const actions = replay?.actions ?? generateActions(seed, steps);

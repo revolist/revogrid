@@ -35,7 +35,7 @@ export class GridModel {
   grouped = false;
   northCollapsed = false;
   filter: Row['status'] | null = null;
-  private selectionStart?: number;
+  private pasteOrigin?: number;
   pin?: 'colPinStart' | 'colPinEnd';
   focus?: number;
   resizing = false;
@@ -81,16 +81,19 @@ export class GridModel {
           action.index === null ? undefined : this.rows[action.index]?.id;
         break;
       case 'edit':
+        // Opening and leaving an editor can move focus away from the selection.
+        this.pasteOrigin = undefined;
         if (!action.cancel) this.recordAt(action.row).name = action.value;
         break;
       case 'replaceSource':
         this.rows = makeRows(action.generation);
         break;
       case 'replaceDuringEdit':
+        this.pasteOrigin = undefined;
         this.rows = makeRows(action.generation);
         break;
       case 'select':
-        this.selectionStart = action.start ?? 0;
+        this.pasteOrigin = action.start ?? 0;
         break;
       case 'paste':
         this.applyPaste(this.pasteStart(action.row), action.values);
@@ -119,9 +122,13 @@ export class GridModel {
         break;
       case 'toggleNorth':
         this.northCollapsed = !this.northCollapsed;
+        if (this.northCollapsed || action.activateBy !== 'event') {
+          this.pasteOrigin = undefined;
+        }
         break;
       case 'focus':
         this.focus = action.row;
+        this.pasteOrigin = action.row;
         break;
       case 'pin':
         this.pin = action.side ?? undefined;
@@ -130,9 +137,12 @@ export class GridModel {
         if (this.focus === undefined)
           throw new Error('Navigation requires focus');
         this.focus++;
+        this.pasteOrigin = this.focus;
+        break;
+      case 'scroll':
+        this.pasteOrigin = undefined;
         break;
       case 'resize':
-      case 'scroll':
       case 'export':
         break;
     }
@@ -147,15 +157,15 @@ export class GridModel {
   }
 
   pasteStart(row?: number) {
-    if (this.selectionStart === undefined) {
+    if (this.pasteOrigin === undefined) {
       throw new Error('Paste requires a selection');
     }
-    if (row !== undefined && row !== this.selectionStart) {
+    if (row !== undefined && row !== this.pasteOrigin) {
       throw new Error(
-        `Paste row ${row} does not match selection start ${this.selectionStart}`,
+        `Paste row ${row} does not match selection start ${this.pasteOrigin}`,
       );
     }
-    return this.selectionStart;
+    return this.pasteOrigin;
   }
 
   private applyPaste(start: number, values: [string, string]) {
