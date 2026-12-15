@@ -399,7 +399,25 @@ test('isolates clipboard, editing, and clear keys across nested and sibling grid
   await nestedCell.focus();
   await expect(nestedCell).toBeFocused();
   await page.keyboard.press('Delete');
-  await expect.poll(read).toEqual({ ...expected, nested: '' });
+  const cleared = { ...expected, nested: '' };
+  await expect.poll(read).toEqual(cleared);
+
+  const consumedByChild = await page.evaluate(() => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Delete',
+      code: 'Delete',
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    document.querySelector('#nested')!.dispatchEvent(event);
+    const childPreventedDefault = event.defaultPrevented;
+    document.querySelector('#sibling')!.dispatchEvent(event);
+    return childPreventedDefault;
+  });
+  expect(consumedByChild).toBe(true);
+  await page.waitForChanges();
+  expect(await read()).toEqual(cleared);
 });
 
 test('keeps a custom editor draft while clicking the grid inside it', async ({

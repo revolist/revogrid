@@ -13,7 +13,11 @@ import {
 import ColumnService, { getCellEditor } from '../data/column.service';
 import { codesLetter } from '../../utils/key.codes';
 import { isClear } from '../../utils/key.utils';
-import { GROUP_EXPAND_BTN } from '../../plugins/groupingRow/grouping.const';
+import {
+  didHandleClear,
+  getGridClearEvents,
+  shouldLeaveKeyDownToTarget,
+} from '../revoGrid/grid-interaction.utils';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
 import { type DSourceState, getRange, isRangeSingleCell } from '@store';
 import {
@@ -60,30 +64,6 @@ import type {
 } from '@type';
 
 type CellInteractionEvent = MouseEvent | TouchEvent | KeyboardEvent;
-
-function isGroupExpandButton(target: EventTarget): boolean {
-  return (
-    target instanceof HTMLButtonElement &&
-    target.classList.contains(GROUP_EXPAND_BTN)
-  );
-}
-
-function isGroupExpandButtonActivation(
-  event: KeyboardEvent,
-  path: EventTarget[],
-): boolean {
-  return (
-    (event.key === 'Enter' || event.key === ' ') &&
-    path.some(isGroupExpandButton)
-  );
-}
-
-function isGridKeyboardArea(target: EventTarget): target is HTMLElement {
-  return (
-    target instanceof HTMLElement &&
-    (target.localName === 'revogr-header' || target.localName === 'revo-grid')
-  );
-}
 
 /**
  * Component for overlaying the grid with the selection.
@@ -381,26 +361,16 @@ export class OverlaySelection {
    * This event is fired when keyboard key is pressed.
    */
   @Listen('keydown', { target: 'document' }) onKeyDown(e: KeyboardEvent) {
-    const path = e.composedPath();
-    if (isGroupExpandButtonActivation(e, path)) {
-      // The button's native activation already toggles the group.
+    const grid = isClear(e.code) ? this.element.closest('revo-grid') : null;
+    if (shouldLeaveKeyDownToTarget(e, grid)) {
       return;
     }
-    const keyboardArea = path.find(isGridKeyboardArea);
-    if (keyboardArea?.localName === 'revogr-header') {
-      return;
-    }
-    if (
-      isClear(e.code) &&
-      this.shouldLeaveClearKeyToTarget(path[0], keyboardArea)
-    ) {
-      return;
-    }
+    const clearEvents = grid ? getGridClearEvents(grid) : undefined;
     // Emit before key down event and check if default prevention is set.
     const proxy = this.beforeKeyDown.emit({ original: e, ...this.getData() });
     if (
       proxy.defaultPrevented ||
-      (e.defaultPrevented && !KeyboardService.didHandleClear(e))
+      (e.defaultPrevented && !didHandleClear(e, clearEvents))
     ) {
       return;
     }
@@ -413,23 +383,10 @@ export class OverlaySelection {
         focus: this.selectionStore.get('focus'),
         range: this.selectionStore.get('range'),
       },
+      clearEvents,
     );
   }
   // #endregion
-
-  private shouldLeaveClearKeyToTarget(
-    target: EventTarget | undefined,
-    keyboardArea: HTMLElement | undefined,
-  ): boolean {
-    if (!keyboardArea || keyboardArea !== this.element.closest('revo-grid')) {
-      return true;
-    }
-    return (
-      target instanceof HTMLElement &&
-      !isEditInput(target) &&
-      (target.isContentEditable || target.matches('input, textarea, select'))
-    );
-  }
 
   /**
    * Selection & Keyboard

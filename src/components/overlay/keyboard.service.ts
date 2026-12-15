@@ -21,6 +21,7 @@ import {
 } from './selection.utils';
 import { Cell, Nullable, RangeArea, SelectionStoreState } from '@type';
 import { isEditInput } from '../editors/edit.utils';
+import { consumeClearKey } from '../revoGrid/grid-interaction.utils';
 
 type Config = {
   selectionStore: Observable<SelectionStoreState>;
@@ -58,13 +59,6 @@ type DirectionKeyChange = {
   edge?: boolean;
 };
 export class KeyboardService {
-  // A grid-wide selection can be handled by several viewport overlays.
-  private static readonly handledClearEvents = new WeakSet<KeyboardEvent>();
-
-  static didHandleClear(event: KeyboardEvent): boolean {
-    return KeyboardService.handledClearEvents.has(event);
-  }
-
   /** Keep focus transitions in keydown order so rendering can scroll each cell into view. */
   private keyChangeQueue: Promise<boolean> = Promise.resolve(false);
   private keyChangeGeneration = 0;
@@ -117,6 +111,7 @@ export class KeyboardService {
     canRange: boolean,
     isEditMode: boolean,
     { range, focus }: Nullable<Pick<EventData, 'range' | 'focus'>>,
+    clearEvents?: WeakSet<KeyboardEvent>,
   ) {
     // IF EDIT MODE
     if (isEditMode) {
@@ -140,8 +135,7 @@ export class KeyboardService {
     // pressed clear key
     if (range && isClear(e.code)) {
       if (this.sv.clearCell()) {
-        KeyboardService.handledClearEvents.add(e);
-        e.preventDefault();
+        consumeClearKey(e, clearEvents);
       }
       return;
     }

@@ -1,4 +1,5 @@
 import { KeyboardService } from '../src/components/overlay/keyboard.service';
+import { didHandleClear } from '../src/components/revoGrid/grid-interaction.utils';
 
 function createService(clearCell = () => false) {
   const ranges: unknown[] = [];
@@ -105,11 +106,13 @@ describe('KeyboardService grid-edge navigation', () => {
         cancelable: true,
       });
 
-      await service.keyDown(event, true, false, selectionState);
+      const clearEvents = new WeakSet<KeyboardEvent>();
+      await service.keyDown(event, true, false, selectionState, clearEvents);
 
       expect(clearCell).toHaveBeenCalledTimes(1);
       expect(event.defaultPrevented).toBe(handled);
-      expect(KeyboardService.didHandleClear(event)).toBe(handled);
+      expect(didHandleClear(event, clearEvents)).toBe(handled);
+      expect(didHandleClear(event, new WeakSet<KeyboardEvent>())).toBe(false);
     },
   );
 

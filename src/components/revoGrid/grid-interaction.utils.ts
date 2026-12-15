@@ -1,5 +1,35 @@
 import type { BeforeSaveDataDetails, DataType } from '@type';
 import type { DataProvider } from '../../services/data.provider';
+import { isClear } from '../../utils/key.utils';
+import { GROUP_EXPAND_BTN } from '../../plugins/groupingRow/grouping.const';
+import { isEditInput } from '../editors/edit.utils';
+
+const clearEventsByGrid = new WeakMap<Element, WeakSet<KeyboardEvent>>();
+
+export function getGridClearEvents(grid: Element): WeakSet<KeyboardEvent> {
+  let clearEvents = clearEventsByGrid.get(grid);
+  if (!clearEvents) {
+    clearEvents = new WeakSet<KeyboardEvent>();
+    clearEventsByGrid.set(grid, clearEvents);
+  }
+  return clearEvents;
+}
+
+export function didHandleClear(
+  event: KeyboardEvent,
+  clearEvents?: WeakSet<KeyboardEvent>,
+): boolean {
+  return clearEvents?.has(event) ?? false;
+}
+
+export function consumeClearKey(
+  event: KeyboardEvent,
+  clearEvents?: WeakSet<KeyboardEvent>,
+): void {
+  // All overlays in this grid share the marker across the keydown dispatch.
+  clearEvents?.add(event);
+  event.preventDefault();
+}
 
 export function ownsGridInteraction(event: Event, grid: HTMLElement): boolean {
   const nearestGrid = event
@@ -30,6 +60,64 @@ export function ownsEditorInteraction(
     }
   }
   return false;
+}
+
+function isGroupExpandButton(target: EventTarget): boolean {
+  return (
+    target instanceof HTMLButtonElement &&
+    target.classList.contains(GROUP_EXPAND_BTN)
+  );
+}
+
+function isGroupExpandButtonActivation(
+  event: KeyboardEvent,
+  path: EventTarget[],
+): boolean {
+  return (
+    (event.key === 'Enter' || event.key === ' ') &&
+    path.some(isGroupExpandButton)
+  );
+}
+
+function isGridKeyboardArea(target: EventTarget): target is HTMLElement {
+  return (
+    target instanceof HTMLElement &&
+    (target.localName === 'revogr-header' || target.localName === 'revo-grid')
+  );
+}
+
+function shouldLeaveClearKeyToTarget(
+  target: EventTarget | undefined,
+  keyboardArea: HTMLElement | undefined,
+  grid: Element | null,
+): boolean {
+  if (!keyboardArea || keyboardArea !== grid) {
+    return true;
+  }
+  return (
+    target instanceof HTMLElement &&
+    !isEditInput(target) &&
+    (target.isContentEditable || target.matches('input, textarea, select'))
+  );
+}
+
+export function shouldLeaveKeyDownToTarget(
+  event: KeyboardEvent,
+  grid: Element | null,
+): boolean {
+  const path = event.composedPath();
+  if (isGroupExpandButtonActivation(event, path)) {
+    // The button's native activation already toggles the group.
+    return true;
+  }
+  const keyboardArea = path.find(isGridKeyboardArea);
+  if (keyboardArea?.localName === 'revogr-header') {
+    return true;
+  }
+  return (
+    isClear(event.code) &&
+    shouldLeaveClearKeyToTarget(path[0], keyboardArea, grid)
+  );
 }
 
 export function isCurrentEditTarget(
