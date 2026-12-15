@@ -628,24 +628,41 @@ test.describe('touch input', () => {
     await expect(grid).toHaveAttribute('data-touch-cancel', 'pointercancel');
     await expect.poll(getHeight).toBe(36);
 
-    const dataBox = (await dataCell(page, 4, 0).boundingBox())!;
-    const swipe = { x: dataBox.x + dataBox.width / 2, y: dataBox.y + 12 };
-    await cdp.send('Input.synthesizeScrollGesture', {
-      ...swipe,
-      yDistance: -115,
-      speed: 500,
-      gestureSourceType: 'touch',
-      preventFling: true,
-    });
-    await expect
-      .poll(() =>
-        page
-          .locator(SELECTORS.mainViewport + ' .vertical-inner')
-          .evaluate((element) => element.scrollTop),
-      )
-      .toBeGreaterThan(0);
-
+    const swipeCell = dataCell(page, 4, 0);
+    await expect(swipeCell).toBeInViewport({ ratio: 0.9 });
+    const dataBox = (await swipeCell.boundingBox())!;
+    const swipe = {
+      id: 1,
+      x: dataBox.x + dataBox.width / 2,
+      y: dataBox.y + 12,
+    };
     const body = page.locator(SELECTORS.mainViewport + ' .vertical-inner');
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [swipe],
+    });
+    for (let distance = 20; distance <= 120; distance += 20) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ ...swipe, y: swipe.y - distance }],
+      });
+      // Give the browser a frame to process each move before issuing the next.
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await expect
+      .poll(() => body.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    await page.evaluate(async () => {
+      // Hold the final touch position for a few frames so release does not fling.
+      for (let frame = 0; frame < 5; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+
     const box = (await body.boundingBox())!;
     const tapped = { x: swipe.x, y: box.y + box.height / 2 };
     const rendered = await page.evaluate(({ x, y }) => {
