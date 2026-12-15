@@ -106,13 +106,15 @@ describe('KeyboardService grid-edge navigation', () => {
         cancelable: true,
       });
 
-      const clearEvents = new WeakSet<KeyboardEvent>();
-      await service.keyDown(event, true, false, selectionState, clearEvents);
+      const grid = document.createElement('revo-grid');
+      await service.keyDown(event, true, false, selectionState, grid);
 
       expect(clearCell).toHaveBeenCalledTimes(1);
       expect(event.defaultPrevented).toBe(handled);
-      expect(didHandleClear(event, clearEvents)).toBe(handled);
-      expect(didHandleClear(event, new WeakSet<KeyboardEvent>())).toBe(false);
+      expect(didHandleClear(event, grid)).toBe(handled);
+      expect(didHandleClear(event, document.createElement('revo-grid'))).toBe(
+        false,
+      );
     },
   );
 

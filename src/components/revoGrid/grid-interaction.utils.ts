@@ -1,23 +1,43 @@
-import type { BeforeSaveDataDetails, DataType } from '@type';
+import type { BeforeSaveDataDetails, Cell, DataType } from '@type';
 import type { DataProvider } from '../../services/data.provider';
 import { isClear } from '../../utils/key.utils';
 import { GROUP_EXPAND_BTN } from '../../plugins/groupingRow/grouping.const';
 import { isEditInput } from '../editors/edit.utils';
 
+// Pinned overlays may share a clear key only within its owning grid.
+const clearOwners = new WeakMap<KeyboardEvent, Element>();
+
 export function didHandleClear(
   event: KeyboardEvent,
-  clearEvents?: WeakSet<KeyboardEvent>,
+  grid: Element | null,
 ): boolean {
-  return clearEvents?.has(event) ?? false;
+  return clearOwners.get(event) === grid;
 }
 
 export function consumeClearKey(
   event: KeyboardEvent,
-  clearEvents?: WeakSet<KeyboardEvent>,
+  grid: Element | null,
 ): void {
-  // All overlays in this grid share the marker across the keydown dispatch.
-  clearEvents?.add(event);
+  if (grid) {
+    clearOwners.set(event, grid);
+  }
   event.preventDefault();
+}
+
+// Events from an editor's nested grid bubble through the outer overlay.
+// Only the emitting component should update its own selection and draft.
+export function onDirectEvent<T extends Event>(handle: (event: T) => void) {
+  return (event: T) => {
+    if (event.target === event.currentTarget) {
+      handle(event);
+    }
+  };
+}
+
+export function getOverlayCell(overlay: HTMLElement, cell: Cell) {
+  return overlay.querySelector<HTMLElement>(
+    `:scope > revogr-data > [data-rgrow="${cell.y}"] > [data-rgcol="${cell.x}"]`,
+  );
 }
 
 export function ownsGridInteraction(event: Event, grid: HTMLElement): boolean {
@@ -75,14 +95,7 @@ function isGridKeyboardArea(target: EventTarget): target is HTMLElement {
   );
 }
 
-function shouldLeaveClearKeyToTarget(
-  target: EventTarget | undefined,
-  keyboardArea: HTMLElement | undefined,
-  grid: Element | null,
-): boolean {
-  if (!keyboardArea || keyboardArea !== grid) {
-    return true;
-  }
+function shouldLeaveClearKeyToTarget(target: EventTarget | undefined): boolean {
   return (
     target instanceof HTMLElement &&
     !isEditInput(target) &&
@@ -100,12 +113,12 @@ export function shouldLeaveKeyDownToTarget(
     return true;
   }
   const keyboardArea = path.find(isGridKeyboardArea);
-  if (keyboardArea?.localName === 'revogr-header') {
+  if (keyboardArea && keyboardArea !== grid) {
     return true;
   }
   return (
     isClear(event.code) &&
-    shouldLeaveClearKeyToTarget(path[0], keyboardArea, grid)
+    (!keyboardArea || shouldLeaveClearKeyToTarget(path[0]))
   );
 }
 

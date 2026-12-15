@@ -81,7 +81,9 @@ import {
 } from '../../plugins/column.stretch.plugin';
 import { rowDefinitionByType } from './grid.helpers';
 import {
+  getOverlayCell,
   isCurrentEditTarget,
+  onDirectEvent,
   ownsEditorInteraction,
   ownsGridInteraction,
 } from './grid-interaction.utils';
@@ -1127,6 +1129,28 @@ export class RevoGridComponent {
     this.orderService?.moveTip(e.detail);
   }
 
+  private closeCellEditor(overlay: HTMLRevogrOverlaySelectionElement) {
+    const { selectionStore, ownerDocument } = overlay;
+    if (!selectionStore.get('edit')) {
+      return;
+    }
+    this.selectionStoreConnector?.setEdit(false);
+    // Escape and Enter at the last row leave the selection unchanged, so
+    // normal navigation won't return keyboard focus to the grid.
+    const cell = selectionStore.get('focus');
+    if (
+      !cell ||
+      (ownerDocument.activeElement !== ownerDocument.body &&
+        !overlay.querySelector(':scope > revogr-edit:focus-within'))
+    ) {
+      return;
+    }
+    const target = this.accessible
+      ? getOverlayCell(overlay, cell)
+      : this.keyboardFocusTarget;
+    target?.focus({ preventScroll: true });
+  }
+
   @Listen('celleditapply') async onCellEdit(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
@@ -1245,7 +1269,6 @@ export class RevoGridComponent {
   orderService: OrdererService;
   selectionStoreConnector?: SelectionStoreConnector;
   scrollingService: GridScrollingService;
-  private readonly clearEvents = new WeakSet<KeyboardEvent>();
   private keyboardFocusTarget?: HTMLDivElement;
   private pendingColumnFocusRestore?: PendingColumnFocusRestore;
   private appliedThemeRowSize?: number;
@@ -2033,10 +2056,11 @@ export class RevoGridComponent {
         const dataView = (
           <revogr-overlay-selection
             {...data}
-            clearEvents={this.clearEvents}
             canDrag={this.canDrag && data.canDrag}
             isMobileDevice={isMobile}
-            onSelectall={() => this.selectionStoreConnector?.selectAll()}
+            onSelectall={onDirectEvent(() =>
+              this.selectionStoreConnector?.selectAll(),
+            )}
             editors={this.editors}
             readonly={this.readonly}
             range={this.range}
@@ -2044,18 +2068,18 @@ export class RevoGridComponent {
             applyChangesOnClose={this.applyOnClose}
             additionalData={this.additionalData}
             slot={data.slot}
-            onBeforenextvpfocus={(e) =>
-              this.selectionStoreConnector?.beforeNextFocusCell(e.detail)
-            }
-            onCanceledit={() => this.selectionStoreConnector?.setEdit(false)}
-            onSetedit={(e) => {
+            onBeforenextvpfocus={onDirectEvent((e) =>
+              this.selectionStoreConnector?.beforeNextFocusCell(e.detail),
+            )}
+            onCanceledit={onDirectEvent((e) => this.closeCellEditor(e.target))}
+            onSetedit={onDirectEvent((e) => {
               const event = this.beforeeditstart.emit(e.detail);
               if (event.defaultPrevented) {
                 e.preventDefault();
               } else {
                 this.selectionStoreConnector?.setEdit(e.detail.val);
               }
-            }}
+            })}
           >
             <revogr-data
               {...data}

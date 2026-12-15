@@ -265,6 +265,68 @@ test('reveals updated data in a hidden grid and navigates to its last record', a
   await expect(dataCell(page, 59, 1)).toHaveText('done');
 });
 
+for (const accessible of [true, false]) {
+  for (const { exitKey, row, remaining } of [
+    { exitKey: 'Escape', row: 0, remaining: 'first' },
+    { exitKey: 'Enter', row: 1, remaining: 'edited' },
+  ]) {
+    for (const clearKey of ['Delete', 'Backspace']) {
+      test(`${clearKey} clears the selected cell after ${exitKey} closes its editor (accessible: ${accessible})`, async ({
+        page,
+      }) => {
+        await mountGrid(page, {
+          accessible,
+          columns: [{ prop: 'value' }],
+          source: [{ value: 'first' }, { value: 'last' }],
+        });
+
+        const cell = dataCell(page, row, 0);
+        await cell.dblclick();
+        const editor = page.locator(SELECTORS.editInput);
+        await editor.fill('edited');
+        await editor.press(exitKey);
+        await expect(editor).toHaveCount(0);
+        await expect(cell).toHaveText(remaining);
+        await expect
+          .poll(() => getFocused(page))
+          .toMatchObject({ cell: { x: 0, y: row } });
+
+        await page.keyboard.press(clearKey);
+        await expect(cell).toHaveText('');
+        expect(await callGridMethod(page, 'getSource')).toEqual([
+          { value: row === 0 ? '' : 'first' },
+          { value: row === 1 ? '' : 'last' },
+        ]);
+      });
+    }
+  }
+}
+
+test('keeps focus on an external control when the editor closes', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'value' }],
+    source: [{ value: 'original' }],
+  });
+  const cell = dataCell(page, 0, 0);
+  await cell.dblclick();
+  const editor = page.locator(SELECTORS.editInput);
+  await editor.evaluate((input) => {
+    const button = document.createElement('button');
+    button.textContent = 'Return to toolbar';
+    document.body.append(button);
+    input.addEventListener('keydown', () => button.focus(), { once: true });
+  });
+  await editor.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Return to toolbar' }),
+  ).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect(cell).toHaveText('original');
+});
+
 test('isolates clipboard, editing, and clear keys across nested and sibling grids', async ({
   page,
 }) => {
@@ -420,7 +482,7 @@ test('isolates clipboard, editing, and clear keys across nested and sibling grid
   expect(await read()).toEqual(cleared);
 });
 
-test('keeps a custom editor draft while clicking the grid inside it', async ({
+test('keeps a custom editor draft while canceling and saving edits in its nested grid', async ({
   page,
 }) => {
   await mountGrid(page, {
@@ -433,6 +495,8 @@ test('keeps a custom editor draft while clicking the grid inside it', async ({
   await grid.evaluate((element: HTMLRevoGridElement) => {
     const editor: EditorCtrCallable = (column, save) => {
       let draft = column.model.value;
+      const choices = [{ choice: 'Choice in editor' }];
+      const columns = [{ prop: 'choice' }];
       return {
         render(h) {
           return h(
@@ -458,8 +522,8 @@ test('keeps a custom editor draft while clicking the grid inside it', async ({
             h('revo-grid', {
               id: 'editor-grid',
               style: { display: 'block', height: '84px' },
-              columns: [{ prop: 'choice' }],
-              source: [{ choice: 'Choice in editor' }],
+              columns,
+              source: choices,
             }),
           );
         },
@@ -475,6 +539,22 @@ test('keeps a custom editor draft while clicking the grid inside it', async ({
     .locator('#editor-grid .rgCell')
     .filter({ hasText: 'Choice in editor' })
     .click();
+  await expect(draft).toHaveValue('unsaved draft');
+
+  const child = page.locator('#editor-grid');
+  const childEditor = child.locator('revogr-edit input');
+  await page.keyboard.press('Enter');
+  await childEditor.fill('discarded');
+  await childEditor.press('Escape');
+  await expect(childEditor).toHaveCount(0);
+  await expect(child.locator('.rgCell')).toHaveText('Choice in editor');
+  await expect(draft).toHaveValue('unsaved draft');
+
+  await child.locator('.rgCell').dblclick();
+  await childEditor.fill('saved choice');
+  await childEditor.press('Enter');
+  await expect(childEditor).toHaveCount(0);
+  await expect(child.locator('.rgCell')).toHaveText('saved choice');
   await expect(draft).toHaveValue('unsaved draft');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(draft).toHaveCount(0);

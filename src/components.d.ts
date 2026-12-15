@@ -694,7 +694,6 @@ export namespace Components {
           * Enable revogr-order-editor component (read more in revogr-order-editor component). Allows D&D.
          */
         "canDrag": boolean;
-        "clearEvents"?: WeakSet<KeyboardEvent>;
         /**
           * Column data store.
          */
@@ -2306,7 +2305,6 @@ declare namespace LocalJSX {
           * Enable revogr-order-editor component (read more in revogr-order-editor component). Allows D&D.
          */
         "canDrag"?: boolean;
-        "clearEvents"?: WeakSet<KeyboardEvent>;
         /**
           * Column data store.
          */

@@ -12,9 +12,10 @@ import {
 } from '@stencil/core';
 import ColumnService, { getCellEditor } from '../data/column.service';
 import { codesLetter } from '../../utils/key.codes';
-import { isClear } from '../../utils/key.utils';
 import {
   didHandleClear,
+  getOverlayCell,
+  onDirectEvent,
   shouldLeaveKeyDownToTarget,
 } from '../revoGrid/grid-interaction.utils';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
@@ -96,8 +97,6 @@ export class OverlaySelection {
   /** Stores */
   /** Selection, range, focus. */
   @Prop() selectionStore!: Observable<SelectionStoreState>;
-  /** @internal Clear-key events shared by the selection overlays of one grid. */
-  @Prop({ attribute: null }) clearEvents?: WeakSet<KeyboardEvent>;
   /** Dimension settings Y. */
   @Prop() dimensionRow: Observable<DimensionSettingsState>;
   /** Dimension settings X. */
@@ -362,16 +361,15 @@ export class OverlaySelection {
    * This event is fired when keyboard key is pressed.
    */
   @Listen('keydown', { target: 'document' }) onKeyDown(e: KeyboardEvent) {
-    const grid = isClear(e.code) ? this.element.closest('revo-grid') : null;
+    const grid = this.element.closest('revo-grid');
     if (shouldLeaveKeyDownToTarget(e, grid)) {
       return;
     }
-    const clearEvents = grid ? this.clearEvents : undefined;
     // Emit before key down event and check if default prevention is set.
     const proxy = this.beforeKeyDown.emit({ original: e, ...this.getData() });
     if (
       proxy.defaultPrevented ||
-      (e.defaultPrevented && !didHandleClear(e, clearEvents))
+      (e.defaultPrevented && !didHandleClear(e, grid))
     ) {
       return;
     }
@@ -384,7 +382,7 @@ export class OverlaySelection {
         focus: this.selectionStore.get('focus'),
         range: this.selectionStore.get('range'),
       },
-      clearEvents,
+      grid,
     );
   }
   // #endregion
@@ -581,9 +579,7 @@ export class OverlaySelection {
         additionalData={this.additionalData}
         editCell={editable}
         saveOnClose={this.applyChangesOnClose}
-        onCelleditinit={(e) => {
-          this.cellEditDone.emit(e.detail);
-        }}
+        onCelleditinit={onDirectEvent((e) => this.cellEditDone.emit(e.detail))}
         column={this.columnService.rowDataModel(editCell.y, editCell.x)}
         editor={editor}
       />
@@ -591,7 +587,7 @@ export class OverlaySelection {
   }
 
   private onEditCell(e: CustomEvent<SaveDataDetails>) {
-    if (e.defaultPrevented) {
+    if (e.defaultPrevented || !this.ownsInteraction(e)) {
       return;
     }
     const saveEv = this.beforeCellSave.emit(e.detail);
@@ -759,12 +755,24 @@ export class OverlaySelection {
     return !e.defaultPrevented;
   }
 
+  private ownsInteraction(event: Event) {
+    return (
+      event
+        .composedPath()
+        .find(
+          (target) =>
+            target instanceof HTMLElement &&
+            target.localName === 'revogr-overlay-selection',
+        ) === this.element
+    );
+  }
+
   /**
    * Open Editor on DblClick
    */
   private onElementDblClick(e: MouseEvent) {
     // DblClick prevented outside - Editor will not open
-    if (e.defaultPrevented) {
+    if (e.defaultPrevented || !this.ownsInteraction(e)) {
       return;
     }
 
@@ -784,7 +792,11 @@ export class OverlaySelection {
     // Get the target element from the event object
     const targetElement = e.target as HTMLElement | undefined;
     // Ignore focus if clicked input
-    if (isEditInput(targetElement) || e.defaultPrevented) {
+    if (
+      e.defaultPrevented ||
+      !this.ownsInteraction(e) ||
+      isEditInput(targetElement)
+    ) {
       return;
     }
 
@@ -796,7 +808,19 @@ export class OverlaySelection {
     }
 
     // Set focus on the current cell
-    this.focus(focusCell, this.range && e.shiftKey, e);
+    const accepted = this.focus(focusCell, this.range && e.shiftKey, e);
+    // A repeated click does not trigger afterfocus. Range selection also
+    // prevents native mouse focus, so return focus to the selected cell.
+    if (
+      accepted &&
+      this.range &&
+      !touch &&
+      !e.shiftKey &&
+      data.focus?.x === focusCell.x &&
+      data.focus.y === focusCell.y
+    ) {
+      getOverlayCell(this.element, focusCell)?.focus({ preventScroll: true });
+    }
 
     // Initiate autofill selection
     if (this.range) {
@@ -843,6 +867,9 @@ export class OverlaySelection {
    * @param details - if it requires focus next
    */
   private async closeEdit(e?: CustomEvent<boolean | undefined>) {
+    if (e && !this.ownsInteraction(e)) {
+      return;
+    }
     this.cancelEdit.emit();
     if (e?.detail) {
       await this.focusNext();

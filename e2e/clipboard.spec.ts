@@ -479,6 +479,15 @@ test.describe('clipboard', () => {
       page.getByRole('textbox', { name: 'External search' }),
     ).toHaveValue('Ad');
     await expect(dataCell(page, 0, 1)).toHaveText('Alice');
+
+    const cell = dataCell(page, 0, 1);
+    await cell.click();
+    await expect(cell).toBeFocused();
+    await page.keyboard.press('Backspace');
+    await expect(cell).toHaveText('');
+    await expect(
+      page.getByRole('textbox', { name: 'External search' }),
+    ).toHaveValue('Ad');
   });
 
   test('selects the full grid range with Cmd/Ctrl+A and preserves focus', async ({

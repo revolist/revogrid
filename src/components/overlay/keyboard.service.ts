@@ -111,7 +111,7 @@ export class KeyboardService {
     canRange: boolean,
     isEditMode: boolean,
     { range, focus }: Nullable<Pick<EventData, 'range' | 'focus'>>,
-    clearEvents?: WeakSet<KeyboardEvent>,
+    grid: Element | null = null,
   ) {
     // IF EDIT MODE
     if (isEditMode) {
@@ -135,7 +135,7 @@ export class KeyboardService {
     // pressed clear key
     if (range && isClear(e.code)) {
       if (this.sv.clearCell()) {
-        consumeClearKey(e, clearEvents);
+        consumeClearKey(e, grid);
       }
       return;
     }
