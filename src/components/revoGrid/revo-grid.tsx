@@ -1246,6 +1246,7 @@ export class RevoGridComponent {
   selectionStoreConnector?: SelectionStoreConnector;
   scrollingService: GridScrollingService;
   private readonly clearEvents = new WeakSet<KeyboardEvent>();
+  private keyboardFocusTarget?: HTMLDivElement;
   private pendingColumnFocusRestore?: PendingColumnFocusRestore;
   private appliedThemeRowSize?: number;
   private pendingNormalizedTheme?: string;
@@ -1865,7 +1866,11 @@ export class RevoGridComponent {
       'rgCol',
     );
     this.columnProvider = new ColumnDataProvider();
-    this.selectionStoreConnector = new SelectionStoreConnector();
+    this.selectionStoreConnector = new SelectionStoreConnector(() => {
+      if (!this.accessible) {
+        this.keyboardFocusTarget?.focus({ preventScroll: true });
+      }
+    });
     this.dataProvider = new DataProvider(this.dimensionProvider);
     // #endregion
 
@@ -2166,6 +2171,8 @@ export class RevoGridComponent {
         <slot name="header" />
         <div
           class="main-viewport"
+          tabIndex={this.accessible ? undefined : -1}
+          ref={(el) => (this.keyboardFocusTarget = el)}
           onClick={(e: MouseEvent) => {
             if (e.currentTarget === e.target) {
               this.viewport?.clearEdit();

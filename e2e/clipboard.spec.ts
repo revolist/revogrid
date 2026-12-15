@@ -439,6 +439,24 @@ test.describe('clipboard', () => {
     await expect(dataCell(page, 1, 2)).toHaveText('');
   });
 
+  test('clears selected cells with keyboard keys when accessibility is disabled', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      accessible: false,
+      columns: [{ prop: 'value' }],
+      source: [{ value: 'Programmatic' }, { value: 'Pointer' }],
+    });
+
+    await setCellsFocus(page, { x: 0, y: 0 });
+    await page.keyboard.press('Delete');
+    await expect(dataCell(page, 0, 0)).toHaveText('');
+
+    await dataCell(page, 1, 0).click();
+    await page.keyboard.press('Backspace');
+    await expect(dataCell(page, 1, 0)).toHaveText('');
+  });
+
   test('leaves Backspace in a focused external input after a grid selection', async ({
     page,
   }) => {
