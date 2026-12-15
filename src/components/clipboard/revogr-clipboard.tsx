@@ -145,11 +145,11 @@ export class Clipboard {
     }
     const clipboardData = this.getData(e);
     const isHTML = !!clipboardData?.types?.includes('text/html');
-    const data =
-      (isHTML
-        ? clipboardData?.getData('text/html')
-        : clipboardData?.getData('text')) || '';
-    const dataText = clipboardData?.getData('text') || '';
+    const dataText =
+      clipboardData?.getData('text/plain') ||
+      clipboardData?.getData('text') ||
+      '';
+    const data = isHTML ? clipboardData?.getData('text/html') || '' : dataText;
 
     const beforePaste = this.beforePaste.emit({
       raw: data,

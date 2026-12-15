@@ -42,13 +42,13 @@ test('starts with save-only filtering and an outlined Cancel button', async ({
 }) => {
   await page.goto('/');
 
-  const filterButton = page.locator(SELECTORS.filterButton);
-  const firstFilterableHeader = page
+  const firstFilterButton = page
     .locator(SELECTORS.actualHeaderCells)
-    .filter({ has: filterButton })
+    .locator(SELECTORS.filterButton)
     .first();
-  await firstFilterableHeader.hover();
-  await firstFilterableHeader.locator(SELECTORS.filterButton).click();
+  await firstFilterButton.focus();
+  await expect(firstFilterButton).toBeFocused();
+  await firstFilterButton.press('Enter');
 
   const panel = page.locator(SELECTORS.filterPanel);
   await expect(

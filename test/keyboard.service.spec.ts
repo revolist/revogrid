@@ -1,6 +1,7 @@
 import { KeyboardService } from '../src/components/overlay/keyboard.service';
+import { didHandleClear } from '../src/components/revoGrid/grid-interaction.utils';
 
-function createService() {
+function createService(clearCell = () => false) {
   const ranges: unknown[] = [];
   const focuses: unknown[] = [];
   const selectionState = {
@@ -15,7 +16,7 @@ function createService() {
     } as any,
     change: () => false,
     cancel: () => undefined,
-    clearCell: () => undefined,
+    clearCell,
     focus: (cell, changes) => {
       focuses.push({ cell, changes });
       return true;
@@ -95,6 +96,28 @@ describe('KeyboardService grid-edge navigation', () => {
     expect(letter.defaultPrevented).toBe(false);
   });
 
+  it.each([true, false])(
+    'cancels the native clear key only when handled (%s)',
+    async (handled) => {
+      const clearCell = jest.fn(() => handled);
+      const { service, selectionState } = createService(clearCell);
+      const event = new KeyboardEvent('keydown', {
+        code: 'Backspace',
+        cancelable: true,
+      });
+
+      const grid = document.createElement('revo-grid');
+      await service.keyDown(event, true, false, selectionState, grid);
+
+      expect(clearCell).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(handled);
+      expect(didHandleClear(event, grid)).toBe(handled);
+      expect(didHandleClear(event, document.createElement('revo-grid'))).toBe(
+        false,
+      );
+    },
+  );
+
   it('jumps focus directly to the known last row', () => {
     const { service, focuses, selectionState } = createService();
 
@@ -167,7 +190,7 @@ describe('KeyboardService pending edit input', () => {
       },
       change: () => false,
       cancel: () => undefined,
-      clearCell: () => undefined,
+      clearCell: () => false,
       focus: () => false,
       getData: () => ({}),
       internalPaste: () => undefined,

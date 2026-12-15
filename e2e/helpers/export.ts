@@ -1,4 +1,5 @@
 import type { E2EPage } from '@stencil/playwright';
+import type { ExportFilePlugin } from '../../src/plugins/export/export.plugin';
 
 export async function getExportCsv(page: E2EPage): Promise<string | null> {
   return page.evaluate(async () => {
@@ -8,8 +9,8 @@ export async function getExportCsv(page: E2EPage): Promise<string | null> {
     }
     const plugins = await grid.getPlugins();
     const exportPlugin = plugins.find(
-      (plugin: { exportString?: unknown }) =>
-        typeof plugin.exportString === 'function',
+      (plugin): plugin is ExportFilePlugin =>
+        'exportString' in plugin && typeof plugin.exportString === 'function',
     );
     if (!exportPlugin) {
       return null;

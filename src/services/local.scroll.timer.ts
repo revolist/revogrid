@@ -79,9 +79,12 @@ export class LocalScrollTimer {
     coordinate: number,
     lastScrollUpdate: () => void,
   ) {
-    // if scrollThrottling is set
-    // we need to throttle the last scroll event
-    if (this.scrollThrottling) {
+    // Browser feedback for an applied position must not become a new scroll
+    // after a later wheel gesture moves the viewport.
+    if (
+      this.scrollThrottling &&
+      coordinate !== this.lastKnownScrollCoordinate[type]
+    ) {
       this.clearLastScrollUpdate(type);
       // save lastScrollUpdate callback
       const callback = (this.lastScrollUpdateCallbacks[type] = {
