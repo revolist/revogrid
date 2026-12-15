@@ -67,7 +67,7 @@ async function revealFixtureRow(
     `${SELECTORS.mainViewport} > .inner-content-table > .vertical-inner`,
   );
   // Wait for pending scroll and render work after moving from the previous
-  // cell. The dedicated scroll action asserts indexed scrolling separately.
+  // cell. Public indexed scrolling is also covered by virtualization.spec.ts.
   await expect
     .poll(
       async () => {
@@ -332,15 +332,17 @@ export async function execute(
         }
       });
       await page.waitForChanges(0);
-      await callGridMethod(page, 'scrollToRow', action.row);
-      const row = page.locator(
-        `${SELECTORS.mainViewport} ${SELECTORS.renderedRows}[data-rgrow="${action.row}"]`,
+      const body = page.locator(
+        `${SELECTORS.mainViewport} > .inner-content-table > .vertical-inner`,
       );
-      await expect(row).toBeInViewport();
+      // Exercise the same native scroll listener as a scrollbar drag.
+      await body.evaluate((element, top) => {
+        element.scrollTop = top;
+      }, action.row * rowSize);
       await callGridMethod(page, 'scrollToColumnIndex', action.column);
-      await expect(dataCell(page, action.row, action.column)).toHaveText(
-        model.recordAt(action.row).status,
-      );
+      const cell = dataCell(page, action.row, action.column);
+      await expect(cell).toBeInViewport();
+      await expect(cell).toHaveText(model.recordAt(action.row).status);
       break;
     }
     case 'focus': {
