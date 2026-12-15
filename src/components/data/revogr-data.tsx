@@ -154,7 +154,9 @@ export class RevogrData {
         cell.$attrs$.redraw,
       );
       cell.$elm$.innerHTML = children.html;
-      cell.$key$ = Math.random();
+      // Replacing innerHTML detaches the old VNode children. Stencil compares
+      // keys with ===, so NaN forces a rebuild even for user-supplied keys.
+      cell.$key$ = Number.NaN;
     }
   }
 
