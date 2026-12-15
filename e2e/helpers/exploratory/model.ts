@@ -35,7 +35,7 @@ export class GridModel {
   grouped = false;
   northCollapsed = false;
   filter: Row['status'] | null = null;
-  selected = false;
+  private selectionStart?: number;
   pin?: 'colPinStart' | 'colPinEnd';
   focus?: number;
   resizing = false;
@@ -90,11 +90,10 @@ export class GridModel {
         this.rows = makeRows(action.generation);
         break;
       case 'select':
-        this.selected = true;
+        this.selectionStart = action.start ?? 0;
         break;
       case 'paste':
-        if (!this.selected) throw new Error('Paste requires a selection');
-        this.applyPaste(action.row ?? 0, action.values);
+        this.applyPaste(this.pasteStart(action.row), action.values);
         break;
       case 'churn':
         this.rows = makeRows(action.generation, largeRowCount);
@@ -145,6 +144,18 @@ export class GridModel {
       throw new Error(`Action requires a data row at ${index}`);
     }
     return row;
+  }
+
+  pasteStart(row?: number) {
+    if (this.selectionStart === undefined) {
+      throw new Error('Paste requires a selection');
+    }
+    if (row !== undefined && row !== this.selectionStart) {
+      throw new Error(
+        `Paste row ${row} does not match selection start ${this.selectionStart}`,
+      );
+    }
+    return this.selectionStart;
   }
 
   private applyPaste(start: number, values: [string, string]) {

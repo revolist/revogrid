@@ -6,6 +6,7 @@ import {
   dispatchClipboardEvent,
   editCellValue,
   getCutText,
+  getCutClipboardResult,
   getFocused,
   getSelectedRange,
   getVisibleSource,
@@ -115,6 +116,41 @@ test.describe('data integrity', () => {
       { ...rows[0], note: 'Changes Zed only' },
       ...rows.slice(1),
     ]);
+  });
+
+  test('drops a pending edit when trimming remaps its row during beforeedit', async ({
+    page,
+  }) => {
+    await mountEditableRows(page);
+    const applied = await page.locator(SELECTORS.grid).evaluateHandle(
+      (element: HTMLRevoGridElement) => {
+        const events: string[] = [];
+        element.addEventListener('afteredit', () => events.push('afteredit'));
+        element.addEventListener(
+          'beforeedit',
+          () => void element.addTrimmed({ 0: true }),
+          { once: true },
+        );
+        return events;
+      },
+    );
+
+    await editCellValue(page, 0, 'note', 'Stale note');
+    await expect(dataCell(page, 0, 0)).toHaveText('Amy');
+    expect((await getVisibleSource<Row>(page)).map((row) => row.id)).toEqual([
+      2, 3,
+    ]);
+    expect(await readRows(page)).toEqual(rows);
+    expect(await applied.jsonValue()).toEqual([]);
+
+    await editCellValue(page, 0, 'note', 'Fresh note');
+    await expect(dataCell(page, 0, 1)).toHaveText('Fresh note');
+    expect(await readRows(page)).toEqual([
+      rows[0],
+      { ...rows[1], note: 'Fresh note' },
+      rows[2],
+    ]);
+    expect(await applied.jsonValue()).toEqual(['afteredit']);
   });
 
   test('never saves an existing draft to the record that replaces its row after sorting', async ({
@@ -412,7 +448,8 @@ test.describe('data integrity', () => {
         return events;
       });
 
-    expect(await getCutText(page)).toBe('');
+    const { writeCount } = await getCutClipboardResult(page);
+    expect(writeCount).toBe(0);
     expect(await readRows(page)).toEqual(rows);
     expect(await trace.jsonValue()).toEqual(['beforecut']);
   });

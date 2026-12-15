@@ -89,6 +89,7 @@ If startup fails with `ERR_SOCKET_BAD_PORT` and port `65536`, no browser asserti
 Pull requests run the Chromium suite with three fixed stateful seeds. Changes to grid or test code also exercise the interaction smoke suite in Firefox and WebKit. The scheduled browser workflow runs the broader suite on those engines. Chromium CDP cases cover native IME and touch input. The browser regression suite records one retry and fails the check when a case passes only on retry.
 
 ```sh
+pnpm exec playwright install firefox
 pnpm exec playwright test e2e/complex-interactions.spec.ts e2e/data-integrity.spec.ts --browser=firefox
 REVOGRID_QA=1 REVOGRID_QA_SEEDS=19,41,73 pnpm exec playwright test e2e/exploratory.spec.ts
 REVOGRID_PERF=1 pnpm exec playwright test e2e/performance.spec.ts --workers=1

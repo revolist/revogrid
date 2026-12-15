@@ -145,14 +145,18 @@ describe('ColumnService drag autofill', () => {
       2: { left: 'A' },
       3: { left: 'C' },
     });
-    expect(result.mapping[0]).toEqual({
-      left: { rowIndex: 2, colIndex: 1, colProp: 'first' },
-      first: { rowIndex: 2, colIndex: 2, colProp: 'second' },
-      second: { rowIndex: 2, colIndex: 1, colProp: 'first' },
-    });
-    expect(result.mapping[1]).not.toHaveProperty('left');
-    expect(result.mapping[3]).toEqual({
-      left: { rowIndex: 3, colIndex: 1, colProp: 'first' },
+    expect(result.mapping).toEqual({
+      0: {
+        left: { rowIndex: 2, colIndex: 1, colProp: 'first' },
+        first: { rowIndex: 2, colIndex: 2, colProp: 'second' },
+        second: { rowIndex: 2, colIndex: 1, colProp: 'first' },
+      },
+      1: {
+        first: { rowIndex: 3, colIndex: 2, colProp: 'second' },
+        second: { rowIndex: 3, colIndex: 1, colProp: 'first' },
+      },
+      2: { left: { rowIndex: 2, colIndex: 1, colProp: 'first' } },
+      3: { left: { rowIndex: 3, colIndex: 1, colProp: 'first' } },
     });
   });
 });

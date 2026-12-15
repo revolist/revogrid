@@ -14,8 +14,14 @@ GitHub Actions. The main Chromium pull request job runs three fixed seeds, and
 pull requests touching the runner or its workflow also run the ten-seed corpus.
 The weekly Monday 03:17 UTC run uses 32 consecutive seeds derived from the UTC
 week, each with a budget of 80 actions. The job summary logs the exact list.
-Reuse that list for a manual rerun, or use the original action-list attachment
-to replay a single failure.
+Run the logged seed list locally with the scheduled budget. Manual workflow
+dispatch uses the default budget of 52 actions.
+
+```sh
+CI=1 REVOGRID_QA=1 REVOGRID_QA_STEPS=80 REVOGRID_QA_SEEDS="<logged seed list>" pnpm exec playwright test e2e/exploratory.spec.ts --workers=4
+```
+
+Use the original action-list attachment to replay a single failure.
 
 Each generated seed runs a sequence on one mounted grid. The first actions cover
 edit cancellation during source replacement, paste after trimming, and grouping

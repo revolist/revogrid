@@ -1076,11 +1076,23 @@ export class RevoGridComponent {
       return;
     }
 
-    // A nested grid owns clicks in its cells. Clear the parent's selection
-    // so the two grids cannot handle the same clipboard or keyboard event.
-    if (!this.ownsInteraction(event)) {
+    // Independent nested grids clear the parent's selection. An editor can
+    // contain a grid as part of its UI, and clicking it must keep the draft.
+    if (!this.ownsInteraction(event) && !this.ownsEditorInteraction(event)) {
       await this.clearFocus();
     }
+  }
+
+  private ownsEditorInteraction(event: Event) {
+    const path = event.composedPath();
+    // Walk inward from this grid to find which component owns the click.
+    for (let index = path.indexOf(this.element) - 1; index >= 0; index--) {
+      const target = path[index];
+      if (!(target instanceof HTMLElement)) continue;
+      if (target.localName === 'revogr-edit') return true;
+      if (target.localName === 'revo-grid') return false;
+    }
+    return false;
   }
 
   private ownsInteraction(event: Event) {

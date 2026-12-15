@@ -94,7 +94,9 @@ function failureMessage(error: unknown) {
 function failureSignature(error: unknown) {
   return failureMessage(error)
     .replace(/\x1b\[[0-9;]*m/g, '')
-    .split('\n')[0];
+    .split(/\nCall log:\s*\n/, 1)[0]
+    .replace(/^Timeout:\s*\d+ms$/gm, '')
+    .trim();
 }
 
 async function runSequence(

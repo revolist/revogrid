@@ -295,13 +295,15 @@ test.describe('performance regressions', () => {
             typeof plugin.setAllGroupsExpanded === 'function',
         );
         if (!grouping) throw new Error('Grouping plugin unavailable');
+        const expandedCell = '[data-rgrow="4"][data-rgcol="0"]';
         const timings = [];
         for (let run = 0; run < 4; run++) {
           const start = performance.now();
           grouping.setAllGroupsExpanded(true);
-          while (!grid.querySelector('[data-rgrow="2"][data-rgcol="0"]')) {
+          while (!grid.querySelector(expandedCell)) {
             await new Promise(requestAnimationFrame);
           }
+          await new Promise(requestAnimationFrame);
           if ((await grid.getVisibleSource()).length !== rowCount + 16) {
             throw new Error(
               'Bulk expansion did not expose every nested group and data row',

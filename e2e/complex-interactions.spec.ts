@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
+import type { EditorCtrCallable } from '../src/types/selection';
 import {
   callGridMethod,
   dataCell,
@@ -322,6 +323,18 @@ test('isolates clipboard and editing between a nested grid, its parent, and a si
   await cell('parent').click();
   await expectClipboardOwner('parent', 'parent');
 
+  const editEvents = await page.locator('#parent').evaluateHandle((parent) => {
+    const events: string[] = [];
+    for (const type of ['beforeedit', 'afteredit']) {
+      parent.addEventListener(type, (event) => {
+        const owner = event.composedPath()[0];
+        if (owner instanceof HTMLElement) {
+          events.push(`${event.type}:${owner.id}`);
+        }
+      });
+    }
+    return events;
+  });
   await cell('nested changed').dblclick();
   const nestedEditor = page.locator('#nested revogr-edit input');
   await nestedEditor.fill('nested edited');
@@ -331,6 +344,11 @@ test('isolates clipboard and editing between a nested grid, its parent, and a si
     nested: 'nested edited',
     sibling: 'sibling',
   });
+
+  expect(await editEvents.jsonValue()).toEqual([
+    'beforeedit:nested',
+    'afteredit:nested',
+  ]);
 
   await cell('sibling').dblclick();
   const editor = page.locator('#sibling revogr-edit input');
@@ -343,6 +361,67 @@ test('isolates clipboard and editing between a nested grid, its parent, and a si
     nested: 'nested edited',
     sibling: 'sibling changed',
   });
+});
+
+test('keeps a custom editor draft while clicking the grid inside it', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'value' }],
+    source: [{ value: 'original' }],
+    rowSize: 140,
+    colSize: 280,
+  });
+  const grid = page.locator(SELECTORS.grid);
+  await grid.evaluate((element: HTMLRevoGridElement) => {
+    const editor: EditorCtrCallable = (column, save) => {
+      let draft = column.model.value;
+      return {
+        render(h) {
+          return h(
+            'div',
+            null,
+            h(
+              'div',
+              { style: { display: 'flex', height: '24px' } },
+              h('input', {
+                'aria-label': 'Draft',
+                style: { minWidth: '0' },
+                value: draft,
+                onInput: (event: Event) => {
+                  draft = (event.target as HTMLInputElement).value;
+                },
+              }),
+              h(
+                'button',
+                { style: { flexShrink: '0' }, onClick: () => save(draft) },
+                'Save draft',
+              ),
+            ),
+            h('revo-grid', {
+              id: 'editor-grid',
+              style: { display: 'block', height: '84px' },
+              columns: [{ prop: 'choice' }],
+              source: [{ choice: 'Choice in editor' }],
+            }),
+          );
+        },
+      };
+    };
+    element.columns = [{ prop: 'value', editor }];
+  });
+
+  await dataCell(page, 0, 0).dblclick();
+  const draft = page.getByRole('textbox', { name: 'Draft' });
+  await draft.fill('unsaved draft');
+  await page
+    .locator('#editor-grid .rgCell')
+    .filter({ hasText: 'Choice in editor' })
+    .click();
+  await expect(draft).toHaveValue('unsaved draft');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(dataCell(page, 0, 0)).toHaveText('unsaved draft');
 });
 
 test('cancels a live row resize when detached and can resize after reconnect', async ({

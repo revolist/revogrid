@@ -193,6 +193,7 @@ export async function execute(
       break;
     }
     case 'paste':
+      model.pasteStart(action.row);
       await dispatchClipboardEvent(page, 'paste', action.values.join('\n'));
       break;
     case 'churn': {
@@ -356,7 +357,9 @@ export async function execute(
         const settledScroll = await body.evaluate(
           (element) => element.scrollTop,
         );
-        const box = await cell.boundingBox();
+        const box = await cell.evaluateAll(
+          ([element]) => element?.getBoundingClientRect().toJSON() ?? null,
+        );
         throw new Error(
           `Could not reveal row ${action.row}, column ${action.column}: ${JSON.stringify({ requestedTop, scroll, settledScroll, box })}`,
           { cause: error },
@@ -581,7 +584,16 @@ async function verifyRenderedRecords(
             }
           }
         }
-        return indexes.size > 0 ? null : 'No rendered records';
+        if (indexes.size === 0) return 'No rendered records';
+        const first = Math.min(...indexes);
+        const last = Math.max(...indexes);
+        for (let index = first + 1; index < last; index++) {
+          const row = expected[index];
+          if (typeof row !== 'string' && !indexes.has(index)) {
+            return { missingRow: index, expected: row.id };
+          }
+        }
+        return null;
       },
       {
         message:
@@ -602,6 +614,13 @@ function projectionKey(row: ProjectedRow) {
   return typeof row === 'string' ? row : rowKey(row);
 }
 
+function encodeCsvField(value: string | number, quote = false) {
+  const text = String(value);
+  return quote || /[",\r\n]/.test(text)
+    ? `"${text.replaceAll('"', '""')}"`
+    : text;
+}
+
 async function verifyExport(page: E2EPage, model: GridModel) {
   const regular = columns.filter(({ prop }) => prop !== 'name');
   const name = columns[1];
@@ -611,11 +630,13 @@ async function verifyExport(page: E2EPage, model: GridModel) {
       : model.pin === 'colPinEnd'
         ? [...regular, name]
         : [...columns];
-  const header = ordered.map(({ name }) => `"${name}"`).join(',');
+  const header = ordered
+    .map(({ name }) => encodeCsvField(name, true))
+    .join(',');
   const rows = [pinnedRow, ...model.projected()].map((row) =>
     typeof row === 'string'
-      ? row
-      : ordered.map(({ prop }) => row[prop]).join(','),
+      ? encodeCsvField(row)
+      : ordered.map(({ prop }) => encodeCsvField(row[prop])).join(','),
   );
   expect(await getExportCsv(page)).toBe(
     `\uFEFF${[header, ...rows].join('\r\n')}`,
