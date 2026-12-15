@@ -335,13 +335,33 @@ export async function execute(
       const body = page.locator(
         `${SELECTORS.mainViewport} > .inner-content-table > .vertical-inner`,
       );
-      // Exercise the same native scroll listener as a scrollbar drag.
-      await body.evaluate((element, top) => {
-        element.scrollTop = top;
-      }, action.row * rowSize);
+      // Settle the column scroll first, then move the native vertical pane.
       await callGridMethod(page, 'scrollToColumnIndex', action.column);
+      await page.waitForChanges();
+      const requestedTop = action.row * rowSize;
+      const scroll = await body.evaluate((element, top) => {
+        const previousTop = element.scrollTop;
+        element.scrollTop = top;
+        return {
+          previousTop,
+          scrollTop: element.scrollTop,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        };
+      }, requestedTop);
       const cell = dataCell(page, action.row, action.column);
-      await expect(cell).toBeInViewport();
+      try {
+        await expect(cell).toBeInViewport();
+      } catch (error) {
+        const settledScroll = await body.evaluate(
+          (element) => element.scrollTop,
+        );
+        const box = await cell.boundingBox();
+        throw new Error(
+          `Could not reveal row ${action.row}, column ${action.column}: ${JSON.stringify({ requestedTop, scroll, settledScroll, box })}`,
+          { cause: error },
+        );
+      }
       await expect(cell).toHaveText(model.recordAt(action.row).status);
       break;
     }

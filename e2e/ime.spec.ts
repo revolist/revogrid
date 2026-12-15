@@ -224,9 +224,13 @@ test('IME fast edit keeps clipboard and clear actions on the selected cell', asy
   await expect(dataCell(page, 0, 0)).toHaveText('');
   await expect(page.locator('revogr-edit')).toHaveClass(/editor-prepared/);
 
-  await page.keyboard.type('New');
-  await page.keyboard.press('Backspace');
-  await expect(page.locator('revogr-edit input')).toHaveValue('Ne');
+  const input = page.locator('revogr-edit input');
+  await expect(input).toBeFocused();
+  await input.pressSequentially('New');
+  await expect(input).toHaveValue('New');
+  await expect(page.locator('revogr-edit')).not.toHaveClass(/editor-prepared/);
+  await input.press('Backspace');
+  await expect(input).toHaveValue('Ne');
   await expect(dataCell(page, 0, 0)).toHaveText('');
 });
 
