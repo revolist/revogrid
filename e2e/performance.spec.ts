@@ -27,7 +27,9 @@ async function report(
     contentType: 'application/json',
     body: JSON.stringify({ metric, samplesMs, medianMs, p95Ms, budgetMs }),
   });
-  if (benchmark) expect(p95Ms, metric).toBeLessThan(budgetMs);
+  if (benchmark) {
+    expect(p95Ms, metric).toBeLessThan(budgetMs);
+  }
 }
 
 test.describe('performance regressions', () => {
@@ -56,7 +58,9 @@ test.describe('performance regressions', () => {
       const session = benchmark
         ? await page.context().newCDPSession(page)
         : null;
-      if (session) await session.send('HeapProfiler.collectGarbage');
+      if (session) {
+        await session.send('HeapProfiler.collectGarbage');
+      }
       const heapBefore =
         session && (await session.send('Runtime.getHeapUsage')).usedSize;
       const mountMs = await grid.evaluate(
@@ -294,7 +298,9 @@ test.describe('performance regressions', () => {
             'setAllGroupsExpanded' in plugin &&
             typeof plugin.setAllGroupsExpanded === 'function',
         );
-        if (!grouping) throw new Error('Grouping plugin unavailable');
+        if (!grouping) {
+          throw new Error('Grouping plugin unavailable');
+        }
         const expandedCell = '[data-rgrow="4"][data-rgcol="0"]';
         const timings = [];
         for (let run = 0; run < 4; run++) {
@@ -309,7 +315,9 @@ test.describe('performance regressions', () => {
               'Bulk expansion did not expose every nested group and data row',
             );
           }
-          if (run > 0) timings.push(performance.now() - start);
+          if (run > 0) {
+            timings.push(performance.now() - start);
+          }
           grouping.setAllGroupsExpanded(false);
           while (
             grid.querySelectorAll('revogr-data[type="rgRow"] .rgRow').length !==

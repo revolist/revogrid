@@ -442,7 +442,9 @@ test.describe('data integrity', () => {
         ]) {
           element.addEventListener(type, (event) => {
             events.push(event.type);
-            if (event.type === 'beforecut') event.preventDefault();
+            if (event.type === 'beforecut') {
+              event.preventDefault();
+            }
           });
         }
         return events;
@@ -460,7 +462,9 @@ test.describe('drag autofill', () => {
     const handle = page.locator(`${SELECTORS.mainViewport} .autofill-handle`);
     await expect(handle).toBeVisible();
     const start = await handle.boundingBox();
-    if (!start) throw new Error('Autofill handle is missing');
+    if (!start) {
+      throw new Error('Autofill handle is missing');
+    }
     await page.mouse.move(
       start.x + start.width / 2,
       start.y + start.height / 2,
@@ -472,7 +476,9 @@ test.describe('drag autofill', () => {
     const target = dataCell(page, row, col);
     await expect(target).toBeInViewport();
     const end = await target.boundingBox();
-    if (!end) throw new Error('Autofill destination is missing');
+    if (!end) {
+      throw new Error('Autofill destination is missing');
+    }
     await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
       steps: 8,
     });

@@ -139,7 +139,9 @@ async function runSequence(
 test.use({
   trace: { mode: 'retain-on-failure', screenshots: false, snapshots: false },
 });
-if (replay?.viewport) test.use({ viewport: replay.viewport });
+if (replay?.viewport) {
+  test.use({ viewport: replay.viewport });
+}
 
 test.describe('Core exploratory sequences', () => {
   test.describe.configure({

@@ -129,10 +129,14 @@ export function generateActions(seed: number, steps: number): Action[] {
       );
     }
     const next = candidates[choose(candidates.length)]();
-    if (actions.length + next.length > steps - 2) break;
+    if (actions.length + next.length > steps - 2) {
+      break;
+    }
     add(...next);
   }
-  if (model.grouped) add({ kind: 'ungroup' });
+  if (model.grouped) {
+    add({ kind: 'ungroup' });
+  }
   add({ kind: 'churn', generation: generation++, order: order() });
   return actions;
 }

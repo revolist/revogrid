@@ -15,7 +15,9 @@ export async function reduceActions(
   while (chunkSize >= 1 && attempts < maxAttempts) {
     let removed = false;
     for (let from = 1; from + chunkSize < reduced.length; from += chunkSize) {
-      if (attempts >= maxAttempts) break;
+      if (attempts >= maxAttempts) {
+        break;
+      }
       const candidate = [
         ...reduced.slice(0, from),
         ...reduced.slice(from + chunkSize),
@@ -28,7 +30,9 @@ export async function reduceActions(
         break;
       }
     }
-    if (!removed) chunkSize = Math.floor(chunkSize / 2);
+    if (!removed) {
+      chunkSize = Math.floor(chunkSize / 2);
+    }
   }
   return reduced;
 }

@@ -1088,9 +1088,15 @@ export class RevoGridComponent {
     // Walk inward from this grid to find which component owns the click.
     for (let index = path.indexOf(this.element) - 1; index >= 0; index--) {
       const target = path[index];
-      if (!(target instanceof HTMLElement)) continue;
-      if (target.localName === 'revogr-edit') return true;
-      if (target.localName === 'revo-grid') return false;
+      if (!(target instanceof HTMLElement)) {
+        continue;
+      }
+      if (target.localName === 'revogr-edit') {
+        return true;
+      }
+      if (target.localName === 'revo-grid') {
+        return false;
+      }
     }
     return false;
   }
@@ -1151,19 +1157,27 @@ export class RevoGridComponent {
     const editedModel = e.detail.model;
     const { defaultPrevented, detail } = this.beforeedit.emit(e.detail);
     await timeout();
-    // The edit uses a virtual row index. Application handlers and the grid can
-    // replace or remap that row before the deferred write resumes.
     if (
       defaultPrevented ||
       !dataProvider ||
-      this.dataProvider !== dataProvider ||
-      dataProvider.getModel(detail.rowIndex, detail.type) !== editedModel
+      !this.isCurrentEditTarget(dataProvider, detail, editedModel)
     ) {
       return;
     }
-    // apply data
     dataProvider.setCellData(detail);
     this.afteredit.emit(detail);
+  }
+
+  private isCurrentEditTarget(
+    dataProvider: DataProvider,
+    { rowIndex, type }: BeforeSaveDataDetails,
+    editedModel: DataType,
+  ): boolean {
+    // The edit uses a virtual row index that can be remapped before the write.
+    return (
+      this.dataProvider === dataProvider &&
+      dataProvider.getModel(rowIndex, type) === editedModel
+    );
   }
 
   @Listen('rangeeditapply') onRangeEdit(

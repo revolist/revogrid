@@ -52,8 +52,12 @@ export class GridModel {
         row.id !== this.trimmedId &&
         (!this.filter || row.status === this.filter),
     );
-    if (this.order === 'desc') matching.reverse();
-    if (!this.grouped) return matching;
+    if (this.order === 'desc') {
+      matching.reverse();
+    }
+    if (!this.grouped) {
+      return matching;
+    }
 
     // IDs increase in physical order, and neither edit nor paste changes IDs.
     // A group precedes its children even when its members are sorted descending.
@@ -61,7 +65,9 @@ export class GridModel {
       this.order === 'desc' ? ['South', 'North'] : ['North', 'South'];
     return teams.flatMap((team): ProjectedRow[] => {
       const members = matching.filter((row) => row.team === team);
-      if (members.length === 0) return [];
+      if (members.length === 0) {
+        return [];
+      }
       return this.northCollapsed && team === 'North'
         ? [team]
         : [team, ...members];
@@ -83,7 +89,9 @@ export class GridModel {
       case 'edit':
         // Opening and leaving an editor can move focus away from the selection.
         this.pasteOrigin = undefined;
-        if (!action.cancel) this.recordAt(action.row).name = action.value;
+        if (!action.cancel) {
+          this.recordAt(action.row).name = action.value;
+        }
         break;
       case 'replaceSource':
         this.rows = makeRows(action.generation);
@@ -134,8 +142,9 @@ export class GridModel {
         this.pin = action.side ?? undefined;
         break;
       case 'key':
-        if (this.focus === undefined)
+        if (this.focus === undefined) {
           throw new Error('Navigation requires focus');
+        }
         this.focus++;
         this.pasteOrigin = this.focus;
         break;

@@ -444,9 +444,13 @@ test('IME fast edit autosaves a new session after cancelling the previous one', 
   await expect(input).toHaveValue('');
   await expect(dataCell(page, 0, 0)).toHaveText('Original');
   // The cancel can clear the input before the prepared editor regains focus.
-  await expect(page.locator('revogr-edit')).toHaveClass(/editor-prepared/);
+  const editor = page.locator('revogr-edit');
+  await expect(editor).toHaveClass(/editor-prepared/);
   await expect(input).toBeFocused();
-  await page.keyboard.type('Saved after cancellation');
+  await input.pressSequentially('S');
+  await expect(input).toHaveValue('S');
+  await expect(editor).not.toHaveClass(/editor-prepared/);
+  await input.pressSequentially('aved after cancellation');
   await expect(input).toHaveValue('Saved after cancellation');
   await setCellsFocus(page, { x: 0, y: 1 });
   await expect(dataCell(page, 0, 0)).toHaveText('Saved after cancellation');

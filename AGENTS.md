@@ -39,6 +39,10 @@ If MCP and source disagree, trust the local source code in this repository.
 - Keep business logic out of render templates when a grid event, plugin, or typed config is the better fit.
 - When the request mentions performance, think about virtualization, viewport math, and render churn before adding convenience abstractions.
 
+## Coding style
+
+- Use braces for every new or modified `if` and `else` body, including single-statement branches.
+
 ## Feature and licensing rules
 
 - Distinguish Core vs Pro features before suggesting an implementation.

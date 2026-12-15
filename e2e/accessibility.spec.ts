@@ -279,7 +279,9 @@ test.describe('accessibility', () => {
     await expect(dataCell(page, 0, 0)).toHaveAttribute('aria-rowindex', '4');
 
     // Keep the DOM assertions above on every engine. The AX tree API uses CDP.
-    if (browserName !== 'chromium') return;
+    if (browserName !== 'chromium') {
+      return;
+    }
 
     const session = await page.context().newCDPSession(page);
     const { nodes } = await session.send('Accessibility.getFullAXTree');

@@ -40,7 +40,9 @@ export type Fault = 'wrong-record' | 'stale-projection';
 
 async function targetIsInViewport(target: E2ELocator) {
   return target.evaluateAll(([element]) => {
-    if (!element) return false;
+    if (!element) {
+      return false;
+    }
     const cell = element.getBoundingClientRect();
     const horizontal = element
       .closest('revogr-viewport-scroll')!
@@ -71,9 +73,12 @@ async function revealFixtureRow(
   await expect
     .poll(
       async () => {
-        if (await targetIsInViewport(target)) return true;
-        if (revealName)
+        if (await targetIsInViewport(target)) {
+          return true;
+        }
+        if (revealName) {
           await callGridMethod(page, 'scrollToColumnProp', 'name');
+        }
         await callGridMethod(page, 'scrollToRow', row);
         await scroller.evaluate((element, top) => {
           element.scrollTop = top;
@@ -93,7 +98,9 @@ async function showNameCell(page: E2EPage, model: GridModel, row: number) {
         ? pinnedEndCell
         : dataCell;
   const target = locator(page, row, model.pin ? 0 : 1);
-  if (await targetIsInViewport(target)) return;
+  if (await targetIsInViewport(target)) {
+    return;
+  }
   await callGridMethod(page, 'clearFocus');
   await revealFixtureRow(page, Math.max(0, row - 1), target, !model.pin);
   await expect(target).toHaveText(model.recordAt(row).name);
@@ -444,8 +451,9 @@ function firstMismatch<T>(
     (value, index) =>
       actual[index] === undefined || key(value) !== key(actual[index]),
   );
-  if (index !== -1)
+  if (index !== -1) {
     return { index, expected: expected[index], actual: actual[index] };
+  }
   return expected.length === actual.length
     ? null
     : { expectedCount: expected.length, actualCount: actual.length };
@@ -561,8 +569,13 @@ async function verifyRenderedRecords(
         );
         for (const cell of observed.regular) {
           const row = expected[cell.index];
-          if (!row) return { unexpectedRow: cell };
-          if (typeof row === 'string') continue; // Group headers have their own renderer.
+          if (!row) {
+            return { unexpectedRow: cell };
+          }
+          // Group headers have their own renderer.
+          if (typeof row === 'string') {
+            continue;
+          }
           if (cell.text !== String(row.id) || indexes.has(cell.index)) {
             return { row: cell.index, actual: cell.text, expected: row.id };
           }
@@ -584,7 +597,9 @@ async function verifyRenderedRecords(
             }
           }
         }
-        if (indexes.size === 0) return 'No rendered records';
+        if (indexes.size === 0) {
+          return 'No rendered records';
+        }
         const first = Math.min(...indexes);
         const last = Math.max(...indexes);
         for (let index = first + 1; index < last; index++) {
