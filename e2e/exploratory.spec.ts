@@ -150,7 +150,7 @@ test.describe('Core exploratory sequences', () => {
     timeout: reduceReplay ? 240_000 : 180_000,
   });
   if (enabled && !replay && !fault) {
-    test('pastes from the latest focus after selection or navigation', async ({
+    test('pastes from the latest focus after navigation or edit cancellation', async ({
       page,
     }) => {
       const actions: Action[] = [
@@ -161,6 +161,8 @@ test.describe('Core exploratory sequences', () => {
         { kind: 'focus', row: 3 },
         { kind: 'key', key: 'ArrowDown' },
         { kind: 'paste', row: 4, values: ['key-4', 'key-5'] },
+        { kind: 'edit', row: 6, value: 'discarded draft', cancel: true },
+        { kind: 'paste', values: ['cancel-6', 'cancel-7'] },
       ];
       await runSequence(page, actions, (_index, _action, executeStep) =>
         executeStep(),

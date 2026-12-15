@@ -87,8 +87,8 @@ export class GridModel {
           action.index === null ? undefined : this.rows[action.index]?.id;
         break;
       case 'edit':
-        // Opening and leaving an editor can move focus away from the selection.
-        this.pasteOrigin = undefined;
+        // Escape keeps focus on the edited cell.
+        this.pasteOrigin = action.cancel ? action.row : undefined;
         if (!action.cancel) {
           this.recordAt(action.row).name = action.value;
         }
