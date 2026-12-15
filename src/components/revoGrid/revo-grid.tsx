@@ -80,6 +80,11 @@ import {
   isStretchPlugin,
 } from '../../plugins/column.stretch.plugin';
 import { rowDefinitionByType } from './grid.helpers';
+import {
+  isCurrentEditTarget,
+  ownsEditorInteraction,
+  ownsGridInteraction,
+} from './grid-interaction.utils';
 import { ColumnMovePlugin } from '../../plugins/moveColumn/column.drag.plugin';
 import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
@@ -1078,39 +1083,14 @@ export class RevoGridComponent {
 
     // Independent nested grids clear the parent's selection. An editor can
     // contain a grid as part of its UI, and clicking it must keep the draft.
-    if (!this.ownsInteraction(event) && !this.ownsEditorInteraction(event)) {
+    if (
+      !ownsGridInteraction(event, this.element) &&
+      !ownsEditorInteraction(event, this.element)
+    ) {
       await this.clearFocus();
     }
   }
 
-  private ownsEditorInteraction(event: Event) {
-    const path = event.composedPath();
-    // Walk inward from this grid to find which component owns the click.
-    for (let index = path.indexOf(this.element) - 1; index >= 0; index--) {
-      const target = path[index];
-      if (!(target instanceof HTMLElement)) {
-        continue;
-      }
-      if (target.localName === 'revogr-edit') {
-        return true;
-      }
-      if (target.localName === 'revo-grid') {
-        return false;
-      }
-    }
-    return false;
-  }
-
-  private ownsInteraction(event: Event) {
-    return (
-      event
-        .composedPath()
-        .find(
-          (target) =>
-            target instanceof HTMLElement && target.localName === 'revo-grid',
-        ) === this.element
-    );
-  }
   // #endregion
 
   // #region Listeners
@@ -1150,7 +1130,7 @@ export class RevoGridComponent {
   @Listen('celleditapply') async onCellEdit(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
-    if (!this.ownsInteraction(e)) {
+    if (!ownsGridInteraction(e, this.element)) {
       return;
     }
     const dataProvider = this.dataProvider;
@@ -1160,7 +1140,7 @@ export class RevoGridComponent {
     if (
       defaultPrevented ||
       !dataProvider ||
-      !this.isCurrentEditTarget(dataProvider, detail, editedModel)
+      !isCurrentEditTarget(this.dataProvider, dataProvider, detail, editedModel)
     ) {
       return;
     }
@@ -1168,22 +1148,10 @@ export class RevoGridComponent {
     this.afteredit.emit(detail);
   }
 
-  private isCurrentEditTarget(
-    dataProvider: DataProvider,
-    { rowIndex, type }: BeforeSaveDataDetails,
-    editedModel: DataType,
-  ): boolean {
-    // The edit uses a virtual row index that can be remapped before the write.
-    return (
-      this.dataProvider === dataProvider &&
-      dataProvider.getModel(rowIndex, type) === editedModel
-    );
-  }
-
   @Listen('rangeeditapply') onRangeEdit(
     e: CustomEvent<HTMLRevogrOverlaySelectionElementEventMap['rangeeditapply']>,
   ) {
-    if (!this.ownsInteraction(e)) {
+    if (!ownsGridInteraction(e, this.element)) {
       return;
     }
     if (!this.dataProvider) {
@@ -1203,7 +1171,7 @@ export class RevoGridComponent {
       HTMLRevogrOverlaySelectionElementEventMap['selectionchangeinit']
     >,
   ) {
-    if (!this.ownsInteraction(e)) {
+    if (!ownsGridInteraction(e, this.element)) {
       return;
     }
     const beforeange = this.beforerange.emit(e.detail);
@@ -1245,7 +1213,7 @@ export class RevoGridComponent {
   @Listen('beforecellfocusinit') onCellFocus(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
-    if (!this.ownsInteraction(e)) {
+    if (!ownsGridInteraction(e, this.element)) {
       return;
     }
     const { defaultPrevented } = this.beforecellfocus.emit(e.detail);
