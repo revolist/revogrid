@@ -956,6 +956,8 @@ export class RevoGridComponent {
     if (event.defaultPrevented) {
       return;
     }
+    // An explicit clear takes precedence over focus queued during column rendering.
+    this.pendingColumnFocusRestore = undefined;
     this.selectionStoreConnector?.clearAll();
   }
 
@@ -1074,16 +1076,22 @@ export class RevoGridComponent {
       return;
     }
 
-    // Check if action finished inside the document
-    // if event prevented, or it is current table don't clear focus
-    const path = event.composedPath();
-    if (
-      !path.includes(this.element) &&
-      !(this.element.shadowRoot && path.includes(this.element.shadowRoot))
-    ) {
-      // Perform actions if the click is outside the component
+    // A nested grid owns clicks in its cells. Clear the parent's selection
+    // so the two grids cannot handle the same clipboard or keyboard event.
+    if (!this.ownsInteraction(event)) {
       await this.clearFocus();
     }
+  }
+
+  private ownsInteraction(event: Event) {
+    return (
+      event
+        .composedPath()
+        .find(
+          (target) =>
+            target instanceof HTMLElement && target.localName === 'revo-grid',
+        ) === this.element
+    );
   }
   // #endregion
 
@@ -1124,27 +1132,34 @@ export class RevoGridComponent {
   @Listen('celleditapply') async onCellEdit(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
+    if (!this.ownsInteraction(e)) {
+      return;
+    }
+    const dataProvider = this.dataProvider;
+    const editedModel = e.detail.model;
     const { defaultPrevented, detail } = this.beforeedit.emit(e.detail);
     await timeout();
-    // apply data
-    if (!defaultPrevented) {
-      this.dataProvider?.setCellData(detail);
-
-      // @feature: incrimental update for cells
-      // this.dataProvider.setCellData(detail, false);
-      // await this.setDataAt({
-      //   row: detail.rowIndex,
-      //   col: detail.colIndex,
-      //   rowType: detail.type,
-      //   colType: detail.colType,
-      // });
-      this.afteredit.emit(detail);
+    // The edit uses a virtual row index. Application handlers and the grid can
+    // replace or remap that row before the deferred write resumes.
+    if (
+      defaultPrevented ||
+      !dataProvider ||
+      this.dataProvider !== dataProvider ||
+      dataProvider.getModel(detail.rowIndex, detail.type) !== editedModel
+    ) {
+      return;
     }
+    // apply data
+    dataProvider.setCellData(detail);
+    this.afteredit.emit(detail);
   }
 
   @Listen('rangeeditapply') onRangeEdit(
     e: CustomEvent<HTMLRevogrOverlaySelectionElementEventMap['rangeeditapply']>,
   ) {
+    if (!this.ownsInteraction(e)) {
+      return;
+    }
     if (!this.dataProvider) {
       throw new Error('Not connected');
     }
@@ -1162,6 +1177,9 @@ export class RevoGridComponent {
       HTMLRevogrOverlaySelectionElementEventMap['selectionchangeinit']
     >,
   ) {
+    if (!this.ownsInteraction(e)) {
+      return;
+    }
     const beforeange = this.beforerange.emit(e.detail);
     if (beforeange.defaultPrevented) {
       e.preventDefault();
@@ -1201,6 +1219,9 @@ export class RevoGridComponent {
   @Listen('beforecellfocusinit') onCellFocus(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
+    if (!this.ownsInteraction(e)) {
+      return;
+    }
     const { defaultPrevented } = this.beforecellfocus.emit(e.detail);
     if (!this.canFocus || defaultPrevented) {
       e.preventDefault();

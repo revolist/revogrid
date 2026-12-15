@@ -201,12 +201,7 @@ test.describe('clipboard', () => {
       range: true,
     });
 
-    await page
-      .context()
-      .grantPermissions(['clipboard-read', 'clipboard-write']);
     await setCellsFocus(page, { x: 1, y: 0 }, { x: 2, y: 1 });
-    await page.keyboard.press('Control+C');
-    await page.waitForTimeout(500);
     const copiedText = await getCopiedText(page);
     await expect(copiedText).toBe('Alice\tEngineer\nBen\tDesigner');
   });
@@ -440,6 +435,30 @@ test.describe('clipboard', () => {
     await expect(dataCell(page, 1, 2)).toHaveText('');
   });
 
+  test('leaves Backspace in a focused external input after a grid selection', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: basicColumns(['id', 'name']),
+      source: SAMPLE_ROWS.pair,
+      range: true,
+    });
+    await setCellsFocus(page, { x: 1, y: 0 });
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'External search');
+      input.value = 'Ada';
+      document.body.append(input);
+      input.focus();
+      input.setSelectionRange(3, 3);
+    });
+    await page.keyboard.press('Backspace');
+    await expect(
+      page.getByRole('textbox', { name: 'External search' }),
+    ).toHaveValue('Ad');
+    await expect(dataCell(page, 0, 1)).toHaveText('Alice');
+  });
+
   test('selects the full grid range with Cmd/Ctrl+A and preserves focus', async ({
     page,
   }) => {
@@ -477,54 +496,56 @@ test.describe('clipboard', () => {
     await expect(page.locator(SELECTORS.selectedRange)).toHaveCount(1);
   });
 
-  test('clears every pinned and regular partition after Cmd+A', async ({
-    page,
-  }) => {
-    const columns = [
-      { prop: 'a', name: 'A', pin: 'colPinStart' as const },
-      { prop: 'c', name: 'C' },
-      { prop: 'd', name: 'D' },
-      { prop: 'b', name: 'B', pin: 'colPinEnd' as const },
-    ];
-    const row = (prefix: string) => ({
-      a: `${prefix}-a`,
-      b: `${prefix}-b`,
-      c: `${prefix}-c`,
-      d: `${prefix}-d`,
+  for (const key of ['Backspace', 'Delete']) {
+    test(`clears every pinned and regular partition with ${key} after Cmd+A`, async ({
+      page,
+    }) => {
+      const columns = [
+        { prop: 'a', name: 'A', pin: 'colPinStart' as const },
+        { prop: 'c', name: 'C' },
+        { prop: 'd', name: 'D' },
+        { prop: 'b', name: 'B', pin: 'colPinEnd' as const },
+      ];
+      const row = (prefix: string) => ({
+        a: `${prefix}-a`,
+        b: `${prefix}-b`,
+        c: `${prefix}-c`,
+        d: `${prefix}-d`,
+      });
+
+      await mountGrid(page, {
+        columns,
+        source: [row('main-1'), row('main-2')],
+        pinnedTopSource: [row('top')],
+        pinnedBottomSource: [row('bottom')],
+        range: true,
+        width: 520,
+        height: 300,
+      });
+
+      await setCellsFocus(page, { x: 0, y: 0 });
+      await page.keyboard.press('Meta+A');
+      await page.keyboard.press(key);
+      await page.waitForChanges();
+
+      const clearedCells = [
+        dataCell(page, 0, 0),
+        dataCell(page, 0, 1),
+        pinnedStartCell(page, 0),
+        pinnedEndCell(page, 0),
+        pinnedTopCell(page, 0, 0),
+        pinnedTopCell(page, 0, 1),
+        pinnedBottomCell(page, 0, 0),
+        pinnedBottomCell(page, 0, 1),
+        pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0),
+        pinnedCornerCell(page, 'rowPinStart', 'colPinEnd', 0),
+        pinnedCornerCell(page, 'rowPinEnd', 'colPinStart', 0),
+        pinnedCornerCell(page, 'rowPinEnd', 'colPinEnd', 0),
+      ];
+
+      for (const cell of clearedCells) {
+        await expect(cell).toHaveText('');
+      }
     });
-
-    await mountGrid(page, {
-      columns,
-      source: [row('main-1'), row('main-2')],
-      pinnedTopSource: [row('top')],
-      pinnedBottomSource: [row('bottom')],
-      range: true,
-      width: 520,
-      height: 300,
-    });
-
-    await setCellsFocus(page, { x: 0, y: 0 });
-    await page.keyboard.press('Meta+A');
-    await page.keyboard.press('Delete');
-    await page.waitForChanges();
-
-    const clearedCells = [
-      dataCell(page, 0, 0),
-      dataCell(page, 0, 1),
-      pinnedStartCell(page, 0),
-      pinnedEndCell(page, 0),
-      pinnedTopCell(page, 0, 0),
-      pinnedTopCell(page, 0, 1),
-      pinnedBottomCell(page, 0, 0),
-      pinnedBottomCell(page, 0, 1),
-      pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0),
-      pinnedCornerCell(page, 'rowPinStart', 'colPinEnd', 0),
-      pinnedCornerCell(page, 'rowPinEnd', 'colPinStart', 0),
-      pinnedCornerCell(page, 'rowPinEnd', 'colPinEnd', 0),
-    ];
-
-    for (const cell of clearedCells) {
-      await expect(cell).toHaveText('');
-    }
-  });
+  }
 });

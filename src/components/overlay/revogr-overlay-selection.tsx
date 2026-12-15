@@ -12,6 +12,8 @@ import {
 } from '@stencil/core';
 import ColumnService, { getCellEditor } from '../data/column.service';
 import { codesLetter } from '../../utils/key.codes';
+import { isClear } from '../../utils/key.utils';
+import { GROUP_EXPAND_BTN } from '../../plugins/groupingRow/grouping.const';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
 import { type DSourceState, getRange, isRangeSingleCell } from '@store';
 import {
@@ -355,20 +357,49 @@ export class OverlaySelection {
    * This event is fired when keyboard key is pressed.
    */
   @Listen('keydown', { target: 'document' }) onKeyDown(e: KeyboardEvent) {
-    const keyboardArea = e
-      .composedPath()
-      .find(
-        (target): target is HTMLElement =>
-          target instanceof HTMLElement &&
-          (target.localName === 'revogr-header' ||
-            target.localName === 'revo-grid'),
-      );
+    const path = e.composedPath();
+    if (
+      (e.key === 'Enter' || e.key === ' ') &&
+      path.some(
+        (target) =>
+          target instanceof HTMLButtonElement &&
+          target.classList.contains(GROUP_EXPAND_BTN),
+      )
+    ) {
+      // The button's native activation already toggles the group.
+      return;
+    }
+    const keyboardArea = path.find(
+      (target): target is HTMLElement =>
+        target instanceof HTMLElement &&
+        (target.localName === 'revogr-header' ||
+          target.localName === 'revo-grid'),
+    );
     if (keyboardArea?.localName === 'revogr-header') {
       return;
     }
+    if (isClear(e.code)) {
+      const target = path[0];
+      if (
+        (keyboardArea && keyboardArea !== this.element.closest('revo-grid')) ||
+        (!keyboardArea &&
+          target instanceof HTMLElement &&
+          target !== target.ownerDocument.body &&
+          target !== target.ownerDocument.documentElement) ||
+        (target instanceof HTMLElement &&
+          !isEditInput(target) &&
+          (target.isContentEditable ||
+            target.matches('input, textarea, select')))
+      ) {
+        return;
+      }
+    }
     // Emit before key down event and check if default prevention is set.
     const proxy = this.beforeKeyDown.emit({ original: e, ...this.getData() });
-    if (e.defaultPrevented || proxy.defaultPrevented) {
+    if (
+      proxy.defaultPrevented ||
+      (e.defaultPrevented && !KeyboardService.didHandleClear(e))
+    ) {
       return;
     }
     // Invoke key down on keyboard service.
@@ -933,16 +964,19 @@ export class OverlaySelection {
     }
   }
 
-  protected clearCell() {
+  protected clearCell(): boolean {
     const range = this.selectionStore.get('range');
     const focused = this.selectionStore.get('focus');
-    if (range && (!isRangeSingleCell(range) || !focused)) {
+    if (
+      range &&
+      (!isRangeSingleCell(range) || !focused) &&
+      this.autoFillService
+    ) {
       const data = this.columnService.getRangeStaticData(range, '');
-      this.autoFillService?.onRangeApply(data, range, range);
-    } else if (this.canEdit()) {
-      if (!focused) {
-        return;
-      }
+      this.autoFillService.onRangeApply(data, range, range);
+      return true;
+    }
+    if (focused && this.canEdit()) {
       const cell = this.columnService.getSaveData(focused.y, focused.x);
       this.cellEdit({
         rgRow: focused.y,
@@ -951,7 +985,9 @@ export class OverlaySelection {
         type: cell.type,
         prop: cell.prop,
       });
+      return true;
     }
+    return false;
   }
 
   private rowDragStart({ detail }: CustomEvent<{ cell: Cell; text: string }>) {

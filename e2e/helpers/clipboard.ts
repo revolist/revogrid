@@ -81,6 +81,7 @@ async function runClipboardAction(
       );
       return clipboardData.getData('text/plain');
     }
+    return undefined;
   }, action);
 }
 

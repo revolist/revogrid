@@ -84,6 +84,18 @@ Replace the file and test name with your regression. Playwright starts the Stenc
 
 If startup fails with `ERR_SOCKET_BAD_PORT` and port `65536`, no browser assertions have run. Check the Node.js version and whether another server is using `localhost:3333`. Retry only after addressing the environment or server state, and report startup failures separately from assertion failures.
 
+### Browser coverage and performance
+
+Pull requests run the Chromium suite with three fixed stateful seeds. Changes to grid or test code also exercise the interaction smoke suite in Firefox and WebKit. The scheduled browser workflow runs the broader suite on those engines. Chromium CDP cases cover native IME and touch input. The browser regression suite records one retry and fails the check when a case passes only on retry.
+
+```sh
+pnpm exec playwright test e2e/complex-interactions.spec.ts e2e/data-integrity.spec.ts --browser=firefox
+REVOGRID_QA=1 REVOGRID_QA_SEEDS=19,41,73 pnpm exec playwright test e2e/exploratory.spec.ts
+REVOGRID_PERF=1 pnpm exec playwright test e2e/performance.spec.ts --workers=1
+```
+
+The regular Chromium suite checks rendered row and cell counts, paste batching, and rerenders after incremental edits. The scheduled performance workflow runs larger fixtures with one worker and checks elapsed budgets for first render, scrolling, sorting, filtering, group expansion, paste, and incremental updates. It also checks retained JavaScript heap while the large datasets are loaded. The Playwright report includes raw samples and the median and p95 for timing metrics. Treat the initial budgets as upper bounds for the pinned CI runner and compare revisions under the same browser and worker settings when investigating a change. See the [exploratory test guide](e2e/helpers/exploratory/README.md) for seed replay and failure reduction.
+
 ## Submit a pull request
 
 1. Push your branch to your fork and open a pull request against the upstream default branch.

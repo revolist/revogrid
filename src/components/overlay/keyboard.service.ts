@@ -32,7 +32,7 @@ type Config = {
   // Types into the editor input once it is rendered. False while no input exists yet.
   appendEditValue(value: string): boolean;
 
-  clearCell(): void;
+  clearCell(): boolean;
   focus(
     focus: Cell,
     changes: Partial<Cell>,
@@ -58,6 +58,13 @@ type DirectionKeyChange = {
   edge?: boolean;
 };
 export class KeyboardService {
+  // A grid-wide selection can be handled by several viewport overlays.
+  private static readonly handledClearEvents = new WeakSet<KeyboardEvent>();
+
+  static didHandleClear(event: KeyboardEvent): boolean {
+    return KeyboardService.handledClearEvents.has(event);
+  }
+
   /** Keep focus transitions in keydown order so rendering can scroll each cell into view. */
   private keyChangeQueue: Promise<boolean> = Promise.resolve(false);
   private keyChangeGeneration = 0;
@@ -132,7 +139,10 @@ export class KeyboardService {
 
     // pressed clear key
     if (range && isClear(e.code)) {
-      this.sv.clearCell();
+      if (this.sv.clearCell()) {
+        KeyboardService.handledClearEvents.add(e);
+        e.preventDefault();
+      }
       return;
     }
 

@@ -10,9 +10,14 @@ import {
   SELECTORS,
 } from './helpers';
 
+// macOS WebKit uses Option+Tab to reach every focusable element in the page.
+const tabKey = (browserName: string) =>
+  browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+
 test.describe('accessibility', () => {
   test('sorts focused column headers and names their filter buttons', async ({
     page,
+    browserName,
   }) => {
     await mountGrid(page, {
       columns: [
@@ -31,11 +36,12 @@ test.describe('accessibility', () => {
       .filter({ hasText: 'Name' });
     const nameFilter = nameHeader.getByRole('button', { name: 'Filter Name' });
     const cityFilter = page.getByRole('button', { name: 'Filter City' });
+    const tab = tabKey(browserName);
     await expect(nameHeader).toHaveAttribute('tabindex', '0');
-    await page.keyboard.press('Tab'); // Attribution link
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab); // Attribution link
+    await page.keyboard.press(tab);
     await expect(page.getByRole('treegrid')).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
     await expect(nameHeader).toBeFocused();
     await expect(nameHeader).toHaveCSS('outline-style', 'solid');
     await expect(nameHeader).toHaveCSS('outline-width', '2px');
@@ -51,9 +57,9 @@ test.describe('accessibility', () => {
 
     await page.keyboard.press('Enter');
     await expect(nameHeader).not.toHaveAttribute('aria-sort', /.+/);
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
     await expect(nameFilter).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
     await expect(cityFilter).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -80,6 +86,7 @@ test.describe('accessibility', () => {
   for (const root of ['document', 'shadow root']) {
     test(`keeps header keystrokes out of a selected data cell in the ${root}`, async ({
       page,
+      browserName,
     }) => {
       await mountGrid(page, {
         columns: [
@@ -115,7 +122,7 @@ test.describe('accessibility', () => {
       await expect(header).toBeFocused();
 
       await page.keyboard.press('Delete');
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey(browserName));
       await expect(filter).toBeFocused();
       await expect(cell).toHaveText('Ada');
     });
@@ -223,6 +230,7 @@ test.describe('accessibility', () => {
 
   test('owns leaf and grouped column headers in their respective rows', async ({
     page,
+    browserName,
   }) => {
     await mountGrid(page, {
       columns: [
@@ -269,6 +277,9 @@ test.describe('accessibility', () => {
     await expect(treegrid).toHaveAttribute('aria-rowcount', '4');
     await expect(treegrid.locator('revogr-header')).toHaveCount(0);
     await expect(dataCell(page, 0, 0)).toHaveAttribute('aria-rowindex', '4');
+
+    // Keep the DOM assertions above on every engine. The AX tree API uses CDP.
+    if (browserName !== 'chromium') return;
 
     const session = await page.context().newCDPSession(page);
     const { nodes } = await session.send('Accessibility.getFullAXTree');
@@ -602,6 +613,7 @@ test.describe('accessibility', () => {
 
   test('keeps attribution outside the treegrid and reveals it on keyboard focus', async ({
     page,
+    browserName,
   }) => {
     await mountGrid(page, {
       columns: [{ prop: 'name', name: 'Name' }],
@@ -619,7 +631,7 @@ test.describe('accessibility', () => {
       'https://rv-grid.com/guide/attribution',
     );
     await expect(attribution).toBeVisible();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey(browserName));
     await expect(attribution).toBeFocused();
     await expect(attribution).toHaveCSS('opacity', '1');
     await attribution.evaluate((link) => {
@@ -634,7 +646,7 @@ test.describe('accessibility', () => {
     });
     await page.keyboard.press('Enter');
     await expect(attribution).toHaveAttribute('data-activated', 'true');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey(browserName));
     await expect(treegrid).toBeFocused();
 
     await grid.evaluate((element) =>
@@ -655,6 +667,7 @@ test.describe('accessibility', () => {
 
   test('tabs to overflowing vertical panes and scrolls with the keyboard', async ({
     page,
+    browserName,
   }) => {
     await mountGrid(page, {
       columns: [{ prop: 'name', name: 'Name' }],
@@ -674,7 +687,7 @@ test.describe('accessibility', () => {
     await expect(rowHeaderPane).toHaveAttribute('tabindex', '0');
     await expect(dataPane).toHaveAttribute('tabindex', '0');
     await grid.getByRole('treegrid').focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tabKey(browserName));
     await expect(rowHeaderPane).toBeFocused();
     const rowHeaderStart = await rowHeaderPane.evaluate((el) => {
       el.addEventListener(
@@ -691,11 +704,16 @@ test.describe('accessibility', () => {
       .poll(() => rowHeaderPane.evaluate((el) => el.scrollTop))
       .toBeGreaterThan(rowHeaderStart);
     await expect(rowHeaderPane).toHaveAttribute('data-scroll-ended', 'true');
-    const synchronizedTop = await rowHeaderPane.evaluate((el) => el.scrollTop);
     await expect
-      .poll(() => dataPane.evaluate((el) => el.scrollTop))
-      .toBe(synchronizedTop);
-    await page.keyboard.press('Tab');
+      .poll(async () => {
+        const [rowHeaderTop, dataTop] = await Promise.all([
+          rowHeaderPane.evaluate((el) => el.scrollTop),
+          dataPane.evaluate((el) => el.scrollTop),
+        ]);
+        return Math.abs(rowHeaderTop - dataTop);
+      })
+      .toBeLessThanOrEqual(browserName === 'webkit' ? 2 : 0);
+    await page.keyboard.press(tabKey(browserName));
     await expect(dataPane).toBeFocused();
     const dataStart = await dataPane.evaluate((el) => el.scrollTop);
     await page.keyboard.press('PageDown');

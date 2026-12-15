@@ -31,7 +31,9 @@ async function installImeEditor(page: E2EPage, useColumnType = false) {
 
 test('IME column type keeps the first Korean syllable in the same focused input', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'Native composition uses Chromium CDP');
   await mountGrid(page, {
     columns: [{ prop: 'name', name: 'Name' }],
     source: [{ name: 'Original' }, { name: 'Next' }],
@@ -157,7 +159,9 @@ test('IME fast edit respects edit vetoes and readonly grids', async ({
 
 test('IME editor retries composition after a one-time edit veto', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'Native composition uses Chromium CDP');
   await readyGrid(page);
   await page.evaluate(() => {
     document
@@ -219,6 +223,11 @@ test('IME fast edit keeps clipboard and clear actions on the selected cell', asy
   await page.keyboard.press('Delete');
   await expect(dataCell(page, 0, 0)).toHaveText('');
   await expect(page.locator('revogr-edit')).toHaveClass(/editor-prepared/);
+
+  await page.keyboard.type('New');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('revogr-edit input')).toHaveValue('Ne');
+  await expect(dataCell(page, 0, 0)).toHaveText('');
 });
 
 test('IME editor opts in per column and refocuses a clicked cell', async ({
@@ -322,7 +331,12 @@ const compositionCases = [
 for (const { language, segments } of compositionCases) {
   test(`IME fast edit preserves ${language} conversion, confirmation and cancellation`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'Native composition uses Chromium CDP',
+    );
     await readyGrid(page);
     const input = page.locator('revogr-edit input');
     const originalInput = await input.elementHandle();
