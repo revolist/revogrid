@@ -168,4 +168,17 @@ test.describe('setDataAt', () => {
     });
     await expect(dataCell(page, 0, 0)).toHaveText('external');
   });
+
+  test('keeps the cell redraw function out of the DOM', async ({ page }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'a' }, { prop: 'b' }],
+      source: [{ a: 'A', b: 'B' }],
+    });
+    await expect(dataCell(page, 0, 1)).toHaveText('B');
+    await expect(page.locator('revogr-data [redraw]')).toHaveCount(0);
+
+    await callGridMethod(page, 'setDataAt', { row: 0, col: 1, val: 'updated' });
+    await expect(dataCell(page, 0, 1)).toHaveText('updated');
+    await expect(dataCell(page, 0, 0)).toHaveText('A');
+  });
 });
