@@ -156,6 +156,7 @@ export class RevogrData {
       // Replacing innerHTML detaches the old VNode children. Stencil compares
       // keys with ===, so NaN forces a rebuild even for user-supplied keys.
       cell.$key$ = Number.NaN;
+      this.previousViewport = undefined;
     }
   }
 
@@ -167,6 +168,11 @@ export class RevogrData {
    * Rendered rows - virtual index vs vnode
    */
   private renderedRows = new Map<number, VNode>();
+  private previousViewport?: {
+    rows: VirtualPositionItem[];
+    start: number;
+    inputs: unknown[];
+  };
   private rangeUnsubscribe: (() => void) | undefined;
 
   @Watch('dataStore') onDataStoreChange() {
@@ -193,8 +199,10 @@ export class RevogrData {
     this.rangeUnsubscribe?.();
     this.rangeUnsubscribe = this.rowSelectionStore.onChange(
       'range',
-      (e: RangeArea) =>
-        this.rowHighlightPlugin.selectionChange(e, this.renderedRows),
+      (e: RangeArea) => {
+        this.previousViewport = undefined;
+        this.rowHighlightPlugin.selectionChange(e, this.renderedRows);
+      },
     );
   }
 
@@ -223,6 +231,9 @@ export class RevogrData {
   }
 
   render() {
+    const previousRows = this.renderedRows;
+    const previous = this.previousViewport;
+    this.previousViewport = undefined;
     this.renderedRows = new Map();
     const columnsData = this.columnService.columns;
     if (!columnsData.length) {
@@ -243,7 +254,47 @@ export class RevogrData {
     const groupDepth = this.columnService.hasGrouping ? depth : 0;
     const rowRenderOffset = this.viewportRow.get('renderOffset') || 0;
     const colRenderOffset = this.viewportCol.get('renderOffset') || 0;
-    for (let rgRow of rows) {
+    // A vertical rotation replaces only the recycled slots. A refresh with
+    // the same viewport must still run every template and render hook.
+    const start = this.viewportRow.get('start');
+    const inputs = [
+      cols,
+      rowRenderOffset,
+      colRenderOffset,
+      this.dataStore.get('source'),
+      this.dataStore.get('items'),
+      this.colData.get('source'),
+      this.colData.get('items'),
+      this.providers,
+      this.additionalData,
+      this.rowClass,
+      this.readonly,
+      this.range,
+      this.type,
+      this.colType,
+      this.dimensionRow,
+      this.rowSelectionStore,
+    ];
+    const reusable = !depth && !this.jobsBeforeRender.length;
+    const retained =
+      reusable &&
+      previous &&
+      previous.start !== start &&
+      previous.inputs.every((value, i) => value === inputs[i])
+        ? previous.rows
+        : undefined;
+    if (reusable) {
+      this.previousViewport = { rows, start, inputs };
+    }
+    for (const [slot, rgRow] of rows.entries()) {
+      if (retained?.[slot] === rgRow) {
+        const row = previousRows.get(rgRow.itemIndex);
+        if (row) {
+          rowsEls.push(row);
+          this.renderedRows.set(rgRow.itemIndex, row);
+          continue;
+        }
+      }
       const dataItem = getSourceItem(this.dataStore, rgRow.itemIndex);
 
       // #region Grouping

@@ -179,3 +179,62 @@ test.describe('rendering', () => {
     );
   });
 });
+
+test('vertical scrolling renders cells only for entering rows', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'id' }, { prop: 'name' }],
+    source: Array.from({ length: 100 }, (_, id) => ({ id, name: 'row ' + id })),
+    rowSize: 30,
+    height: 300,
+    width: 500,
+  });
+  const viewport = page
+    .locator('revogr-viewport-scroll.rgCol .vertical-inner')
+    .first();
+  for (const top of [90, 0]) {
+    const { rendered, entering } = await viewport.evaluate(async (el, top) => {
+      const rows = () =>
+        Array.from(el.querySelectorAll('.rgRow'), (row) =>
+          Number(row.getAttribute('data-rgrow')),
+        );
+      const previous = rows();
+      const rendered: number[] = [];
+      const data = el.querySelector('revogr-data[type="rgRow"]')!;
+      const record = (event: Event) =>
+        rendered.push((event as CustomEvent).detail.model.rowIndex);
+      data.addEventListener('beforecellrender', record);
+      await new Promise<void>((resolve) => {
+        data.addEventListener('afterrender', () => resolve(), { once: true });
+        el.scrollTop = top;
+      });
+      data.removeEventListener('beforecellrender', record);
+      return {
+        rendered,
+        entering: rows().filter((id) => !previous.includes(id)),
+      };
+    }, top);
+    expect(entering.length).toBeGreaterThan(0);
+    expect(rendered).toEqual(entering.flatMap((id) => [id, id]));
+  }
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const data = grid.querySelector(
+      'revogr-data[type="rgRow"][col-type="rgCol"]',
+    )!;
+    // A refresh can arrive in the same render as a viewport rotation.
+    data.addEventListener(
+      'beforedatarender',
+      () => {
+        grid.source[4].name = 'updated';
+        void grid.refresh();
+      },
+      { once: true },
+    );
+    data.closest('.vertical-inner')!.scrollTop = 90;
+  });
+  await expect(viewport.locator('[data-rgrow="4"][data-rgcol="1"]')).toHaveText(
+    'updated',
+  );
+});
