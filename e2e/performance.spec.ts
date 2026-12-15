@@ -106,13 +106,16 @@ test.describe('performance regressions', () => {
           'retained JS heap with the dataset loaded',
         ).toBeLessThan(budgetBytes);
       }
+      await page.waitForChanges();
       const scroll = await grid.evaluate(
         async (grid: HTMLRevoGridElement, { rowCount, columnCount }) => {
           const columns = [0, Math.floor(columnCount / 3), columnCount - 1];
           const rows = [0, Math.floor(rowCount / 3), rowCount - 1];
           const scrollMs: number[] = [];
-          let maxCells = 0;
-          for (let step = 0; step < 13; step++) {
+          let maxCells = grid.querySelectorAll('revogr-data .rgCell').length;
+          // The mounted origin has already been checked. Sending a redundant
+          // origin scroll can enqueue native events before the first sample.
+          for (let step = 1; step <= 12; step++) {
             const index = step % rows.length;
             const row = rows[index];
             const column = columns[index];
@@ -128,7 +131,7 @@ test.describe('performance regressions', () => {
               await new Promise(requestAnimationFrame);
             }
             await new Promise(requestAnimationFrame);
-            if (step > 0) scrollMs.push(performance.now() - start);
+            scrollMs.push(performance.now() - start);
             maxCells = Math.max(
               maxCells,
               grid.querySelectorAll('revogr-data .rgCell').length,

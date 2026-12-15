@@ -322,6 +322,16 @@ export async function execute(
         .toEqual([action.width, action.height]);
       break;
     case 'scroll': {
+      // This action leaves the previous cell. Release both logical and native
+      // focus so a pending re-pin cannot pull the viewport back mid-scroll.
+      await grid.evaluate(async (element: HTMLRevoGridElement) => {
+        await element.clearFocus();
+        const active = element.ownerDocument.activeElement;
+        if (active instanceof HTMLElement && element.contains(active)) {
+          active.blur();
+        }
+      });
+      await page.waitForChanges(0);
       await callGridMethod(page, 'scrollToRow', action.row);
       const row = page.locator(
         `${SELECTORS.mainViewport} ${SELECTORS.renderedRows}[data-rgrow="${action.row}"]`,

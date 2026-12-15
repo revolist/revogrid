@@ -67,16 +67,20 @@ test.describe('clipboard', () => {
     });
     await setCellsFocus(page, { x: 1, y: 0 });
     await dataCell(page, 0, 1).evaluate((cell) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', 'Updated');
-      cell.dispatchEvent(
-        new ClipboardEvent('paste', {
-          bubbles: true,
-          composed: true,
-          cancelable: true,
-          clipboardData,
-        }),
-      );
+      // The payload is synthetic. Inject it explicitly because Firefox can
+      // expose an empty DataTransfer on a constructed ClipboardEvent.
+      const event = new Event('paste', {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          types: ['text/plain'],
+          getData: (type: string) => (type === 'text/plain' ? 'Updated' : ''),
+        },
+      });
+      cell.dispatchEvent(event);
     });
     await expect(dataCell(page, 0, 1)).toHaveText('Updated');
     expect(await callGridMethod(page, 'getSource')).toEqual([
