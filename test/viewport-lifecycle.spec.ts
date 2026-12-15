@@ -50,3 +50,59 @@ describe('viewport resize lifecycle', () => {
     }
   });
 });
+
+describe('viewport wheel forwarding', () => {
+  it('discards native scroll feedback queued before a forwarded wheel delta', async () => {
+    jest.useFakeTimers().setSystemTime(1_000);
+    const frame = jest
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        callback(0);
+        return 1;
+      });
+    try {
+      const viewport = new RevogrViewportScroll();
+      const element = document.createElement('div');
+      Object.defineProperty(element, 'clientWidth', { value: 320 });
+      const emit = jest.fn();
+      viewport.contentWidth = 600;
+      Object.defineProperties(viewport, {
+        horizontalScroll: { value: element },
+        scrollViewport: { value: { emit } },
+        scrollchange: { value: { emit: jest.fn() } },
+      });
+      viewport.connectedCallback();
+      await viewport.componentDidRender();
+
+      await viewport.setScroll({ dimension: 'rgCol', coordinate: 120 });
+      expect(element.scrollLeft).toBe(120);
+
+      jest.advanceTimersByTime(5);
+      await viewport.applyScroll('rgCol', { target: element } as UIEvent);
+
+      jest.advanceTimersByTime(5);
+      await viewport.changeScroll({
+        dimension: 'rgCol',
+        coordinate: 0,
+        delta: 80,
+      });
+      expect(element.scrollLeft).toBe(200);
+
+      jest.advanceTimersByTime(60);
+      expect(emit).not.toHaveBeenCalled();
+
+      await viewport.setScroll({ dimension: 'rgCol', coordinate: 200 });
+      jest.advanceTimersByTime(5);
+      element.scrollLeft = 240;
+      await viewport.applyScroll('rgCol', { target: element } as UIEvent);
+      jest.advanceTimersByTime(60);
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith(
+        expect.objectContaining({ dimension: 'rgCol', coordinate: 240 }),
+      );
+    } finally {
+      frame.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+});
