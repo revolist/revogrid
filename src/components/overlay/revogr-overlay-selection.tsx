@@ -421,19 +421,11 @@ export class OverlaySelection {
     target: EventTarget | undefined,
     keyboardArea: HTMLElement | undefined,
   ): boolean {
-    if (keyboardArea && keyboardArea !== this.element.closest('revo-grid')) {
+    if (!keyboardArea || keyboardArea !== this.element.closest('revo-grid')) {
       return true;
     }
-    if (!(target instanceof HTMLElement)) {
-      return false;
-    }
-    if (!keyboardArea) {
-      const { body, documentElement } = target.ownerDocument;
-      if (target !== body && target !== documentElement) {
-        return true;
-      }
-    }
     return (
+      target instanceof HTMLElement &&
       !isEditInput(target) &&
       (target.isContentEditable || target.matches('input, textarea, select'))
     );

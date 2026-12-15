@@ -265,7 +265,7 @@ test('reveals updated data in a hidden grid and navigates to its last record', a
   await expect(dataCell(page, 59, 1)).toHaveText('done');
 });
 
-test('isolates clipboard and editing between a nested grid, its parent, and a sibling grid', async ({
+test('isolates clipboard, editing, and clear keys across nested and sibling grids', async ({
   page,
 }) => {
   await page.setContent(`
@@ -356,11 +356,50 @@ test('isolates clipboard and editing between a nested grid, its parent, and a si
   await editor.press('Enter');
   await cell('parent').click();
   await expectClipboardOwner('parent', 'parent');
-  await expect.poll(read).toEqual({
+  const expected = {
     parent: 'parent',
     nested: 'nested edited',
     sibling: 'sibling changed',
+  };
+  await expect.poll(read).toEqual(expected);
+
+  const grids = page.locator('revo-grid');
+  await grids.evaluateAll(async (elements: HTMLRevoGridElement[]) => {
+    const cell = { x: 0, y: 0 };
+    for (const grid of elements) {
+      await grid.setCellsFocus(cell, cell);
+    }
   });
+  await expect
+    .poll(() =>
+      grids.evaluateAll((elements: HTMLRevoGridElement[]) =>
+        Promise.all(elements.map(async (grid) => !!(await grid.getFocused()))),
+      ),
+    )
+    .toEqual([true, true, true]);
+
+  const ownerlessDispatches = await page.evaluate(() =>
+    [document.body, document].map((target) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Delete',
+          code: 'Delete',
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      ),
+    ),
+  );
+  expect(ownerlessDispatches).toEqual([true, true]);
+  await page.waitForChanges();
+  expect(await read()).toEqual(expected);
+
+  const nestedCell = cell('nested edited');
+  await nestedCell.focus();
+  await expect(nestedCell).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect.poll(read).toEqual({ ...expected, nested: '' });
 });
 
 test('keeps a custom editor draft while clicking the grid inside it', async ({
