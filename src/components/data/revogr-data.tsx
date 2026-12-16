@@ -44,8 +44,8 @@ import type {
 import type { Observable } from '../../utils';
 import type { RowGroupingProps } from '../../plugins';
 
-// Pinned and main panes share a row store. Targeted edits mutate it in place
-// without scheduling a render, so invalidate reuse on their next rotation.
+// Templates can depend on any pane, including pinned rows with separate stores.
+// A targeted edit invalidates reuse on the next rotation of this grid only.
 const redrawTokens = new WeakMap<object, symbol>();
 
 /**
@@ -146,7 +146,7 @@ export class RevogrData {
     row: number; // virtual
     col: number; // virtual
   }) {
-    redrawTokens.set(this.dataStore, Symbol());
+    redrawTokens.set(this.grid ?? this.dataStore, Symbol());
     // Stencil tweak to update cell content
     const cells = this.renderedRows.get(e.row)?.$children$;
     const indexedCell = cells?.[e.col];
@@ -167,6 +167,8 @@ export class RevogrData {
 
   @Element() element!: Element;
   @State() providers: Providers;
+  private grid?: HTMLRevoGridElement;
+  private renderJobs: Promise<unknown>[] = [];
   private columnService: ColumnService;
   private rowHighlightPlugin: RowHighlightPlugin;
   /**
@@ -212,11 +214,13 @@ export class RevogrData {
   }
 
   connectedCallback() {
+    this.grid = this.element.closest('revo-grid') ?? undefined;
     this.rowHighlightPlugin = new RowHighlightPlugin();
     this.onStoreChange();
   }
 
   disconnectedCallback() {
+    this.grid = undefined;
     this.columnService?.destroy();
     this.rangeUnsubscribe?.();
   }
@@ -226,9 +230,10 @@ export class RevogrData {
       rowType: this.type,
       colType: this.colType as DimensionCols,
     });
-    return Promise.all(
-      this.jobsBeforeRender.map((p) => (typeof p === 'function' ? p() : p)),
+    this.renderJobs = this.jobsBeforeRender.map((job) =>
+      typeof job === 'function' ? job() : job,
     );
+    return Promise.all(this.renderJobs);
   }
 
   componentDidRender() {
@@ -266,7 +271,7 @@ export class RevogrData {
       cols,
       rowRenderOffset,
       colRenderOffset,
-      redrawTokens.get(this.dataStore),
+      redrawTokens.get(this.grid ?? this.dataStore),
       this.dataStore.get('source'),
       this.dataStore.get('items'),
       this.colData.get('source'),
@@ -280,12 +285,18 @@ export class RevogrData {
       this.colType,
       this.dimensionRow,
       this.rowSelectionStore,
+      ...this.jobsBeforeRender,
     ];
-    const reusable = !depth && !this.jobsBeforeRender.length;
+    // One-shot promises have settled by render. Recurring callbacks and jobs
+    // added while waiting must still take the full render path.
+    const reusable =
+      !depth &&
+      this.jobsBeforeRender.every((job, i) => job === this.renderJobs[i]);
     const retained =
       reusable &&
       previous &&
       previous.start !== start &&
+      previous.inputs.length === inputs.length &&
       previous.inputs.every((value, i) => value === inputs[i])
         ? previous.rows
         : undefined;

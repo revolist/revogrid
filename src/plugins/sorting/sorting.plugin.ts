@@ -384,7 +384,7 @@ export class SortingPlugin extends BasePlugin {
       void job.then(() => {
         const index = jobs.indexOf(job);
         if (index !== -1) {
-          jobs.splice(index, 1);
+          void jobs.splice(index, 1);
         }
       });
     }

@@ -261,3 +261,64 @@ test('vertical scrolling renders cells only for entering rows', async ({
     'updated',
   );
 });
+
+test('vertical scrolling reuses rows after an application render job settles', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const data = grid.querySelector(
+      'revogr-data[type="rgRow"][col-type="rgCol"]',
+    )!;
+    const rendered = new Promise<void>((resolve) => {
+      data.addEventListener('afterrender', () => resolve(), { once: true });
+    });
+    grid.jobsBeforeRender = [Promise.resolve()];
+    await rendered;
+  });
+  await checkScrollReuse(page);
+});
+
+for (const rowType of ['rowPinStart', 'rowPinEnd'] as const) {
+  test(`vertical scrolling updates retained cells after a ${rowType} edit`, async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      accessible: false,
+      columns: [{ prop: 'id' }, { prop: 'name' }],
+      source: Array.from({ length: 100 }, (_, id) => ({ id })),
+      pinnedTopSource: [{ id: 1 }],
+      pinnedBottomSource: [{ id: 1 }],
+      rowSize: 30,
+      height: 300,
+      width: 500,
+    });
+    await page.evaluate((type) => {
+      const grid = document.querySelector('revo-grid')!;
+      const pinned =
+        type === 'rowPinStart' ? grid.pinnedTopSource : grid.pinnedBottomSource;
+      grid.columns = [
+        { prop: 'id' },
+        { prop: 'name', cellTemplate: () => 'PIN ' + pinned[0].id },
+      ];
+    }, rowType);
+    const retained = dataCell(page, 4, 1);
+    await expect(retained).toHaveText('PIN 1');
+    await page.evaluate(
+      (type) =>
+        document.querySelector('revo-grid')!.setDataAt({
+          rowType: type,
+          row: 0,
+          col: 0,
+          val: 123,
+        }),
+      rowType,
+    );
+    await retained.evaluate((el) => {
+      el.closest('.vertical-inner')!.scrollTop = 90;
+    });
+    await expect(dataCell(page, 0, 0)).toHaveCount(0);
+    await expect(retained).toHaveText('PIN 123');
+  });
+}
