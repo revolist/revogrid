@@ -188,6 +188,7 @@ export class RevogrData {
 
   @Watch('dataStore')
   @Watch('colData')
+  @Watch('dimensionRow')
   @Watch('viewportCol')
   onStoreChange() {
     this.columnService?.destroy();
@@ -210,6 +211,8 @@ export class RevogrData {
     const onDataChange = () => this.invalidateRowReuse();
     const stopRows = this.dataStore.on('set', onDataChange);
     const stopColumns = this.colData.on('set', onDataChange);
+    // Templates can read offscreen sizes even when visible slots stay intact.
+    const stopDimensions = this.dimensionRow.on('set', onDataChange);
     // A resize can change clientSize without replacing the column window.
     const stopViewport = this.viewportCol.on('set', () => {
       this.previousViewport = undefined;
@@ -224,6 +227,7 @@ export class RevogrData {
     this.unsubscribeStores = () => {
       stopRows();
       stopColumns();
+      stopDimensions();
       stopViewport();
       stopRange();
     };

@@ -321,6 +321,41 @@ test('vertical scrolling refreshes retained cells when the viewport widens', asy
   await expect(retained).toHaveText('wide');
 });
 
+test('vertical scrolling refreshes retained cells when an offscreen row size changes', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  await page.evaluate(() => {
+    const grid = document.querySelector('revo-grid')!;
+    grid.columns = [
+      {
+        prop: 'id',
+        cellTemplate: (_, { providers }) =>
+          String(
+            providers.dimension.get('sizes')[80] ??
+              providers.dimension.get('originItemSize'),
+          ),
+      },
+    ];
+  });
+  const retained = dataCell(page, 4, 0);
+  await expect(retained).toHaveText('30');
+  await retained.evaluate((cell) => {
+    const grid = cell.closest('revo-grid')!;
+    const dimension = cell.closest('revogr-data')!.dimensionRow;
+    grid.addEventListener(
+      'viewportscroll',
+      () => {
+        dimension.set('sizes', { 80: 60 });
+      },
+      { once: true },
+    );
+    cell.closest('.vertical-inner')!.scrollTop = 90;
+  });
+  await expect(dataCell(page, 0, 0)).toHaveCount(0);
+  await expect(retained).toHaveText('60');
+});
+
 test('vertical scrolling refreshes retained cells when column groups change', async ({
   page,
 }) => {
