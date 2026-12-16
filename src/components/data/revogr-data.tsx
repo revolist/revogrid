@@ -175,6 +175,7 @@ export class RevogrData {
    * Rendered rows - virtual index vs vnode
    */
   private renderedRows = new Map<number, VNode>();
+  private readonly rowsWithCustomLayout = new WeakSet<VNode>();
   private previousViewport?: {
     rows: VirtualPositionItem[];
     start: number;
@@ -327,7 +328,10 @@ export class RevogrData {
     for (const [slot, rgRow] of rows.entries()) {
       if (retained?.[slot] === rgRow) {
         const row = previousRows.get(rgRow.itemIndex);
-        if (row) {
+        // A spanning cell can move between hidden and visible when its row
+        // becomes or stops being the first rendered row.
+        const atBoundary = slot === start || slot === previous?.start;
+        if (row && !(atBoundary && this.rowsWithCustomLayout.has(row))) {
           rowsEls.push(row);
           this.renderedRows.set(rgRow.itemIndex, row);
           continue;
@@ -360,6 +364,7 @@ export class RevogrData {
       // #endregion
       const cells: (VNode | string | void)[] = [];
 
+      let customLayout = false;
       // #region Cells
       for (let rgCol of cols) {
         const smodel: CellTemplateProp = {
@@ -372,6 +377,7 @@ export class RevogrData {
 
         // if event was prevented
         if (cellEvent.defaultPrevented) {
+          customLayout = true;
           continue;
         }
 
@@ -379,6 +385,7 @@ export class RevogrData {
           detail: { column: columnProps, row: rowProps, model: schemaModel },
         } = cellEvent;
 
+        customLayout ||= rowProps !== rgRow;
         const defaultProps: CellProps = {
           [DATA_COL]: columnProps.itemIndex,
           [DATA_ROW]: rowProps.itemIndex,
@@ -436,6 +443,9 @@ export class RevogrData {
           {cells}
         </RowRenderer>
       );
+      if (customLayout) {
+        this.rowsWithCustomLayout.add(row);
+      }
       this.triggerBeforeRowRender(row, rgRow, dataItem);
       rowsEls.push(row);
       this.renderedRows.set(rgRow.itemIndex, row);

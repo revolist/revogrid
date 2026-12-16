@@ -9,6 +9,7 @@ import {
   pinnedBottomCell,
   mainDataRows,
   mountGrid,
+  scrollToCell,
   withHeaderTestId,
   type SampleRow,
 } from './helpers';
@@ -483,3 +484,38 @@ for (const rowType of ['rowPinStart', 'rowPinEnd'] as const) {
     });
   }
 }
+
+test('vertical scrolling moves a spanning cell to the first rendered row', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const data = grid.querySelector(
+      'revogr-data[type="rgRow"][col-type="rgCol"]',
+    ) as HTMLRevogrDataElement;
+    // A vertical merge hides covered cells and moves its origin to the
+    // window boundary while the original row is outside the viewport.
+    data.addEventListener('beforecellrender', (event) => {
+      const { row, column } = event.detail;
+      if (column.itemIndex !== 0 || row.itemIndex >= 8) {
+        return;
+      }
+      const viewport = data.viewportRow;
+      if (row !== viewport.get('items')[viewport.get('start')]) {
+        event.preventDefault();
+        return;
+      }
+      event.detail.row = { ...row, size: 8 * row.size };
+      event.detail.model.model = grid.source[0];
+    });
+    await grid.refresh();
+  });
+  await expect(dataCell(page, 2, 0)).toHaveCount(0);
+  await scrollToCell(page, 0, 90);
+  await expect(dataCell(page, 0, 0)).toHaveCount(0);
+  await expect(dataCell(page, 2, 0)).toHaveText('0');
+  await scrollToCell(page, 0, 0);
+  await expect(dataCell(page, 0, 0)).toHaveText('0');
+  await expect(dataCell(page, 2, 0)).toHaveCount(0);
+});

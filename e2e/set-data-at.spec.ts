@@ -46,9 +46,7 @@ test.describe('setDataAt', () => {
       val: 123,
     });
     await expect(pinnedStartCell(page, 4)).toHaveText('123');
-    await cell.evaluate((el) => {
-      el.closest('.vertical-inner')!.scrollTop = 90;
-    });
+    await scrollToCell(page, 0, 90);
     await expect(dataCell(page, 0, 0)).toHaveCount(0);
     await expect(cell).toHaveText('ID 123');
     await expect(rowHeaderCell(page, 4)).toHaveText('ID 123');
