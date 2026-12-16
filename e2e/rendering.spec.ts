@@ -4,6 +4,9 @@ import {
   SELECTORS,
   buildColumns,
   dataCell,
+  dispatchClipboardEvent,
+  pinnedTopCell,
+  pinnedBottomCell,
   mainDataRows,
   mountGrid,
   withHeaderTestId,
@@ -280,45 +283,96 @@ test('vertical scrolling reuses rows after an application render job settles', a
   await checkScrollReuse(page);
 });
 
-for (const rowType of ['rowPinStart', 'rowPinEnd'] as const) {
-  test(`vertical scrolling updates retained cells after a ${rowType} edit`, async ({
+for (const trigger of ['viewportscroll', 'beforedatarender'] as const) {
+  test(`vertical scrolling respects a forced source update during ${trigger}`, async ({
     page,
   }) => {
-    await mountGrid(page, {
-      accessible: false,
-      columns: [{ prop: 'id' }, { prop: 'name' }],
-      source: Array.from({ length: 100 }, (_, id) => ({ id })),
-      pinnedTopSource: [{ id: 1 }],
-      pinnedBottomSource: [{ id: 1 }],
-      rowSize: 30,
-      height: 300,
-      width: 500,
-    });
-    await page.evaluate((type) => {
-      const grid = document.querySelector('revo-grid')!;
-      const pinned =
-        type === 'rowPinStart' ? grid.pinnedTopSource : grid.pinnedBottomSource;
-      grid.columns = [
-        { prop: 'id' },
-        { prop: 'name', cellTemplate: () => 'PIN ' + pinned[0].id },
-      ];
-    }, rowType);
+    await mountScrollGrid(page);
     const retained = dataCell(page, 4, 1);
-    await expect(retained).toHaveText('PIN 1');
-    await page.evaluate(
-      (type) =>
-        document.querySelector('revo-grid')!.setDataAt({
-          rowType: type,
-          row: 0,
-          col: 0,
-          val: 123,
-        }),
-      rowType,
-    );
-    await retained.evaluate((el) => {
-      el.closest('.vertical-inner')!.scrollTop = 90;
-    });
+    await expect(retained).toHaveText('row 4');
+    await retained.evaluate(async (cell, event) => {
+      const grid = cell.closest('revo-grid')!;
+      const store = await grid.getSourceStore();
+      const target =
+        event === 'viewportscroll' ? grid : cell.closest('revogr-data')!;
+      target.addEventListener(
+        event,
+        () => {
+          store.get('source')[4].name = 'updated';
+          store.forceUpdate('source');
+        },
+        { once: true },
+      );
+      cell.closest('.vertical-inner')!.scrollTop = 90;
+    }, trigger);
     await expect(dataCell(page, 0, 0)).toHaveCount(0);
-    await expect(retained).toHaveText('PIN 123');
+    await expect(retained).toHaveText('updated');
   });
+}
+
+for (const rowType of ['rowPinStart', 'rowPinEnd'] as const) {
+  for (const edit of ['setDataAt', 'editor', 'paste'] as const) {
+    test(`vertical scrolling updates retained cells after a ${rowType} edit via ${edit}`, async ({
+      page,
+    }) => {
+      await mountGrid(page, {
+        accessible: false,
+        columns: [{ prop: 'id' }, { prop: 'name' }],
+        source: Array.from({ length: 100 }, (_, id) => ({ id })),
+        pinnedTopSource: [{ id: 1 }],
+        pinnedBottomSource: [{ id: 1 }],
+        rowSize: 30,
+        height: 300,
+        width: 500,
+      });
+      await page.evaluate((type) => {
+        const grid = document.querySelector('revo-grid')!;
+        const pinned =
+          type === 'rowPinStart'
+            ? grid.pinnedTopSource
+            : grid.pinnedBottomSource;
+        grid.columns = [
+          { prop: 'id' },
+          { prop: 'name', cellTemplate: () => 'PIN ' + pinned[0].id },
+        ];
+      }, rowType);
+      const retained = dataCell(page, 4, 1);
+      await expect(retained).toHaveText('PIN 1');
+      const pinned =
+        rowType === 'rowPinStart'
+          ? pinnedTopCell(page, 0, 0)
+          : pinnedBottomCell(page, 0, 0);
+      if (edit === 'editor') {
+        await page.evaluate(
+          (type) =>
+            document.querySelector('revo-grid')!.setCellEdit(0, 'id', type),
+          rowType,
+        );
+        const input = page.locator(SELECTORS.editInput);
+        await input.fill('123');
+        await input.press('Tab');
+      } else if (edit === 'paste') {
+        await pinned.click();
+        await page.waitForChanges();
+        await dispatchClipboardEvent(page, 'paste', '123');
+      } else {
+        await page.evaluate(
+          (type) =>
+            document.querySelector('revo-grid')!.setDataAt({
+              rowType: type,
+              row: 0,
+              col: 0,
+              val: 123,
+            }),
+          rowType,
+        );
+      }
+      await expect(pinned).toHaveText('123');
+      await retained.evaluate((el) => {
+        el.closest('.vertical-inner')!.scrollTop = 90;
+      });
+      await expect(dataCell(page, 0, 0)).toHaveCount(0);
+      await expect(retained).toHaveText('PIN 123');
+    });
+  }
 }

@@ -45,7 +45,7 @@ import type { Observable } from '../../utils';
 import type { RowGroupingProps } from '../../plugins';
 
 // Templates can depend on any pane, including pinned rows with separate stores.
-// A targeted edit invalidates reuse on the next rotation of this grid only.
+// Invalidate all panes of this grid without scheduling an extra render.
 const redrawTokens = new WeakMap<object, symbol>();
 
 /**
@@ -146,7 +146,7 @@ export class RevogrData {
     row: number; // virtual
     col: number; // virtual
   }) {
-    redrawTokens.set(this.grid ?? this.dataStore, Symbol());
+    this.invalidateRowReuse();
     // Stencil tweak to update cell content
     const cells = this.renderedRows.get(e.row)?.$children$;
     const indexedCell = cells?.[e.col];
@@ -180,7 +180,11 @@ export class RevogrData {
     start: number;
     inputs: unknown[];
   };
-  private rangeUnsubscribe: (() => void) | undefined;
+  private unsubscribeStores?: () => void;
+
+  private invalidateRowReuse() {
+    redrawTokens.set(this.grid ?? this.dataStore, Symbol());
+  }
 
   @Watch('dataStore') onDataStoreChange() {
     this.onStoreChange();
@@ -203,14 +207,28 @@ export class RevogrData {
       selection: this.rowSelectionStore,
     };
 
-    this.rangeUnsubscribe?.();
-    this.rangeUnsubscribe = this.rowSelectionStore.onChange(
+    this.unsubscribeStores?.();
+    // forceUpdate publishes the same array after an in-place change. A pinned
+    // edit also leaves the main pane's own source and items unchanged.
+    const onDataChange = (key: string) => {
+      if (key === 'source' || key === 'items') {
+        this.invalidateRowReuse();
+      }
+    };
+    const stopRows = this.dataStore.on('set', onDataChange);
+    const stopColumns = this.colData.on('set', onDataChange);
+    const stopRange = this.rowSelectionStore.onChange(
       'range',
       (e: RangeArea) => {
         this.previousViewport = undefined;
         this.rowHighlightPlugin.selectionChange(e, this.renderedRows);
       },
     );
+    this.unsubscribeStores = () => {
+      stopRows();
+      stopColumns();
+      stopRange();
+    };
   }
 
   connectedCallback() {
@@ -222,7 +240,8 @@ export class RevogrData {
   disconnectedCallback() {
     this.grid = undefined;
     this.columnService?.destroy();
-    this.rangeUnsubscribe?.();
+    this.unsubscribeStores?.();
+    this.unsubscribeStores = undefined;
   }
 
   async componentWillRender() {
