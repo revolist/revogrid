@@ -283,6 +283,78 @@ test('vertical scrolling reuses rows after an application render job settles', a
   await checkScrollReuse(page);
 });
 
+test('vertical scrolling refreshes retained cells when the viewport widens', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  await page.evaluate(() => {
+    const grid = document.querySelector('revo-grid')!;
+    grid.columns = [
+      {
+        prop: 'id',
+        cellTemplate: (_, { providers }) =>
+          providers.viewport.get('clientSize') > 550 ? 'wide' : 'narrow',
+      },
+    ];
+  });
+  const retained = dataCell(page, 4, 0);
+  await expect(retained).toHaveText('narrow');
+  await retained.evaluate((cell) => {
+    const grid = cell.closest('revo-grid')!;
+    const viewport = cell.closest('revogr-viewport-scroll')!;
+    grid.addEventListener(
+      'viewportscroll',
+      () => {
+        // Growing the viewport can keep the existing column window.
+        viewport.dispatchEvent(
+          new CustomEvent('resizeviewport', {
+            bubbles: true,
+            detail: { dimension: 'rgCol', size: 600 },
+          }),
+        );
+      },
+      { once: true },
+    );
+    cell.closest('.vertical-inner')!.scrollTop = 90;
+  });
+  await expect(dataCell(page, 0, 0)).toHaveCount(0);
+  await expect(retained).toHaveText('wide');
+});
+
+test('vertical scrolling refreshes retained cells when column groups change', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  await page.evaluate(() => {
+    const grid = document.querySelector('revo-grid')!;
+    grid.columns = [
+      {
+        prop: 'id',
+        cellTemplate: (_, { providers }) =>
+          providers.columns.get('groups')[0]?.[0]?.name ?? 'ungrouped',
+      },
+    ];
+  });
+  const retained = dataCell(page, 4, 0);
+  await expect(retained).toHaveText('ungrouped');
+  await retained.evaluate(async (cell) => {
+    const grid = cell.closest('revo-grid')!;
+    const store = await grid.getColumnStore();
+    grid.addEventListener(
+      'viewportscroll',
+      () => {
+        store.set('groups', {
+          0: [{ name: 'Identity', children: [{ prop: 'id' }], indexes: [0] }],
+        });
+      },
+      { once: true },
+    );
+    cell.closest('.vertical-inner')!.scrollTop = 90;
+  });
+  await expect(dataCell(page, 0, 0)).toHaveCount(0);
+  await expect(retained).toHaveText('Identity');
+});
+
 for (const trigger of ['viewportscroll', 'beforedatarender'] as const) {
   test(`vertical scrolling respects a forced source update during ${trigger}`, async ({
     page,

@@ -186,12 +186,9 @@ export class RevogrData {
     redrawTokens.set(this.grid ?? this.dataStore, Symbol());
   }
 
-  @Watch('dataStore') onDataStoreChange() {
-    this.onStoreChange();
-  }
-  @Watch('colData') onColDataChange() {
-    this.onStoreChange();
-  }
+  @Watch('dataStore')
+  @Watch('colData')
+  @Watch('viewportCol')
   onStoreChange() {
     this.columnService?.destroy();
     this.columnService = new ColumnService(this.dataStore, this.colData);
@@ -208,15 +205,15 @@ export class RevogrData {
     };
 
     this.unsubscribeStores?.();
-    // forceUpdate publishes the same array after an in-place change. A pinned
-    // edit also leaves the main pane's own source and items unchanged.
-    const onDataChange = (key: string) => {
-      if (key === 'source' || key === 'items') {
-        this.invalidateRowReuse();
-      }
-    };
+    // Templates can read metadata such as column groups. Even a same-reference
+    // forceUpdate can change the output of a template in another pane.
+    const onDataChange = () => this.invalidateRowReuse();
     const stopRows = this.dataStore.on('set', onDataChange);
     const stopColumns = this.colData.on('set', onDataChange);
+    // A resize can change clientSize without replacing the column window.
+    const stopViewport = this.viewportCol.on('set', () => {
+      this.previousViewport = undefined;
+    });
     const stopRange = this.rowSelectionStore.onChange(
       'range',
       (e: RangeArea) => {
@@ -227,6 +224,7 @@ export class RevogrData {
     this.unsubscribeStores = () => {
       stopRows();
       stopColumns();
+      stopViewport();
       stopRange();
     };
   }
