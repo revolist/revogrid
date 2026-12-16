@@ -1,8 +1,9 @@
 import { expect } from '@playwright/test';
-import { test } from '@stencil/playwright';
+import { test, type E2EPage } from '@stencil/playwright';
 import {
   SELECTORS,
   buildColumns,
+  dataCell,
   mainDataRows,
   mountGrid,
   withHeaderTestId,
@@ -180,9 +181,7 @@ test.describe('rendering', () => {
   });
 });
 
-test('vertical scrolling renders cells only for entering rows', async ({
-  page,
-}) => {
+async function mountScrollGrid(page: E2EPage) {
   await mountGrid(page, {
     columns: [{ prop: 'id' }, { prop: 'name' }],
     source: Array.from({ length: 100 }, (_, id) => ({ id, name: 'row ' + id })),
@@ -190,6 +189,9 @@ test('vertical scrolling renders cells only for entering rows', async ({
     height: 300,
     width: 500,
   });
+}
+
+async function checkScrollReuse(page: E2EPage) {
   const viewport = page
     .locator('revogr-viewport-scroll.rgCol .vertical-inner')
     .first();
@@ -218,6 +220,27 @@ test('vertical scrolling renders cells only for entering rows', async ({
     expect(entering.length).toBeGreaterThan(0);
     expect(rendered).toEqual(entering.flatMap((id) => [id, id]));
   }
+  return viewport;
+}
+
+test('vertical scrolling reuses rows after sorting completes', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  await page.evaluate(() =>
+    document
+      .querySelector('revo-grid')!
+      .updateColumnSorting({ prop: 'id' }, 'desc', false),
+  );
+  await expect(dataCell(page, 0, 0)).toHaveText('99');
+  await checkScrollReuse(page);
+});
+
+test('vertical scrolling renders cells only for entering rows', async ({
+  page,
+}) => {
+  await mountScrollGrid(page);
+  const viewport = await checkScrollReuse(page);
   await page.evaluate(async () => {
     const grid = document.querySelector('revo-grid')!;
     const data = grid.querySelector(

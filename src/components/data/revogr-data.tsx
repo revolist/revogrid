@@ -44,6 +44,10 @@ import type {
 import type { Observable } from '../../utils';
 import type { RowGroupingProps } from '../../plugins';
 
+// Pinned and main panes share a row store. Targeted edits mutate it in place
+// without scheduling a render, so invalidate reuse on their next rotation.
+const redrawTokens = new WeakMap<object, symbol>();
+
 /**
  * This component is responsible for rendering data
  * Rows, columns, groups and cells
@@ -142,6 +146,7 @@ export class RevogrData {
     row: number; // virtual
     col: number; // virtual
   }) {
+    redrawTokens.set(this.dataStore, Symbol());
     // Stencil tweak to update cell content
     const cells = this.renderedRows.get(e.row)?.$children$;
     const indexedCell = cells?.[e.col];
@@ -261,6 +266,7 @@ export class RevogrData {
       cols,
       rowRenderOffset,
       colRenderOffset,
+      redrawTokens.get(this.dataStore),
       this.dataStore.get('source'),
       this.dataStore.get('items'),
       this.colData.get('source'),

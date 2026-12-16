@@ -10,6 +10,41 @@ import {
 } from './helpers';
 
 test.describe('setDataAt', () => {
+  test('refreshes dependent cells after a pinned edit and vertical scroll', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'id', pin: 'colPinStart' }, { prop: 'name' }],
+      source: Array.from({ length: 100 }, (_, id) => ({
+        id,
+        name: 'row ' + id,
+      })),
+      rowSize: 30,
+      height: 300,
+      width: 500,
+    });
+    await page.evaluate(() => {
+      document.querySelector('revo-grid')!.columns = [
+        { prop: 'id', pin: 'colPinStart' },
+        { prop: 'name', cellTemplate: (_, p) => 'ID ' + p.model.id },
+      ];
+    });
+    const cell = dataCell(page, 4, 0);
+    await expect(cell).toHaveText('ID 4');
+    await callGridMethod(page, 'setDataAt', {
+      row: 4,
+      col: 0,
+      colType: 'colPinStart',
+      val: 123,
+    });
+    await expect(pinnedStartCell(page, 4)).toHaveText('123');
+    await cell.evaluate((el) => {
+      el.closest('.vertical-inner')!.scrollTop = 90;
+    });
+    await expect(dataCell(page, 0, 0)).toHaveCount(0);
+    await expect(cell).toHaveText('ID 123');
+  });
+
   test('refreshes a keyed cell after repeated targeted updates', async ({
     page,
   }) => {
