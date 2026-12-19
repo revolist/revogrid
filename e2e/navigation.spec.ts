@@ -158,13 +158,12 @@ test.describe('navigation', () => {
         const button = document.createElement('button');
         button.textContent = 'Outside the grid';
         grid.after(button);
-        grid.addEventListener(
-          'keydown',
-          () => {
+        grid.addEventListener('keydown', function leaveOnArrow(event) {
+          if (event.key === 'ArrowDown') {
+            grid.removeEventListener('keydown', leaveOnArrow);
             queueMicrotask(() => button.focus());
-          },
-          { once: true },
-        );
+          }
+        });
       });
 
       await page.keyboard.press(
