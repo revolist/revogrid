@@ -130,42 +130,54 @@ test.describe('navigation', () => {
     });
   }
 
-  test('does not restore a pending virtual cell after focus leaves the grid', async ({
-    page,
-  }) => {
-    await mountGrid(page, {
-      columns: [{ prop: 'name', name: 'Person', size: 160 }],
-      source: Array.from({ length: 60 }, (_, index) => ({
-        name: `Person ${index + 1}`,
-      })),
-      height: 240,
-      rowSize: 28,
-    });
+  for (const target of [1, 59]) {
+    const mode = target === 1 ? 'mounted' : 'virtual';
+    test(`does not restore a ${mode} destination after focus leaves the grid`, async ({
+      page,
+    }) => {
+      await mountGrid(page, {
+        columns: [{ prop: 'name', name: 'Person', size: 160 }],
+        source: Array.from({ length: 60 }, (_, index) => ({
+          name: `Person ${index + 1}`,
+        })),
+        height: 240,
+        rowSize: 28,
+      });
 
-    await dataCell(page, 0, 0).click();
-    await expect(dataCell(page, 59, 0)).toHaveCount(0);
-    await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid')!;
-      const button = document.createElement('button');
-      button.textContent = 'Outside the grid';
-      grid.after(button);
-      grid.addEventListener(
-        'afterfocus',
-        ({ detail }) => {
-          if (detail.rowIndex === 59) {
-            button.focus();
-          }
-        },
-        { capture: true },
+      const first = dataCell(page, 0, 0);
+      await first.click();
+      await expect(first).toBeFocused();
+      const destination = dataCell(page, target, 0);
+      if (target === 1) {
+        await expect(destination).toBeVisible();
+      } else {
+        await expect(destination).toHaveCount(0);
+      }
+      await page.evaluate(() => {
+        const grid = document.querySelector('revo-grid')!;
+        const button = document.createElement('button');
+        button.textContent = 'Outside the grid';
+        grid.after(button);
+        grid.addEventListener(
+          'keydown',
+          () => {
+            queueMicrotask(() => button.focus());
+          },
+          { once: true },
+        );
+      });
+
+      await page.keyboard.press(
+        target === 1 ? 'ArrowDown' : 'Control+ArrowDown',
       );
+      await expectFocusedCell(page, { x: 0, y: target });
+      await expect(destination).toBeVisible();
+      await page.waitForChanges();
+      await expect(
+        page.getByRole('button', { name: 'Outside the grid' }),
+      ).toBeFocused();
     });
-
-    await page.keyboard.press('Control+ArrowDown');
-    await expect(dataCell(page, 59, 0)).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Outside the grid' }),
-    ).toBeFocused();
-  });
+  }
 
   test('only applies the newest virtualized cell focus request', async ({
     page,
