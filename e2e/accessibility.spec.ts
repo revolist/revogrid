@@ -11,6 +11,104 @@ import {
 } from './helpers';
 
 test.describe('accessibility', () => {
+  test('enters the semantic treegrid on Enter without trapping page Tab', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [
+        { prop: 'name', name: 'Name' },
+        { prop: 'city', name: 'City' },
+      ],
+      source: [{ name: 'Ada', city: 'Porto' }],
+    });
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      for (const [direction, name] of [
+        ['before', 'Before grid'],
+        ['after', 'After grid'],
+      ] as const) {
+        const button = document.createElement('button');
+        button.textContent = name;
+        grid[direction](button);
+      }
+    });
+    const treegrid = page.getByRole('treegrid');
+    const before = page.getByRole('button', { name: 'Before grid' });
+    const after = page.getByRole('button', { name: 'After grid' });
+    await page.keyboard.press('Tab');
+    await expect(before).toBeFocused();
+    await page.keyboard.press('Tab'); // Attribution link
+    await page.keyboard.press('Tab');
+    await expect(treegrid).toBeFocused();
+
+    await page.evaluate(() => {
+      document
+        .querySelector('revo-grid')!
+        .addEventListener(
+          'beforecellfocus',
+          (event) => event.preventDefault(),
+          { once: true },
+        );
+    });
+    await page.keyboard.press('Enter');
+    await expect(treegrid).toBeFocused();
+
+    // Tab can leave the semantic entry as before, without activating a cell.
+    for (let i = 0; i < 6; i++) {
+      if (await after.evaluate((button) => button === document.activeElement)) {
+        break;
+      }
+      await page.keyboard.press('Tab');
+    }
+    await expect(after).toBeFocused();
+
+    for (let i = 0; i < 6; i++) {
+      if (
+        await treegrid.evaluate((entry) => entry === document.activeElement)
+      ) {
+        break;
+      }
+      await page.keyboard.press('Shift+Tab');
+    }
+    await expect(treegrid).toBeFocused();
+    await page.keyboard.press('Enter');
+    const ada = page.getByRole('gridcell', { name: 'Ada' });
+    await expect(ada).toBeFocused();
+    await expect(page.locator('revogr-edit')).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('gridcell', { name: 'Porto' })).toBeFocused();
+  });
+
+  test('enters at the first pinned data cell and respects disabled focus', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [
+        { prop: 'name', name: 'Name', pin: 'colPinStart' },
+        { prop: 'city', name: 'City' },
+      ],
+      source: [{ name: 'Ada', city: 'Porto' }],
+      pinnedTopSource: [{ name: 'Pinned', city: 'Lisbon' }],
+      rowHeaders: true,
+    });
+    const treegrid = page.getByRole('treegrid');
+    const pinned = page.getByRole('gridcell', { name: 'Pinned' });
+    await treegrid.focus();
+    await page.evaluate(() => {
+      document.querySelector('revo-grid')!.canFocus = false;
+    });
+    await page.keyboard.press('Enter');
+    await expect(treegrid).toBeFocused();
+    await page.evaluate(() => {
+      document.querySelector('revo-grid')!.canFocus = true;
+    });
+    await page.keyboard.press('Enter');
+    await expect(pinned).toBeFocused();
+    await treegrid.focus();
+    await page.keyboard.press('Enter');
+    await expect(pinned).toBeFocused();
+  });
+
   test('sorts focused column headers and names their filter buttons', async ({
     page,
   }) => {

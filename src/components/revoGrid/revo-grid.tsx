@@ -89,6 +89,8 @@ import type { FunctionalPlugin } from '../../plugins/define.plugin';
 import { isFunctionalPlugin } from '../../plugins/functional.plugin.host';
 import {
   ColumnCollection,
+  getCellData,
+  getCellRaw,
   getColumnByProp,
   getColumns,
 } from '../../utils/column.utils';
@@ -1207,6 +1209,67 @@ export class RevoGridComponent {
     }
   }
 
+  private enterTreegrid(event: KeyboardEvent, wcag: WCAGPlugin) {
+    const { columnProvider, dataProvider, viewport } = this;
+    if (
+      event.target !== event.currentTarget ||
+      event.key !== 'Enter' ||
+      event.isComposing ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !this.canFocus ||
+      !columnProvider ||
+      !dataProvider ||
+      !viewport
+    ) {
+      return;
+    }
+
+    const cell = wcag.firstRenderedDataCell();
+    const data = cell?.closest('revogr-data');
+    if (!cell || !data || data.colType === 'rowHeaders') {
+      return;
+    }
+    const rowIndex = Number(cell.dataset.rgrow);
+    const colIndex = Number(cell.dataset.rgcol);
+    const colType = data.colType;
+    const type = data.type;
+    const column = columnProvider.getColumn(colIndex, colType);
+    const model = dataProvider.getModel(rowIndex, type);
+    if (!column || !model) {
+      return;
+    }
+
+    // Consume this Enter before the document-level editing handler sees it.
+    event.preventDefault();
+    const value = getCellRaw(model, column);
+    const { defaultPrevented } = this.beforecellfocus.emit({
+      prop: column.prop,
+      model,
+      column,
+      rowIndex,
+      colIndex,
+      colType,
+      type,
+      data: dataProvider.stores[type].store.get('source'),
+      value,
+      val: getCellData(value),
+      originalEvent: event,
+    });
+    if (defaultPrevented) {
+      return;
+    }
+
+    const next = { x: colIndex, y: rowIndex };
+    viewport.setFocus(colType, type, next, next);
+    // Re-entry can target an already selected cell, so no new focus render
+    // is guaranteed to transfer DOM focus from the semantic treegrid.
+    cell.focus();
+  }
+
   // #endregion
 
   // #region Private Properties
@@ -2156,7 +2219,11 @@ export class RevoGridComponent {
           }}
         >
           {wcag && (
-            <div class="rg-semantic-treegrid" {...wcag.treegridAttributes}>
+            <div
+              class="rg-semantic-treegrid"
+              {...wcag.treegridAttributes}
+              onKeyDown={(event) => this.enterTreegrid(event, wcag)}
+            >
               <revogr-extra
                 class="rg-accessible-header-rows"
                 nodes={wcag.ownership.nodes}
