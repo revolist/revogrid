@@ -53,7 +53,9 @@ export default {
 ```
 ```vue
 // Cell.vue
-<template>Custom cell</template>
+<template>
+  <span>Custom cell</span>
+</template>
 <script>
 export default {
   props: ['prop', 'model', 'column', 'rowIndex', 'colIndex', 'colType', 'type', 'data'],
