@@ -93,6 +93,116 @@ test.describe('navigation', () => {
     await expectFocusedCell(page, { x: 0, y: 0 });
   });
 
+  for (const axis of ['row', 'column'] as const) {
+    test(`focuses the rendered destination of a virtual ${axis} jump`, async ({
+      page,
+    }) => {
+      const row = axis === 'row' ? 59 : 0;
+      const column = axis === 'column' ? 29 : 0;
+      const columns = Array.from({ length: column + 1 }, (_, index) => ({
+        name: `Column ${index}`,
+        prop: `col${index}`,
+        size: 120,
+      }));
+      await mountGrid(page, {
+        columns,
+        source: Array.from({ length: row + 1 }, (_, index) =>
+          Object.fromEntries(
+            columns.map(({ prop }) => [prop, `Cell ${index} ${prop}`]),
+          ),
+        ),
+        width: 440,
+        height: 240,
+        rowSize: 28,
+      });
+
+      const first = dataCell(page, 0, 0);
+      const last = dataCell(page, row, column);
+      await first.click();
+      await expect(first).toBeFocused();
+      await expect(last).toHaveCount(0);
+      await page.keyboard.press(
+        axis === 'row' ? 'Control+ArrowDown' : 'Control+ArrowRight',
+      );
+      await expectFocusedCell(page, { x: column, y: row });
+      await expect(last).toBeVisible();
+      await expect(last).toBeFocused();
+    });
+  }
+
+  for (const target of [1, 59]) {
+    const mode = target === 1 ? 'mounted' : 'virtual';
+    test(`does not restore a ${mode} destination after focus leaves the grid`, async ({
+      page,
+    }) => {
+      await mountGrid(page, {
+        columns: [{ prop: 'name', name: 'Person', size: 160 }],
+        source: Array.from({ length: 60 }, (_, index) => ({
+          name: `Person ${index + 1}`,
+        })),
+        height: 240,
+        rowSize: 28,
+      });
+
+      const first = dataCell(page, 0, 0);
+      await first.click();
+      await expect(first).toBeFocused();
+      const destination = dataCell(page, target, 0);
+      if (target === 1) {
+        await expect(destination).toBeVisible();
+      } else {
+        await expect(destination).toHaveCount(0);
+      }
+      await page.evaluate(() => {
+        const grid = document.querySelector('revo-grid')!;
+        const button = document.createElement('button');
+        button.textContent = 'Outside the grid';
+        grid.after(button);
+        grid.addEventListener('keydown', function leaveOnArrow(event) {
+          if (event.key === 'ArrowDown') {
+            grid.removeEventListener('keydown', leaveOnArrow);
+            queueMicrotask(() => button.focus());
+          }
+        });
+      });
+
+      await page.keyboard.press(
+        target === 1 ? 'ArrowDown' : 'Control+ArrowDown',
+      );
+      await expectFocusedCell(page, { x: 0, y: target });
+      await expect(destination).toBeVisible();
+      await page.waitForChanges();
+      await expect(
+        page.getByRole('button', { name: 'Outside the grid' }),
+      ).toBeFocused();
+    });
+  }
+
+  test('only applies the newest virtualized cell focus request', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'name', name: 'Person', size: 160 }],
+      source: Array.from({ length: 60 }, (_, index) => ({
+        name: `Person ${index + 1}`,
+      })),
+      height: 240,
+      rowSize: 28,
+    });
+
+    await dataCell(page, 0, 0).click();
+    await expect(dataCell(page, 59, 0)).toHaveCount(0);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.up('Control');
+
+    await expectFocusedCell(page, { x: 0, y: 0 });
+    await expect(dataCell(page, 0, 0)).toBeFocused();
+    await page.waitForChanges();
+    await expect(dataCell(page, 0, 0)).toBeFocused();
+  });
+
   test('extends ranges to every logical edge while preserving the other axis', async ({
     page,
   }) => {
