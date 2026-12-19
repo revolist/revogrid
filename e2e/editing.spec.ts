@@ -13,7 +13,9 @@ import {
 } from './helpers';
 
 test.describe('editing', () => {
-  test('commits edits and cancels Escape changes', async ({ page }) => {
+  test('commits edits and restores cell focus after Escape', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -25,18 +27,49 @@ test.describe('editing', () => {
       { prop: 'role', name: 'Role' },
     ]);
 
-    await mountGrid(page, {
-      columns,
-      source,
+    await mountGrid(page, { columns, source });
+    // Escape must discard the draft even when other dismissal paths save it.
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      grid.applyOnClose = true;
     });
 
     await editCellValue(page, 0, 'name', 'Alicia');
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
     await expect(dataCell(page, 0, 1)).toHaveText('Alicia');
+    await expect(dataCell(page, 1, 1)).toBeFocused();
 
     await cancelEditCellValue(page, 1, 'name', 'Benny');
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
     await expect(dataCell(page, 1, 1)).toHaveText('Ben');
+    await expect(dataCell(page, 1, 1)).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(dataCell(page, 1, 2)).toBeFocused();
+  });
+
+  test('does not restore grid focus after an outside click closes the editor', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    const outsideInput = page.getByLabel('Outside input');
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Outside input');
+      document.body.append(input);
+    });
+
+    await dataCell(page, 0, 0).dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await outsideInput.click();
+    await expect(editor).toHaveCount(0);
+    await expect(dataCell(page, 0, 0)).toHaveText('Alice');
+    await expect(outsideInput).toBeFocused();
   });
 
   test('cancels a pending edit when the application replaces its target during beforeedit', async ({
