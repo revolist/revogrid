@@ -37,6 +37,7 @@ type Config = {
     focus: Cell,
     changes: Partial<Cell>,
     focusNextViewport?: number,
+    originalEvent?: KeyboardEvent,
   ): boolean;
 
   getData(): any;
@@ -44,6 +45,15 @@ type Config = {
   range(range: RangeArea | null): boolean;
   selectAll(): void;
 };
+
+const navigationOrigins = new WeakMap<
+  KeyboardEvent,
+  { element: Element; grid: Element | undefined }
+>();
+
+export function getKeyboardNavigationOrigin(event: KeyboardEvent) {
+  return navigationOrigins.get(event);
+}
 
 const ARROW_CODES: string[] = [
   codesLetter.ARROW_UP,
@@ -207,6 +217,17 @@ export class KeyboardService {
     if (!data) {
       return false;
     }
+    // The composed path is no longer available once the queued change runs.
+    const path = e.composedPath();
+    if (path[0] instanceof Element) {
+      navigationOrigins.set(e, {
+        element: path[0],
+        grid: path.find(
+          (target): target is Element =>
+            target instanceof Element && target.localName === 'revo-grid',
+        ),
+      });
+    }
     const keyChangeGeneration = this.keyChangeGeneration;
 
     // this interval needed for several cases
@@ -224,8 +245,8 @@ export class KeyboardService {
       let changed: boolean;
       try {
         changed = data.edge
-          ? this.keyEdgeChange(data.changes, range, focus, !!data.isMulti)
-          : this.keyPositionChange(data.changes, range, focus, data.isMulti);
+          ? this.keyEdgeChange(data.changes, range, focus, !!data.isMulti, e)
+          : this.keyPositionChange(data.changes, range, focus, data.isMulti, e);
       } finally {
         this.applyingKeyChange = false;
       }
@@ -249,6 +270,7 @@ export class KeyboardService {
     range: RangeArea | null,
     focus: Cell | null,
     isMulti = false,
+    originalEvent?: KeyboardEvent,
   ) {
     if (!range || !focus) {
       return false;
@@ -276,6 +298,7 @@ export class KeyboardService {
         : isBeforeFirst(data.start)
           ? -1
           : 0,
+      originalEvent,
     );
   }
 
@@ -284,6 +307,7 @@ export class KeyboardService {
     range: RangeArea | null,
     focus: Cell | null,
     isMulti: boolean,
+    originalEvent?: KeyboardEvent,
   ) {
     if (!range || !focus) {
       return false;
@@ -303,9 +327,12 @@ export class KeyboardService {
     }
 
     const edgeFocus = { ...focus, [coordinate]: target };
-    return this.sv.focus(edgeFocus, {
-      [coordinate]: target - focus[coordinate],
-    });
+    return this.sv.focus(
+      edgeFocus,
+      { [coordinate]: target - focus[coordinate] },
+      undefined,
+      originalEvent,
+    );
   }
 
   /** Monitor key direction changes */
