@@ -25,7 +25,7 @@ RevoGrid uses spreadsheet-style navigation within the focused grid.
 
 Editing follows the grid and column `readonly` settings. Custom editors must preserve equivalent keyboard access and cancellation behavior. Keep `canFocus` enabled for the built-in cell-focus workflow.
 
-See the [keyboard guide](https://rv-grid.com/guide/keyboard) for configuration and customization. Tab is used for cell navigation; verify an explicit, discoverable keyboard route into and out of the grid in the surrounding application.
+With accessibility enabled, Tab to the named grid and press Enter to focus the first rendered data cell. Press Escape on a focused cell when not editing to return to the grid's Tab stop, then Tab or Shift+Tab to reach surrounding controls. Escape in an open editor cancels the edit rather than leaving cell navigation. Describe this route in the application's grid instructions and verify it after customization. See the [keyboard guide](https://rv-grid.com/guide/keyboard) for other shortcuts.
 
 ## Screen reader support
 

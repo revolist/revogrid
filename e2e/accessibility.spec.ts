@@ -76,7 +76,29 @@ test.describe('accessibility', () => {
     await expect(ada).toBeFocused();
     await expect(page.locator('revogr-edit')).toHaveCount(0);
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('gridcell', { name: 'Porto' })).toBeFocused();
+    const porto = page.getByRole('gridcell', { name: 'Porto' });
+    await expect(porto).toBeFocused();
+
+    // Once in a cell, Escape returns to the entry and normal page Tab resumes.
+    await page.keyboard.press('Escape');
+    await expect(treegrid).toBeFocused();
+    for (let i = 0; i < 6; i++) {
+      if (await after.evaluate((button) => button === document.activeElement)) {
+        break;
+      }
+      await page.keyboard.press('Tab');
+    }
+    await expect(after).toBeFocused();
+
+    await treegrid.focus();
+    await page.keyboard.press('Enter');
+    await expect(ada).toBeFocused();
+    await page.keyboard.press('Enter');
+    const editor = page.locator('revogr-edit input');
+    await expect(editor).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(treegrid).not.toBeFocused();
   });
 
   test('enters at the first pinned data cell and respects disabled focus', async ({
@@ -107,6 +129,57 @@ test.describe('accessibility', () => {
     await treegrid.focus();
     await page.keyboard.press('Enter');
     await expect(pinned).toBeFocused();
+  });
+
+  test('exits only the enabled treegrid that owns the focused cell', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'name', name: 'Name' }],
+      source: [{ name: 'Outer' }],
+    });
+    const outer = page.locator('revo-grid').first();
+    const outerEntry = outer.getByRole('treegrid');
+    await outerEntry.focus();
+    await page.keyboard.press('Enter');
+    await expect(outer.getByRole('gridcell', { name: 'Outer' })).toBeFocused();
+    await page.evaluate(() => {
+      const nested = document.createElement('revo-grid');
+      nested.slot = 'viewport';
+      nested.style.height = '140px';
+      nested.columns = [{ prop: 'name', name: 'Name' }];
+      nested.source = [{ name: 'Inner' }];
+      document.querySelector('revo-grid')!.append(nested);
+    });
+
+    const nested = page.locator('revo-grid revo-grid');
+    const nestedEntry = nested.getByRole('treegrid');
+    const nestedCell = nested.getByRole('gridcell', { name: 'Inner' });
+    await expect(nestedCell).toBeVisible();
+    await nestedEntry.focus();
+    await page.keyboard.press('Enter');
+    await expect(nestedCell).toBeFocused();
+
+    await nested.evaluate((grid) => {
+      (grid as HTMLRevoGridElement).canFocus = false;
+    });
+    await page.keyboard.press('Escape');
+    await expect(nestedCell).toBeFocused();
+    await nested.evaluate((grid) => {
+      (grid as HTMLRevoGridElement).canFocus = true;
+    });
+    await nestedCell.dispatchEvent('keydown', {
+      key: 'Escape',
+      code: 'Escape',
+      bubbles: true,
+      repeat: true,
+    });
+    await expect(nestedCell).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(nestedEntry).toBeFocused();
+    await expect(
+      outer.locator(':scope > .main-viewport > [role="treegrid"]'),
+    ).not.toBeFocused();
   });
 
   test('sorts focused column headers and names their filter buttons', async ({

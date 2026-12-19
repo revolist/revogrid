@@ -953,12 +953,17 @@ export class RevoGridComponent {
    * Clear current grid focus. Grid has no longer focus on it.
    */
   @Method() async clearFocus() {
+    this.clearGridFocus();
+  }
+
+  private clearGridFocus() {
     const focused = this.viewport?.getFocused();
     const event = this.beforefocuslost.emit(focused);
     if (event.defaultPrevented) {
-      return;
+      return false;
     }
     this.selectionStoreConnector?.clearAll();
+    return true;
   }
 
   /** Whether this grid has completed its initial provider and plugin setup. */
@@ -1210,7 +1215,6 @@ export class RevoGridComponent {
   }
 
   private enterTreegrid(event: KeyboardEvent, wcag: WCAGPlugin) {
-    const { columnProvider, dataProvider, viewport } = this;
     if (
       event.target !== event.currentTarget ||
       event.key !== 'Enter' ||
@@ -1219,12 +1223,16 @@ export class RevoGridComponent {
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      event.shiftKey ||
-      !this.canFocus ||
-      !columnProvider ||
-      !dataProvider ||
-      !viewport
+      event.shiftKey
     ) {
+      return;
+    }
+
+    // Consume this Enter even when the entry has no available cell. Keyboard
+    // editing listens at document level, and an outer grid may still be selected.
+    event.preventDefault();
+    const { columnProvider, dataProvider, viewport } = this;
+    if (!this.canFocus || !columnProvider || !dataProvider || !viewport) {
       return;
     }
 
@@ -1243,8 +1251,6 @@ export class RevoGridComponent {
       return;
     }
 
-    // Consume this Enter before the document-level editing handler sees it.
-    event.preventDefault();
     const value = getCellRaw(model, column);
     const { defaultPrevented } = this.beforecellfocus.emit({
       prop: column.prop,
@@ -1268,6 +1274,40 @@ export class RevoGridComponent {
     // Re-entry can target an already selected cell, so no new focus render
     // is guaranteed to transfer DOM focus from the semantic treegrid.
     cell.focus();
+  }
+
+  private exitTreegrid(event: KeyboardEvent) {
+    const cell = event.target;
+    const viewport = event.currentTarget;
+    if (
+      event.key !== 'Escape' ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !(cell instanceof HTMLElement) ||
+      !(viewport instanceof HTMLElement) ||
+      !cell.matches('[role="gridcell"][data-rgrow][data-rgcol]') ||
+      cell.closest('revo-grid') !== this.element ||
+      !this.canFocus ||
+      !this.selectionStoreConnector?.focused ||
+      this.selectionStoreConnector.edit
+    ) {
+      return;
+    }
+
+    const entry = viewport.querySelector<HTMLElement>(
+      ':scope > .rg-semantic-treegrid',
+    );
+    if (!entry || !this.clearGridFocus()) {
+      return;
+    }
+    // Leave spreadsheet navigation without changing what Tab does in a cell.
+    event.preventDefault();
+    entry.focus({ preventScroll: true });
   }
 
   // #endregion
@@ -2212,6 +2252,9 @@ export class RevoGridComponent {
         <slot name="header" />
         <div
           class="main-viewport"
+          onKeyDown={
+            accessible ? (event) => this.exitTreegrid(event) : undefined
+          }
           onClick={(e: MouseEvent) => {
             if (e.currentTarget === e.target) {
               this.viewport?.clearEdit();
