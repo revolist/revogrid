@@ -401,12 +401,12 @@ export class OverlaySelection {
     this.keyboardService = new KeyboardService({
       selectionStore,
       range: (r) => !!r && this.triggerRangeEvent(r),
-      focus: (f, changes, focusNextViewport) => {
+      focus: (f, changes, focusNextViewport, originalEvent) => {
         if (focusNextViewport) {
           this.beforeNextViewportFocus.emit(f);
           return false;
         } else {
-          return this.doFocus(f, f, changes);
+          return this.doFocus(f, f, changes, originalEvent);
         }
       },
       change: (val) => this.doEdit(val),
