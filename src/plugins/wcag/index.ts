@@ -1,4 +1,10 @@
-import type { CellProps, DimensionRows, PluginProviders } from '@type';
+import type {
+  Cell,
+  CellProps,
+  DimensionRows,
+  FocusAfterRenderEvent,
+  PluginProviders,
+} from '@type';
 import { BasePlugin } from '../base.plugin';
 import { ColumnCollection } from 'src/utils';
 import { createStore } from '@stencil/store';
@@ -39,6 +45,11 @@ export class WCAGPlugin extends BasePlugin {
   >();
   readonly ownership = new TreegridOwnership();
   private readonly unsubscribe: Array<() => void> = [];
+  private pendingCellFocus?: {
+    event: CustomEvent<FocusAfterRenderEvent>;
+    cell: Cell;
+    activeElement: Element;
+  };
   private readonly counts = createStore({
     rowPinStart: 0,
     rgRow: 0,
@@ -180,21 +191,98 @@ export class WCAGPlugin extends BasePlugin {
       },
     );
 
-    // focuscell
-    this.addEventListener(
-      'afterfocus',
-      async (e: CustomEvent<HTMLRevogrFocusElementEventMap['afterfocus']>) => {
-        if (e.defaultPrevented || !this.isOwnEvent(e)) {
-          return;
+    this.addEventListener('afterfocus', (event) => {
+      if (!this.isOwnEvent(event)) {
+        return;
+      }
+      this.pendingCellFocus = undefined;
+      if (event.defaultPrevented) {
+        return;
+      }
+
+      const { detail } = event;
+      const pane = this.revogrid.querySelector(this.focusPaneSelector(detail));
+      const target = pane && this.findFocusTarget(pane, detail);
+      if (target) {
+        target.focus();
+        return;
+      }
+
+      const selection = this.providers.selection;
+      const focused = selection.focusedStore;
+      if (
+        focused?.cell.x === detail.colIndex &&
+        focused.cell.y === detail.rowIndex &&
+        selection.storesXToType[focused.position.x] === detail.colType &&
+        selection.storesYToType[focused.position.y] === detail.rowType
+      ) {
+        // The focus overlay can scroll before the destination data pane renders.
+        const activeElement = this.getActiveElement();
+        if (activeElement?.closest('revo-grid') === this.revogrid) {
+          this.pendingCellFocus = { event, cell: focused.cell, activeElement };
         }
-        const el = this.revogrid.querySelector(
-          `revogr-data[type="${e.detail.rowType}"][col-type="${e.detail.colType}"] [data-rgrow="${e.detail.rowIndex}"][data-rgcol="${e.detail.colIndex}"]`,
-        );
-        if (el instanceof HTMLElement) {
-          el.focus();
-        }
-      },
+      }
+    });
+
+    this.addEventListener('afterrender', (event) => {
+      const pending = this.pendingCellFocus;
+      const pane = event.target;
+      if (
+        !pending ||
+        !(pane instanceof Element) ||
+        !pane.matches(this.focusPaneSelector(pending.event.detail)) ||
+        !this.isOwnEvent(event)
+      ) {
+        return;
+      }
+
+      const focused = this.providers.selection.focusedStore;
+      const active = this.getActiveElement();
+      const lostRecycledCell =
+        !pending.activeElement.isConnected &&
+        (!active || active === this.revogrid.ownerDocument.body);
+      if (
+        pending.event.defaultPrevented ||
+        !focused ||
+        focused.cell !== pending.cell ||
+        focused.entity.store.get('edit') ||
+        (active !== pending.activeElement && !lostRecycledCell)
+      ) {
+        this.pendingCellFocus = undefined;
+        return;
+      }
+
+      const target = this.findFocusTarget(pane, pending.event.detail);
+      if (target) {
+        this.pendingCellFocus = undefined;
+        // The overlay already positioned the viewport; don't scroll the page.
+        target.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  private focusPaneSelector({ rowType, colType }: FocusAfterRenderEvent) {
+    return `revogr-data[type="${rowType}"][col-type="${colType}"]`;
+  }
+
+  private findFocusTarget(
+    pane: Element,
+    { rowIndex, colIndex }: FocusAfterRenderEvent,
+  ) {
+    const target = pane.querySelector(
+      `[data-rgrow="${rowIndex}"][data-rgcol="${colIndex}"]`,
     );
+    return target instanceof HTMLElement &&
+      target.closest('revo-grid') === this.revogrid
+      ? target
+      : null;
+  }
+
+  private getActiveElement() {
+    const root = this.revogrid.getRootNode();
+    return root instanceof ShadowRoot
+      ? root.activeElement
+      : this.revogrid.ownerDocument.activeElement;
   }
 
   private isOwnEvent(event: Event): boolean {
@@ -222,6 +310,7 @@ export class WCAGPlugin extends BasePlugin {
   }
 
   destroy() {
+    this.pendingCellFocus = undefined;
     WCAGPlugin.active.delete(this.revogrid);
     this.ownership.destroy();
     this.unsubscribe.forEach((unsubscribe) => unsubscribe());
