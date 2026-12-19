@@ -44,6 +44,10 @@ import type {
 import type { Observable } from '../../utils';
 import type { RowGroupingProps } from '../../plugins';
 
+// Templates can depend on any pane, including pinned rows with separate stores.
+// Invalidate all panes of this grid without scheduling an extra render.
+const redrawTokens = new WeakMap<object, symbol>();
+
 /**
  * This component is responsible for rendering data
  * Rows, columns, groups and cells
@@ -142,6 +146,7 @@ export class RevogrData {
     row: number; // virtual
     col: number; // virtual
   }) {
+    this.invalidateRowReuse();
     // Stencil tweak to update cell content
     const cells = this.renderedRows.get(e.row)?.$children$;
     const indexedCell = cells?.[e.col];
@@ -156,25 +161,36 @@ export class RevogrData {
       // Replacing innerHTML detaches the old VNode children. Stencil compares
       // keys with ===, so NaN forces a rebuild even for user-supplied keys.
       cell.$key$ = Number.NaN;
+      this.previousViewport = undefined;
     }
   }
 
   @Element() element!: Element;
   @State() providers: Providers;
+  private grid?: HTMLRevoGridElement;
+  private renderJobs: Promise<unknown>[] = [];
   private columnService: ColumnService;
   private rowHighlightPlugin: RowHighlightPlugin;
   /**
    * Rendered rows - virtual index vs vnode
    */
   private renderedRows = new Map<number, VNode>();
-  private rangeUnsubscribe: (() => void) | undefined;
+  private readonly rowsWithCustomLayout = new WeakSet<VNode>();
+  private previousViewport?: {
+    rows: VirtualPositionItem[];
+    start: number;
+    inputs: unknown[];
+  };
+  private unsubscribeStores?: () => void;
 
-  @Watch('dataStore') onDataStoreChange() {
-    this.onStoreChange();
+  private invalidateRowReuse() {
+    redrawTokens.set(this.grid ?? this.dataStore, Symbol());
   }
-  @Watch('colData') onColDataChange() {
-    this.onStoreChange();
-  }
+
+  @Watch('dataStore')
+  @Watch('colData')
+  @Watch('dimensionRow')
+  @Watch('viewportCol')
   onStoreChange() {
     this.columnService?.destroy();
     this.columnService = new ColumnService(this.dataStore, this.colData);
@@ -190,22 +206,45 @@ export class RevogrData {
       selection: this.rowSelectionStore,
     };
 
-    this.rangeUnsubscribe?.();
-    this.rangeUnsubscribe = this.rowSelectionStore.onChange(
+    this.unsubscribeStores?.();
+    // Templates can read metadata such as column groups. Even a same-reference
+    // forceUpdate can change the output of a template in another pane.
+    const onDataChange = () => this.invalidateRowReuse();
+    const stopRows = this.dataStore.on('set', onDataChange);
+    const stopColumns = this.colData.on('set', onDataChange);
+    // Templates can read offscreen sizes even when visible slots stay intact.
+    const stopDimensions = this.dimensionRow.on('set', onDataChange);
+    // A resize can change clientSize without replacing the column window.
+    const stopViewport = this.viewportCol.on('set', () => {
+      this.previousViewport = undefined;
+    });
+    const stopRange = this.rowSelectionStore.onChange(
       'range',
-      (e: RangeArea) =>
-        this.rowHighlightPlugin.selectionChange(e, this.renderedRows),
+      (e: RangeArea) => {
+        this.previousViewport = undefined;
+        this.rowHighlightPlugin.selectionChange(e, this.renderedRows);
+      },
     );
+    this.unsubscribeStores = () => {
+      stopRows();
+      stopColumns();
+      stopDimensions();
+      stopViewport();
+      stopRange();
+    };
   }
 
   connectedCallback() {
+    this.grid = this.element.closest('revo-grid') ?? undefined;
     this.rowHighlightPlugin = new RowHighlightPlugin();
     this.onStoreChange();
   }
 
   disconnectedCallback() {
+    this.grid = undefined;
     this.columnService?.destroy();
-    this.rangeUnsubscribe?.();
+    this.unsubscribeStores?.();
+    this.unsubscribeStores = undefined;
   }
 
   async componentWillRender() {
@@ -213,9 +252,10 @@ export class RevogrData {
       rowType: this.type,
       colType: this.colType as DimensionCols,
     });
-    return Promise.all(
-      this.jobsBeforeRender.map((p) => (typeof p === 'function' ? p() : p)),
+    this.renderJobs = this.jobsBeforeRender.map((job) =>
+      typeof job === 'function' ? job() : job,
     );
+    return Promise.all(this.renderJobs);
   }
 
   componentDidRender() {
@@ -223,6 +263,9 @@ export class RevogrData {
   }
 
   render() {
+    const previousRows = this.renderedRows;
+    const previous = this.previousViewport;
+    this.previousViewport = undefined;
     this.renderedRows = new Map();
     const columnsData = this.columnService.columns;
     if (!columnsData.length) {
@@ -243,7 +286,57 @@ export class RevogrData {
     const groupDepth = this.columnService.hasGrouping ? depth : 0;
     const rowRenderOffset = this.viewportRow.get('renderOffset') || 0;
     const colRenderOffset = this.viewportCol.get('renderOffset') || 0;
-    for (let rgRow of rows) {
+    // A vertical rotation replaces only the recycled slots. A refresh with
+    // the same viewport must still run every template and render hook.
+    const start = this.viewportRow.get('start');
+    const inputs = [
+      cols,
+      rowRenderOffset,
+      colRenderOffset,
+      redrawTokens.get(this.grid ?? this.dataStore),
+      this.dataStore.get('source'),
+      this.dataStore.get('items'),
+      this.colData.get('source'),
+      this.colData.get('items'),
+      this.providers,
+      this.additionalData,
+      this.rowClass,
+      this.readonly,
+      this.range,
+      this.type,
+      this.colType,
+      this.dimensionRow,
+      this.rowSelectionStore,
+      ...this.jobsBeforeRender,
+    ];
+    // One-shot promises have settled by render. Recurring callbacks and jobs
+    // added while waiting must still take the full render path.
+    const reusable =
+      !depth &&
+      this.jobsBeforeRender.every((job, i) => job === this.renderJobs[i]);
+    const retained =
+      reusable &&
+      previous &&
+      previous.start !== start &&
+      previous.inputs.length === inputs.length &&
+      previous.inputs.every((value, i) => value === inputs[i])
+        ? previous.rows
+        : undefined;
+    if (reusable) {
+      this.previousViewport = { rows, start, inputs };
+    }
+    for (const [slot, rgRow] of rows.entries()) {
+      if (retained?.[slot] === rgRow) {
+        const row = previousRows.get(rgRow.itemIndex);
+        // A spanning cell can move between hidden and visible when its row
+        // becomes or stops being the first rendered row.
+        const atBoundary = slot === start || slot === previous?.start;
+        if (row && !(atBoundary && this.rowsWithCustomLayout.has(row))) {
+          rowsEls.push(row);
+          this.renderedRows.set(rgRow.itemIndex, row);
+          continue;
+        }
+      }
       const dataItem = getSourceItem(this.dataStore, rgRow.itemIndex);
 
       // #region Grouping
@@ -271,6 +364,7 @@ export class RevogrData {
       // #endregion
       const cells: (VNode | string | void)[] = [];
 
+      let customLayout = false;
       // #region Cells
       for (let rgCol of cols) {
         const smodel: CellTemplateProp = {
@@ -283,6 +377,7 @@ export class RevogrData {
 
         // if event was prevented
         if (cellEvent.defaultPrevented) {
+          customLayout = true;
           continue;
         }
 
@@ -290,6 +385,7 @@ export class RevogrData {
           detail: { column: columnProps, row: rowProps, model: schemaModel },
         } = cellEvent;
 
+        customLayout ||= rowProps !== rgRow;
         const defaultProps: CellProps = {
           [DATA_COL]: columnProps.itemIndex,
           [DATA_ROW]: rowProps.itemIndex,
@@ -347,6 +443,9 @@ export class RevogrData {
           {cells}
         </RowRenderer>
       );
+      if (customLayout) {
+        this.rowsWithCustomLayout.add(row);
+      }
       this.triggerBeforeRowRender(row, rgRow, dataItem);
       rowsEls.push(row);
       this.renderedRows.set(rgRow.itemIndex, row);

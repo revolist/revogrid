@@ -414,11 +414,9 @@ export function setItemSizes(
   }
   // loop through array from initial item after recombination
   while (i < count) {
-    const item = items[start];
-    item.start = pos;
-    item.size = size;
-    item.end = item.start + size;
-    pos = item.end;
+    // The renderer uses slot identity to recognize unchanged geometry.
+    items[start] = { ...items[start], start: pos, size, end: pos + size };
+    pos += size;
     // loop by start index
     start++;
     i++;
