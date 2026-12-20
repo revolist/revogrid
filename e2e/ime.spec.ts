@@ -4,6 +4,7 @@ import {
   dataCell,
   dispatchClipboardEvent,
   getCopiedText,
+  getFocused,
   mountGrid,
   setCellsFocus,
 } from './helpers';
@@ -206,6 +207,54 @@ test('IME editor uses beforeeditrender positioning while prepared', async ({
   await page.keyboard.type('New');
   await expect(editor).toHaveCSS('left', '100px');
   await expect(editor.locator('input')).toHaveValue('New');
+});
+
+test('IME editor accepts input after beforeeditrender redirects focus', async ({
+  page,
+}) => {
+  await readyGrid(page);
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const selection = (await grid.getProviders())!.selection;
+    const destination = { x: 0, y: 0 };
+    grid.addEventListener(
+      'beforeeditrender',
+      () => {
+        selection.focusByCell(
+          selection.focusedStore!.position,
+          destination,
+          destination,
+        );
+      },
+      { once: true },
+    );
+  });
+
+  await setCellsFocus(page, { x: 0, y: 1 });
+  await expect
+    .poll(() => getFocused(page))
+    .toMatchObject({
+      cell: { x: 0, y: 0 },
+    });
+
+  // Render the editor at the redirected position after the hook completes.
+  await page.locator('revo-grid').evaluate((grid: HTMLRevoGridElement) => {
+    grid.additionalData = {};
+  });
+  await page.waitForChanges();
+  const editor = page.locator('revogr-edit');
+  await expect
+    .poll(() =>
+      editor.evaluate((element: HTMLRevogrEditElement) => element.editCell?.y),
+    )
+    .toBe(0);
+  const input = editor.locator('input');
+  await input.focus();
+  await page.keyboard.type('New');
+  await expect(input).toHaveValue('New');
+  await input.press('Enter');
+  await expect(dataCell(page, 0, 0)).toHaveText('New');
+  await expect(dataCell(page, 1, 0)).toHaveText('Next');
 });
 
 test('IME fast edit keeps clipboard and clear actions on the selected cell', async ({

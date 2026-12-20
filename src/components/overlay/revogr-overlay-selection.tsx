@@ -541,6 +541,10 @@ export class OverlaySelection {
     if (!activeEdit && !ready) {
       return null;
     }
+    // Resolve the request before beforeeditrender can redirect focus.
+    const requestEdit = ready
+      ? (this.preparedEditRequest ??= () => this.doEdit('', editCell))
+      : undefined;
     const editable = {
       ...editCell,
       ...this.columnService.getSaveData(
@@ -568,9 +572,6 @@ export class OverlaySelection {
     const { range, rowDimension, colDimension } = renderEvent.detail;
     const cell = getCell(range, rowDimension, colDimension);
     const styles = styleByCellProps(cell);
-    const requestEdit = ready
-      ? (this.preparedEditRequest ??= () => this.doEdit('', editCell))
-      : undefined;
     return (
       <revogr-edit
         key={editor?.prepareOnFocus ? `${editCell.x}:${editCell.y}` : undefined}
