@@ -23,10 +23,8 @@ import { RowHighlightPlugin } from './row-highlight.plugin';
 import { convertVNodeToHTML } from '../vnode/vnode.utils';
 import { CellRenderer } from './cell-renderer';
 import { CELL_REDRAW, type CellVNode } from './cell-redraw';
-import type { RenderedCellLookup } from './rendered-cell-lookup';
 import type {
   AllDimensionType,
-  Cell,
   CellTemplateProp,
   DimensionCols,
   DimensionRows,
@@ -77,9 +75,6 @@ export class RevogrData {
   /** Stores */
   /** Selection, range, focus for row selection */
   @Prop() rowSelectionStore!: Observable<SelectionStoreState>;
-
-  /** @internal Cell lookup shared with this pane's selection overlay. */
-  @Prop() renderedCellLookup?: RenderedCellLookup;
   /** Viewport Y */
   @Prop() viewportRow!: Observable<ViewportState>;
   /** Viewport X */
@@ -147,8 +142,14 @@ export class RevogrData {
     row: number; // virtual
     col: number; // virtual
   }) {
-    const cell = this.getRenderedCellVNode(e.row, e.col);
-    const redraw = cell?.[CELL_REDRAW];
+    // Stencil tweak to update cell content
+    const cells = this.renderedRows.get(e.row)?.$children$;
+    const indexedCell = cells?.[e.col];
+    const cell =
+      indexedCell?.$attrs$?.[DATA_COL] === e.col
+        ? indexedCell
+        : cells?.find((child) => child.$attrs$?.[DATA_COL] === e.col);
+    const redraw = (cell as CellVNode | undefined)?.[CELL_REDRAW];
     if (cell && redraw) {
       const children = await convertVNodeToHTML(this.element, redraw);
       cell.$elm$.innerHTML = children.html;
@@ -156,27 +157,6 @@ export class RevogrData {
       // keys with ===, so NaN forces a rebuild even for user-supplied keys.
       cell.$key$ = Number.NaN;
     }
-  }
-
-  private readonly getRenderedCell = ({
-    x,
-    y,
-  }: Cell): HTMLElement | undefined => {
-    const element = this.getRenderedCellVNode(y, x)?.$elm$;
-    return element instanceof HTMLElement && this.element.contains(element)
-      ? element
-      : undefined;
-  };
-
-  private getRenderedCellVNode(
-    row: number,
-    col: number,
-  ): CellVNode | undefined {
-    const cells = this.renderedRows.get(row)?.$children$;
-    const indexedCell = cells?.[col];
-    return indexedCell?.$attrs$?.[DATA_COL] === col
-      ? indexedCell
-      : cells?.find((cell) => cell.$attrs$?.[DATA_COL] === col);
   }
 
   @Element() element!: Element;
@@ -188,25 +168,6 @@ export class RevogrData {
    */
   private renderedRows = new Map<number, VNode>();
   private rangeUnsubscribe: (() => void) | undefined;
-  private attachedCellLookup?: RenderedCellLookup;
-
-  @Watch('renderedCellLookup')
-  onRenderedCellLookupChange() {
-    this.detachCellLookup();
-    const lookup = this.renderedCellLookup;
-    if (lookup && this.element.isConnected) {
-      this.attachedCellLookup = lookup;
-      lookup.getCell = this.getRenderedCell;
-    }
-  }
-
-  private detachCellLookup() {
-    const lookup = this.attachedCellLookup;
-    if (lookup?.getCell === this.getRenderedCell) {
-      lookup.getCell = undefined;
-    }
-    this.attachedCellLookup = undefined;
-  }
 
   @Watch('dataStore') onDataStoreChange() {
     this.onStoreChange();
@@ -240,13 +201,11 @@ export class RevogrData {
   connectedCallback() {
     this.rowHighlightPlugin = new RowHighlightPlugin();
     this.onStoreChange();
-    this.onRenderedCellLookupChange();
   }
 
   disconnectedCallback() {
     this.columnService?.destroy();
     this.rangeUnsubscribe?.();
-    this.detachCellLookup();
   }
 
   async componentWillRender() {

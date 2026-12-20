@@ -1,11 +1,11 @@
 import type { Cell, SelectionStoreState } from '@type';
 import type { Observable } from '../../utils';
-import type { RenderedCellLookup } from '../data/rendered-cell-lookup';
+import { DATA_COL, DATA_ROW } from '../../utils/consts';
+import { DATA_SLOT } from '../revoGrid/viewport.helpers';
 
 interface FocusContext {
   element: HTMLElement;
   selectionStore: Observable<SelectionStoreState>;
-  renderedCellLookup?: RenderedCellLookup;
 }
 
 interface PendingFocus {
@@ -60,7 +60,7 @@ export class EditCancelFocus {
     this.clear();
 
     const { editor, selectionStore, cell, focus, range } = pending;
-    const { element, renderedCellLookup } = context;
+    const { element } = context;
     const document = element.ownerDocument;
     if (
       element.isConnected &&
@@ -71,7 +71,17 @@ export class EditCancelFocus {
       selectionStore.get('range') === range &&
       document.activeElement === document.body
     ) {
-      renderedCellLookup?.getCell?.(cell)?.focus({ preventScroll: true });
+      const target = element.querySelector<HTMLElement>(
+        `:scope > revogr-data[slot="${DATA_SLOT}"] > [${DATA_ROW}="${cell.y}"] > [${DATA_COL}="${cell.x}"]`,
+      );
+      if (!target) {
+        return;
+      }
+      // Allow programmatic focus even when the accessibility plugin is disabled.
+      if (!target.hasAttribute('tabindex')) {
+        target.tabIndex = -1;
+      }
+      target.focus({ preventScroll: true });
     }
   }
 }

@@ -50,6 +50,27 @@ test.describe('editing', () => {
     await expect(dataCell(page, 1, 2)).toBeFocused();
   });
 
+  test('restores Escape focus when accessibility is disabled', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      accessible: false,
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+
+    const cell = dataCell(page, 0, 0);
+    await expect(cell).toHaveText('Alice');
+    expect(await cell.getAttribute('tabindex')).toBeNull();
+
+    await cancelEditCellValue(page, 0, 'name', 'Discarded');
+
+    await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
+    await expect(cell).toHaveText('Alice');
+    await expect(cell).toBeFocused();
+    await expect(cell).toHaveAttribute('tabindex', '-1');
+  });
+
   test('restores Escape focus to the edited pinned pane without reselecting', async ({
     page,
   }) => {

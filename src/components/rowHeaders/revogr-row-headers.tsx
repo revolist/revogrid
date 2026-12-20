@@ -115,7 +115,6 @@ export class RevogrRowHeaders {
       dataViews.push(
         <revogr-data
           {...data}
-          renderedCellLookup={undefined}
           {...this.treegridOwnership?.rowGroupProps(
             'rowHeaders',
             data.type,

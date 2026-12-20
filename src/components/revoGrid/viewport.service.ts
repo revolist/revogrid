@@ -40,7 +40,6 @@ import type {
   ViewSettingSizeProp,
 } from '@type';
 import { Observable } from '../../utils';
-import type { RenderedCellLookup } from '../data/rendered-cell-lookup';
 
 export type ResizeDetails = { [index: number]: ColumnRegular };
 type Config = {
@@ -111,22 +110,16 @@ function gatherColumnData(data: ViewportColumn) {
   };
 }
 
-type DataPane = ViewportData & { renderedCellLookup: RenderedCellLookup };
-type ColumnViewport = Omit<ViewportProps, 'dataPorts'> & {
-  dataPorts: DataPane[];
-};
-
 export default class ViewportService {
-  readonly columns: ColumnViewport[];
+  readonly columns: ViewportProps[];
   constructor(
     private config: Config,
     contentHeight: number,
-    previousColumns: ColumnViewport[] = [],
   ) {
     // ----------- Handle columns ----------- //
 
     // Transform data from stores and apply it to different components
-    const columns: ColumnViewport[] = [];
+    const columns: ViewportProps[] = [];
     let x = 0; // we increase x only if column present
     columnTypes.forEach((val) => {
       const colStore = config.columnProvider.stores[val].store;
@@ -198,10 +191,7 @@ export default class ViewportService {
       const columnSelectionStore = this.registerCol(colData.position.x, val);
 
       // render per each column data collections vertically
-      const previousPanes = previousColumns.find(
-        ({ type }) => type === val,
-      )?.dataPorts;
-      const dataPorts = this.dataViewPort(column).reduce<DataPane[]>(
+      const dataPorts = this.dataViewPort(column).reduce<ViewportData[]>(
         (r, rgRow) => {
           // register selection store for Segment
           const segmentSelection = this.registerSegment(
@@ -214,18 +204,11 @@ export default class ViewportService {
             rgRow.position.y,
             rgRow.type,
           );
-          // A render rebuilds the viewport descriptors, not necessarily the panes.
-          const previousPane = previousPanes?.find(
-            (pane) =>
-              pane.type === rgRow.type &&
-              pane.selectionStore === segmentSelection.store,
-          );
-          const rowDef: DataPane = {
+          const rowDef: ViewportData = {
             colType: val,
             ...rgRow,
             rowSelectionStore,
             selectionStore: segmentSelection.store,
-            renderedCellLookup: previousPane?.renderedCellLookup ?? {},
             onSetrange: (e) => {
               segmentSelection.setRangeArea(e.detail);
             },

@@ -19,7 +19,6 @@ import { DataInput } from "./plugins/export/types";
 import { Observable } from "./utils";
 import { DimensionStore, DSourceState, Groups } from "./store/index";
 import { FunctionalPlugin } from "./plugins/define.plugin";
-import { RenderedCellLookup } from "./components/data/rendered-cell-lookup";
 import { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 import { ResizeProps } from "./components/header/resizable.directive";
 import { HeaderRenderProps } from "./components/header/header-renderer";
@@ -40,7 +39,6 @@ export { DataInput } from "./plugins/export/types";
 export { Observable } from "./utils";
 export { DimensionStore, DSourceState, Groups } from "./store/index";
 export { FunctionalPlugin } from "./plugins/define.plugin";
-export { RenderedCellLookup } from "./components/data/rendered-cell-lookup";
 export { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 export { ResizeProps } from "./components/header/resizable.directive";
 export { HeaderRenderProps } from "./components/header/header-renderer";
@@ -433,7 +431,6 @@ export namespace Components {
           * Readonly mode
          */
         "readonly": boolean;
-        "renderedCellLookup"?: RenderedCellLookup;
         /**
           * Defines property from which to read row class
          */
@@ -733,7 +730,6 @@ export namespace Components {
           * Readonly mode.
          */
         "readonly": boolean;
-        "renderedCellLookup"?: RenderedCellLookup;
         /**
           * Selection, range, focus.
          */
@@ -1985,7 +1981,6 @@ declare namespace LocalJSX {
           * Readonly mode
          */
         "readonly"?: boolean;
-        "renderedCellLookup"?: RenderedCellLookup;
         /**
           * Defines property from which to read row class
          */
@@ -2450,7 +2445,6 @@ declare namespace LocalJSX {
           * Readonly mode.
          */
         "readonly"?: boolean;
-        "renderedCellLookup"?: RenderedCellLookup;
         /**
           * Selection, range, focus.
          */

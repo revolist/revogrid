@@ -11,7 +11,6 @@ import {
   Watch,
 } from '@stencil/core';
 import ColumnService, { getCellEditor } from '../data/column.service';
-import type { RenderedCellLookup } from '../data/rendered-cell-lookup';
 import { codesLetter } from '../../utils/key.codes';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
 import { type DSourceState, getRange, isRangeSingleCell } from '@store';
@@ -93,9 +92,6 @@ export class OverlaySelection {
   /** Stores */
   /** Selection, range, focus. */
   @Prop() selectionStore!: Observable<SelectionStoreState>;
-
-  /** @internal Cell lookup for this pane only. */
-  @Prop() renderedCellLookup?: RenderedCellLookup;
   /** Dimension settings Y. */
   @Prop() dimensionRow: Observable<DimensionSettingsState>;
   /** Dimension settings X. */
