@@ -308,6 +308,7 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
+  private restoreFocusAfterEdit?: () => void;
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -495,6 +496,7 @@ export class OverlaySelection {
   }
 
   disconnectedCallback() {
+    this.restoreFocusAfterEdit = undefined;
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -507,6 +509,12 @@ export class OverlaySelection {
     if (!editCell) {
       await this.revogrEdit?.beforeDisconnect?.();
     }
+  }
+
+  componentDidRender() {
+    const restoreFocus = this.restoreFocusAfterEdit;
+    this.restoreFocusAfterEdit = undefined;
+    restoreFocus?.();
   }
 
   private renderRange(range: RangeArea) {
@@ -851,24 +859,27 @@ export class OverlaySelection {
     ) {
       return;
     }
-    await this.closeEdit();
+    if (edit && editor?.contains(previousActive)) {
+      // Moving focus before teardown can trigger a custom editor's blur-save.
+      this.restoreFocusAfterEdit = () => {
+        if (
+          editor.isConnected ||
+          this.selectionStore !== selectionStore ||
+          selectionStore.get('edit') ||
+          selectionStore.get('focus') !== focus ||
+          document.activeElement !== document.body
+        ) {
+          return;
+        }
 
-    // Escape returns keyboard focus without resetting grid selection. Do not
-    // take focus back from a control an application focused while closing.
-    const active = focusRoot.activeElement;
-    if (
-      edit &&
-      editor?.contains(previousActive) &&
-      !selectionStore.get('edit') &&
-      selectionStore.get('focus') === focus &&
-      (active === previousActive || active === document.body || !active)
-    ) {
-      this.element
-        .querySelector<HTMLElement>(
-          `:scope > revogr-data > [${DATA_ROW}="${edit.y}"] > [${DATA_COL}="${edit.x}"]`,
-        )
-        ?.focus({ preventScroll: true });
+        this.element
+          .querySelector<HTMLElement>(
+            `:scope > revogr-data > [${DATA_ROW}="${edit.y}"] > [${DATA_COL}="${edit.x}"]`,
+          )
+          ?.focus({ preventScroll: true });
+      };
     }
+    await this.closeEdit();
   }
 
   /**

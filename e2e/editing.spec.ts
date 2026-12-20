@@ -72,6 +72,86 @@ test.describe('editing', () => {
     await expect(outsideInput).toBeFocused();
   });
 
+  test('cancels a custom editor that saves when focus moves to another control', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name', editor: 'saveOnBlur' }]),
+      source: [{ name: 'Alice' }],
+    });
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      grid.editors = {
+        saveOnBlur: (_column, save) => ({
+          componentDidRender() {
+            if (this.element instanceof HTMLInputElement) {
+              this.element.focus();
+            }
+          },
+          render(h) {
+            return h('input', {
+              onBlur: (event: FocusEvent) => {
+                if (
+                  event.relatedTarget &&
+                  event.target instanceof HTMLInputElement
+                ) {
+                  save(event.target.value, true);
+                }
+              },
+            });
+          },
+        }),
+      };
+    });
+
+    const cell = dataCell(page, 0, 0);
+    await cell.dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Alice');
+    await expect(cell).toBeFocused();
+  });
+
+  test('preserves application focus outside a shadow-hosted grid on Escape', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      const host = document.createElement('div');
+      const outsideInput = document.createElement('input');
+      outsideInput.setAttribute('aria-label', 'Outside input');
+      host.style.height = '100%';
+      grid.after(host);
+      document.body.append(outsideInput);
+      const shadow = host.attachShadow({ mode: 'open' });
+      document
+        .querySelectorAll('style')
+        .forEach((style) => shadow.append(style.cloneNode(true)));
+      shadow.append(grid);
+      grid.applyOnClose = true;
+      grid.addEventListener('canceledit', () => outsideInput.focus(), {
+        once: true,
+      });
+    });
+    await page.waitForChanges();
+
+    await dataCell(page, 0, 0).dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(dataCell(page, 0, 0)).toHaveText('Alice');
+    await expect(page.getByLabel('Outside input')).toBeFocused();
+  });
+
   test('cancels a pending edit when the application replaces its target during beforeedit', async ({
     page,
   }) => {
