@@ -401,6 +401,49 @@ for (const { language, segments } of compositionCases) {
   });
 }
 
+async function cancelInitialImeInput(page: E2EPage) {
+  // Cancel in the same browser task as the first input, before an active
+  // editor render can update the virtual DOM's empty value.
+  await page
+    .locator('revogr-edit input')
+    .evaluate((element: HTMLInputElement) => {
+      element.value = 'Discarded';
+      element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+}
+
+test('IME fast edit keeps the first character after Escape through a prepared render', async ({
+  page,
+}) => {
+  await readyGrid(page);
+  await cancelInitialImeInput(page);
+  const input = page.locator('revogr-edit input');
+  await expect(input).toHaveValue('');
+
+  await input.evaluate((element: HTMLInputElement) => {
+    // Queue a render of the prepared editor before the new active edit renders.
+    element.closest('revogr-edit')!.additionalData = {};
+    element.value = 'S';
+    element.dispatchEvent(
+      new InputEvent('input', { bubbles: true, data: 'S' }),
+    );
+  });
+
+  await expect(page.locator('revogr-edit')).not.toHaveClass(/editor-prepared/);
+  await expect(input).toHaveValue('S');
+  await page.keyboard.type('aved');
+  await input.press('Enter');
+  await expect(dataCell(page, 0, 0)).toHaveText('Saved');
+});
+
 test('IME fast edit autosaves a new session after cancelling the previous one', async ({
   page,
 }) => {
@@ -409,20 +452,7 @@ test('IME fast edit autosaves a new session after cancelling the previous one', 
     document.querySelector('revo-grid')!.applyOnClose = true;
   });
   const input = page.locator('revogr-edit input');
-  // Cancel in the same browser task as the first input, before an active
-  // editor render can update the virtual DOM's empty value.
-  await input.evaluate((element: HTMLInputElement) => {
-    element.value = 'Discarded';
-    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    element.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'Escape',
-        code: 'Escape',
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  });
+  await cancelInitialImeInput(page);
   await expect(input).toHaveValue('');
   await expect(dataCell(page, 0, 0)).toHaveText('Original');
   await page.keyboard.type('Saved after cancellation');

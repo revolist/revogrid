@@ -300,6 +300,7 @@ export class OverlaySelection {
 
   protected columnService: ColumnService;
   private keyboardService: KeyboardService | null = null;
+  private preparedEditRequest?: () => boolean;
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
@@ -390,7 +391,11 @@ export class OverlaySelection {
   @Watch('selectionStore') selectionServiceSet(
     selectionStore: Observable<SelectionStoreState>,
   ) {
-    this.keyboardService?.invalidatePendingChanges();
+    const invalidatePendingEdits = () => {
+      this.preparedEditRequest = undefined;
+      this.keyboardService?.invalidatePendingChanges();
+    };
+    invalidatePendingEdits();
     // clear subscriptions
     this.unsubscribeSelectionStore.forEach((v) => v());
     this.unsubscribeSelectionStore.length = 0;
@@ -431,12 +436,8 @@ export class OverlaySelection {
       selectAll: () => this.selectAll.emit(),
     });
     this.unsubscribeSelectionStore.push(
-      selectionStore.onChange('focus', () =>
-        this.keyboardService?.invalidatePendingChanges(),
-      ),
-      selectionStore.onChange('edit', () =>
-        this.keyboardService?.invalidatePendingChanges(),
-      ),
+      selectionStore.onChange('focus', invalidatePendingEdits),
+      selectionStore.onChange('edit', invalidatePendingEdits),
     );
     this.createAutoFillService();
   }
@@ -567,11 +568,14 @@ export class OverlaySelection {
     const { range, rowDimension, colDimension } = renderEvent.detail;
     const cell = getCell(range, rowDimension, colDimension);
     const styles = styleByCellProps(cell);
+    const requestEdit = ready
+      ? (this.preparedEditRequest ??= () => this.doEdit('', editCell))
+      : undefined;
     return (
       <revogr-edit
         key={editor?.prepareOnFocus ? `${editCell.x}:${editCell.y}` : undefined}
         style={styles}
-        requestEdit={ready ? () => this.doEdit('', editCell) : undefined}
+        requestEdit={requestEdit}
         ref={(el) => (this.revogrEdit = el)}
         additionalData={this.additionalData}
         editCell={editable}
