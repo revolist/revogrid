@@ -129,15 +129,9 @@ export class RevogrScrollVirtual {
       },
     });
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => {
-        if (this.resizeFrame !== undefined) return;
-        // Scrollbar thickness can resize the observed element or viewport.
-        // Leave the current observer delivery before writing layout.
-        this.resizeFrame = requestAnimationFrame(() => {
-          this.resizeFrame = undefined;
-          this.updateScrollSize();
-        });
-      });
+      this.resizeObserver = new ResizeObserver(() =>
+        this.updateScrollSize(true),
+      );
       this.resizeObserver.observe(this.element);
     }
     let sizeSyncQueued = false;
@@ -159,10 +153,7 @@ export class RevogrScrollVirtual {
     this.stopSizeSync = undefined;
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
-    if (this.resizeFrame !== undefined) {
-      cancelAnimationFrame(this.resizeFrame);
-      this.resizeFrame = undefined;
-    }
+    this.cancelScrollbarResize();
     this.observedViewportElements = [];
     this.overlayDrag = undefined;
     this.autohideScrollPlugin.clear();
@@ -235,11 +226,9 @@ export class RevogrScrollVirtual {
     this.updateScrollSize();
   }
 
-  private updateScrollSize() {
+  private updateScrollSize(fromObserver = false) {
     const vertical = this.dimension === 'rgRow';
     const clientSize = vertical ? 'clientHeight' : 'clientWidth';
-    const scrollExtent = vertical ? 'scrollHeight' : 'scrollWidth';
-    const minSize = vertical ? 'minWidth' : 'minHeight';
     // A host resize can happen before Stencil renders new dimension props. Sync
     // the spacer before paint as well as after render, rather than adding a frame
     // of overflow while waiting for another component update.
@@ -248,10 +237,12 @@ export class RevogrScrollVirtual {
       const property = vertical ? 'height' : 'width';
       content.style[property] = this.getSpacerSize();
     }
-    const hasScroll = this.element[scrollExtent] > this.element[clientSize];
-    const scrollSize = hasScroll ? this.scrollSize : 0;
-    this.element.style[minSize] = scrollSize ? `${scrollSize}px` : '';
-    this.autohideScrollPlugin.setScrollSize(scrollSize, hasScroll);
+    if (fromObserver) {
+      this.queueScrollbarResize();
+    } else {
+      this.cancelScrollbarResize();
+      this.updateScrollbarThickness(vertical);
+    }
     this.localScrollService.setParams(
       {
         contentSize: this.contentSize,
@@ -260,6 +251,33 @@ export class RevogrScrollVirtual {
       },
       this.dimension,
     );
+  }
+
+  private queueScrollbarResize() {
+    if (this.resizeFrame !== undefined) return;
+    // Keep the spacer current during delivery. Changing the scrollbar's
+    // thickness can resize an observed box, so defer that write only.
+    this.resizeFrame = requestAnimationFrame(() => {
+      this.resizeFrame = undefined;
+      this.updateScrollSize();
+    });
+  }
+
+  private cancelScrollbarResize() {
+    if (this.resizeFrame === undefined) return;
+    cancelAnimationFrame(this.resizeFrame);
+    this.resizeFrame = undefined;
+  }
+
+  private updateScrollbarThickness(vertical: boolean) {
+    const { element } = this;
+    const minSize = vertical ? 'minWidth' : 'minHeight';
+    const hasScroll = vertical
+      ? element.scrollHeight > element.clientHeight
+      : element.scrollWidth > element.clientWidth;
+    const scrollSize = hasScroll ? this.scrollSize : 0;
+    element.style[minSize] = scrollSize ? `${scrollSize}px` : '';
+    this.autohideScrollPlugin.setScrollSize(scrollSize, hasScroll);
   }
 
   private getSpacerSize() {
