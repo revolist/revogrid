@@ -23,6 +23,7 @@ import {
 } from './selection.utils';
 import { isEditInput } from '../editors/edit.utils';
 import { KeyboardService } from './keyboard.service';
+import { EditCancelFocus } from './edit-cancel-focus';
 import { AutoFillService } from './autofill.service';
 import { getRangeFillClipboardData } from './clipboard.utils';
 import { verifyTouchTarget } from '../../utils/events';
@@ -303,6 +304,7 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
+  private readonly editCancelFocus = new EditCancelFocus();
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -410,10 +412,10 @@ export class OverlaySelection {
         }
       },
       change: (val) => this.doEdit(val),
-      cancel: async () => {
-        await this.revogrEdit?.cancelChanges();
-        this.closeEdit();
-      },
+      cancel: () =>
+        void this.editCancelFocus.cancel(this, this.revogrEdit, () =>
+          this.closeEdit(),
+        ),
       appendEditValue: (value) => {
         if (!this.revogrEdit) {
           return false;
@@ -493,6 +495,7 @@ export class OverlaySelection {
   }
 
   disconnectedCallback() {
+    this.editCancelFocus.clear();
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -505,6 +508,10 @@ export class OverlaySelection {
     if (!editCell) {
       await this.revogrEdit?.beforeDisconnect?.();
     }
+  }
+
+  componentDidRender() {
+    this.editCancelFocus.restoreAfterRender(this);
   }
 
   private renderRange(range: RangeArea) {
