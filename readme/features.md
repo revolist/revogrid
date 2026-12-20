@@ -1,3 +1,13 @@
+## AI Agent Skills
+
+Install [RevoGrid skills](https://github.com/revolist/skills) to help your coding agent inspect the project, build a grid, check plugin requirements or plan an upgrade.
+
+```sh
+npx skills add revolist/skills
+```
+
+[Choose a skill](https://rv-grid.com/guide/ai-agents/) · [Connect MCP](https://rv-grid.com/guide/mcp) · [LLM documentation](https://rv-grid.com/guide/ai-agents/llms)
+
 ## Key Features
 
 - **High Performance**: Render 1M+ rows and millions of cells with no hard row limit in the grid. Virtualization keeps the DOM focused on the visible viewport.
@@ -112,7 +122,5 @@
   - [Cell properties](https://rv-grid.com/guide/cell/) (define custom properties for rendered cells).
   - [Cell template](https://rv-grid.com/guide/cell/renderer) (create your own cell views).
   - [Cell editor](https://rv-grid.com/guide/cell/editor) (use predefined or apply your own custom editors and cell types).
-
-- **[AI Agents and MCP](https://rv-grid.com/guide/mcp)**: Connect Codex, Cursor, Claude Code, and VS Code to version-aware RevoGrid docs, examples, migrations, feature availability, and typed API context.
 
 - **Rich API & Additional Improvements**: Explore hundreds of other small customizations and improvements in [RevoGrid](https://rv-grid.com/).
