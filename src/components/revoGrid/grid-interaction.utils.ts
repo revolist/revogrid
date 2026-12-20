@@ -5,13 +5,14 @@ import { GROUP_EXPAND_BTN } from '../../plugins/groupingRow/grouping.const';
 import { isEditInput } from '../editors/edit.utils';
 
 // Pinned overlays may share a clear key only within its owning grid.
-const clearOwners = new WeakMap<KeyboardEvent, Element>();
+// Keep both references weak so a retained event cannot keep a detached grid alive.
+const handledClearEvents = new WeakMap<Element, WeakSet<KeyboardEvent>>();
 
 export function didHandleClear(
   event: KeyboardEvent,
   grid: Element | null,
 ): boolean {
-  return clearOwners.get(event) === grid;
+  return grid !== null && (handledClearEvents.get(grid)?.has(event) ?? false);
 }
 
 export function consumeClearKey(
@@ -19,7 +20,12 @@ export function consumeClearKey(
   grid: Element | null,
 ): void {
   if (grid) {
-    clearOwners.set(event, grid);
+    let events = handledClearEvents.get(grid);
+    if (!events) {
+      events = new WeakSet<KeyboardEvent>();
+      handledClearEvents.set(grid, events);
+    }
+    events.add(event);
   }
   event.preventDefault();
 }
