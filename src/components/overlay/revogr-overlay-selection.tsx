@@ -308,7 +308,12 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
-  private restoreFocusAfterEdit?: () => void;
+  private pendingFocusAfterCancel?: {
+    editor: HTMLRevogrEditElement;
+    selectionStore: Observable<SelectionStoreState>;
+    cell: Cell;
+    focus: SelectionStoreState['focus'];
+  };
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -496,7 +501,7 @@ export class OverlaySelection {
   }
 
   disconnectedCallback() {
-    this.restoreFocusAfterEdit = undefined;
+    this.pendingFocusAfterCancel = undefined;
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -512,9 +517,29 @@ export class OverlaySelection {
   }
 
   componentDidRender() {
-    const restoreFocus = this.restoreFocusAfterEdit;
-    this.restoreFocusAfterEdit = undefined;
-    restoreFocus?.();
+    const pending = this.pendingFocusAfterCancel;
+    if (!pending) {
+      return;
+    }
+    this.pendingFocusAfterCancel = undefined;
+
+    const { editor, selectionStore, cell, focus } = pending;
+    const document = this.element.ownerDocument;
+    if (
+      editor.isConnected ||
+      this.selectionStore !== selectionStore ||
+      selectionStore.get('edit') ||
+      selectionStore.get('focus') !== focus ||
+      document.activeElement !== document.body
+    ) {
+      return;
+    }
+
+    this.element
+      .querySelector<HTMLElement>(
+        `:scope > revogr-data > [${DATA_ROW}="${cell.y}"] > [${DATA_COL}="${cell.x}"]`,
+      )
+      ?.focus({ preventScroll: true });
   }
 
   private renderRange(range: RangeArea) {
@@ -861,22 +886,11 @@ export class OverlaySelection {
     }
     if (edit && editor?.contains(previousActive)) {
       // Moving focus before teardown can trigger a custom editor's blur-save.
-      this.restoreFocusAfterEdit = () => {
-        if (
-          editor.isConnected ||
-          this.selectionStore !== selectionStore ||
-          selectionStore.get('edit') ||
-          selectionStore.get('focus') !== focus ||
-          document.activeElement !== document.body
-        ) {
-          return;
-        }
-
-        this.element
-          .querySelector<HTMLElement>(
-            `:scope > revogr-data > [${DATA_ROW}="${edit.y}"] > [${DATA_COL}="${edit.x}"]`,
-          )
-          ?.focus({ preventScroll: true });
+      this.pendingFocusAfterCancel = {
+        editor,
+        selectionStore,
+        cell: edit,
+        focus,
       };
     }
     await this.closeEdit();
