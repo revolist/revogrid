@@ -23,7 +23,7 @@ import { RowHighlightPlugin } from './row-highlight.plugin';
 import { convertVNodeToHTML } from '../vnode/vnode.utils';
 import { CellRenderer } from './cell-renderer';
 import { CELL_REDRAW, type CellVNode } from './cell-redraw';
-import { registerRenderedCellLookup } from './rendered-cell-lookup';
+import type { RenderedCellLookup } from './rendered-cell-lookup';
 import type {
   AllDimensionType,
   Cell,
@@ -78,8 +78,8 @@ export class RevogrData {
   /** Selection, range, focus for row selection */
   @Prop() rowSelectionStore!: Observable<SelectionStoreState>;
 
-  /** @internal Selection store for this data pane, not the shared row store. */
-  @Prop() cellSelectionStore?: Observable<SelectionStoreState>;
+  /** @internal Cell lookup shared with this pane's selection overlay. */
+  @Prop() renderedCellLookup?: RenderedCellLookup;
   /** Viewport Y */
   @Prop() viewportRow!: Observable<ViewportState>;
   /** Viewport X */
@@ -158,12 +158,15 @@ export class RevogrData {
     }
   }
 
-  private getRenderedCell({ x, y }: Cell): HTMLElement | undefined {
+  private readonly getRenderedCell = ({
+    x,
+    y,
+  }: Cell): HTMLElement | undefined => {
     const element = this.getRenderedCellVNode(y, x)?.$elm$;
     return element instanceof HTMLElement && this.element.contains(element)
       ? element
       : undefined;
-  }
+  };
 
   private getRenderedCellVNode(
     row: number,
@@ -185,18 +188,24 @@ export class RevogrData {
    */
   private renderedRows = new Map<number, VNode>();
   private rangeUnsubscribe: (() => void) | undefined;
-  private unregisterRenderedCells?: () => void;
+  private attachedCellLookup?: RenderedCellLookup;
 
-  @Watch('cellSelectionStore')
-  onCellSelectionStoreChange() {
-    this.unregisterRenderedCells?.();
-    const store = this.cellSelectionStore;
-    this.unregisterRenderedCells =
-      this.element.isConnected && store
-        ? registerRenderedCellLookup(store, (cell) =>
-            this.getRenderedCell(cell),
-          )
-        : undefined;
+  @Watch('renderedCellLookup')
+  onRenderedCellLookupChange() {
+    this.detachCellLookup();
+    const lookup = this.renderedCellLookup;
+    if (lookup && this.element.isConnected) {
+      this.attachedCellLookup = lookup;
+      lookup.getCell = this.getRenderedCell;
+    }
+  }
+
+  private detachCellLookup() {
+    const lookup = this.attachedCellLookup;
+    if (lookup?.getCell === this.getRenderedCell) {
+      lookup.getCell = undefined;
+    }
+    this.attachedCellLookup = undefined;
   }
 
   @Watch('dataStore') onDataStoreChange() {
@@ -231,14 +240,13 @@ export class RevogrData {
   connectedCallback() {
     this.rowHighlightPlugin = new RowHighlightPlugin();
     this.onStoreChange();
-    this.onCellSelectionStoreChange();
+    this.onRenderedCellLookupChange();
   }
 
   disconnectedCallback() {
     this.columnService?.destroy();
     this.rangeUnsubscribe?.();
-    this.unregisterRenderedCells?.();
-    this.unregisterRenderedCells = undefined;
+    this.detachCellLookup();
   }
 
   async componentWillRender() {

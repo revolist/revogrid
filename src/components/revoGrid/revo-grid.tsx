@@ -1940,6 +1940,7 @@ export class RevoGridComponent {
         resize: (c) => this.aftercolumnresize.emit(c),
       },
       contentHeight,
+      this.viewport?.columns,
     );
 
     // #region ViewportSections
@@ -2047,7 +2048,6 @@ export class RevoGridComponent {
               readonly={this.readonly}
               range={this.range}
               rowClass={this.rowClass}
-              cellSelectionStore={data.selectionStore}
               rowSelectionStore={data.rowSelectionStore}
               additionalData={this.additionalData}
               jobsBeforeRender={this.jobsBeforeRender}

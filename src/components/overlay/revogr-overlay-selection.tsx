@@ -11,7 +11,7 @@ import {
   Watch,
 } from '@stencil/core';
 import ColumnService, { getCellEditor } from '../data/column.service';
-import { getRenderedCell } from '../data/rendered-cell-lookup';
+import type { RenderedCellLookup } from '../data/rendered-cell-lookup';
 import { codesLetter } from '../../utils/key.codes';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
 import { type DSourceState, getRange, isRangeSingleCell } from '@store';
@@ -24,6 +24,7 @@ import {
 } from './selection.utils';
 import { isEditInput } from '../editors/edit.utils';
 import { KeyboardService } from './keyboard.service';
+import { EditCancelFocus } from './edit-cancel-focus';
 import { AutoFillService } from './autofill.service';
 import { getRangeFillClipboardData } from './clipboard.utils';
 import { verifyTouchTarget } from '../../utils/events';
@@ -60,14 +61,6 @@ import type {
 
 type CellInteractionEvent = MouseEvent | TouchEvent | KeyboardEvent;
 
-type PendingEditFocus = {
-  editor: HTMLRevogrEditElement;
-  selectionStore: Observable<SelectionStoreState>;
-  cell: Cell;
-  focus: SelectionStoreState['focus'];
-  range: SelectionStoreState['range'];
-};
-
 /**
  * Component for overlaying the grid with the selection.
  */
@@ -100,6 +93,9 @@ export class OverlaySelection {
   /** Stores */
   /** Selection, range, focus. */
   @Prop() selectionStore!: Observable<SelectionStoreState>;
+
+  /** @internal Cell lookup for this pane only. */
+  @Prop() renderedCellLookup?: RenderedCellLookup;
   /** Dimension settings Y. */
   @Prop() dimensionRow: Observable<DimensionSettingsState>;
   /** Dimension settings X. */
@@ -312,7 +308,7 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
-  private pendingFocusAfterCancel?: PendingEditFocus;
+  private readonly editCancelFocus = new EditCancelFocus();
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -420,7 +416,10 @@ export class OverlaySelection {
         }
       },
       change: (val) => this.doEdit(val),
-      cancel: () => void this.cancelEditFromKeyboard(),
+      cancel: () =>
+        void this.editCancelFocus.cancel(this, this.revogrEdit, () =>
+          this.closeEdit(),
+        ),
       appendEditValue: (value) => {
         if (!this.revogrEdit) {
           return false;
@@ -500,7 +499,7 @@ export class OverlaySelection {
   }
 
   disconnectedCallback() {
-    this.pendingFocusAfterCancel = undefined;
+    this.editCancelFocus.clear();
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -516,19 +515,7 @@ export class OverlaySelection {
   }
 
   componentDidRender() {
-    const pending = this.pendingFocusAfterCancel;
-    if (!pending) {
-      return;
-    }
-    this.pendingFocusAfterCancel = undefined;
-
-    if (!this.canRestoreFocusAfterCancel(pending)) {
-      return;
-    }
-
-    getRenderedCell(pending.selectionStore, pending.cell)?.focus({
-      preventScroll: true,
-    });
+    this.editCancelFocus.restoreAfterRender(this);
   }
 
   private renderRange(range: RangeArea) {
@@ -855,54 +842,6 @@ export class OverlaySelection {
       val,
     });
     return !event.defaultPrevented;
-  }
-
-  private canRestoreFocusAfterCancel({
-    editor,
-    selectionStore,
-    focus,
-    range,
-  }: PendingEditFocus) {
-    const document = this.element.ownerDocument;
-    return (
-      this.element.isConnected &&
-      !editor.isConnected &&
-      this.selectionStore === selectionStore &&
-      !selectionStore.get('edit') &&
-      selectionStore.get('focus') === focus &&
-      selectionStore.get('range') === range &&
-      document.activeElement === document.body
-    );
-  }
-
-  private async cancelEditFromKeyboard() {
-    const { revogrEdit: editor, selectionStore } = this;
-    const edit = selectionStore.get('edit');
-    const focus = selectionStore.get('focus');
-    const range = selectionStore.get('range');
-    const root = this.element.getRootNode();
-    const document = this.element.ownerDocument;
-    const focusRoot = root instanceof ShadowRoot ? root : document;
-    const previousActive = focusRoot.activeElement;
-
-    await editor?.cancelChanges();
-    if (
-      this.selectionStore !== selectionStore ||
-      selectionStore.get('edit') !== edit
-    ) {
-      return;
-    }
-    if (edit && editor?.contains(previousActive)) {
-      // Moving focus before teardown can trigger a custom editor's blur-save.
-      this.pendingFocusAfterCancel = {
-        editor,
-        selectionStore,
-        cell: edit,
-        focus,
-        range,
-      };
-    }
-    await this.closeEdit();
   }
 
   /**

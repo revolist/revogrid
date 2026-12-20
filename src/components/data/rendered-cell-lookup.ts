@@ -1,24 +1,6 @@
-import type { Cell, SelectionStoreState } from '@type';
-import type { Observable } from '../../utils';
+import type { Cell } from '@type';
 
-type PaneSelection = Observable<SelectionStoreState>;
-type CellLookup = (cell: Cell) => HTMLElement | undefined;
-
-// Each pinned or main pane has its own selection store and rendered rows.
-const paneLookups = new WeakMap<PaneSelection, CellLookup>();
-
-export function registerRenderedCellLookup(
-  selection: PaneSelection,
-  lookup: CellLookup,
-) {
-  paneLookups.set(selection, lookup);
-  return () => {
-    if (paneLookups.get(selection) === lookup) {
-      paneLookups.delete(selection);
-    }
-  };
-}
-
-export function getRenderedCell(selection: PaneSelection, cell: Cell) {
-  return paneLookups.get(selection)?.(cell);
+/** The data pane supplies the element for a virtual coordinate. */
+export interface RenderedCellLookup {
+  getCell?: (cell: Cell) => HTMLElement | undefined;
 }

@@ -10,6 +10,7 @@ import {
   getSelectedRange,
   mountGrid,
   pinnedCornerCell,
+  pinnedTopCell,
   setCellsFocus,
   type SampleRow,
 } from './helpers';
@@ -85,6 +86,43 @@ test.describe('editing', () => {
     await expect(corner).toBeFocused();
     await expect(main).not.toBeFocused();
     expect(await grid.getAttribute('data-reselected')).toBeNull();
+  });
+
+  test('restores Escape focus after moving a column between panes', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([
+        { prop: 'account', pin: 'colPinStart' },
+        { prop: 'note' },
+      ]),
+      source: [{ account: 'Main account', note: 'Main note' }],
+      pinnedTopSource: [{ account: 'Pinned account', note: 'Pinned note' }],
+      rowHeaders: true,
+    });
+
+    const grid = page.locator(SELECTORS.grid);
+    const corner = pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0);
+    const top = pinnedTopCell(page, 0, 0);
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(corner).toHaveText('Pinned account');
+
+    for (const pin of [undefined, 'colPinStart'] as const) {
+      await grid.evaluate((element: HTMLRevoGridElement, pin) => {
+        element.columns = [{ prop: 'account', pin }, { prop: 'note' }];
+      }, pin);
+      const cell = pin ? corner : top;
+      await expect(cell).toHaveText('Pinned account');
+      await cell.click();
+      await page.keyboard.press('Enter');
+      await expect(editor).toBeFocused();
+      await editor.fill('Discarded');
+
+      await page.keyboard.press('Escape');
+      await expect(editor).toHaveCount(0);
+      await expect(cell).toHaveText('Pinned account');
+      await expect(cell).toBeFocused();
+    }
   });
 
   test('does not restore grid focus after an outside click closes the editor', async ({
