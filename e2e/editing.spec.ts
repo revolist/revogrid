@@ -7,6 +7,7 @@ import {
   callGridMethod,
   dataCell,
   editCellValue,
+  getSelectedRange,
   mountGrid,
   setCellsFocus,
   type SampleRow,
@@ -150,6 +151,42 @@ test.describe('editing', () => {
     await expect(editor).toHaveCount(0);
     await expect(dataCell(page, 0, 0)).toHaveText('Alice');
     await expect(page.getByLabel('Outside input')).toBeFocused();
+  });
+
+  test('preserves a range change during Escape cancellation', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }, { name: 'Ben' }],
+      range: true,
+    });
+
+    const cell = dataCell(page, 0, 0);
+    await cell.dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    const selectedRange = { x: 0, y: 0, x1: 0, y1: 1 };
+    await page
+      .locator(SELECTORS.grid)
+      .evaluate(async (grid: HTMLRevoGridElement, range) => {
+        const { selection } = (await grid.getProviders())!;
+        grid.addEventListener(
+          'canceledit',
+          () => selection.focusedStore!.entity.setRangeArea(range),
+          { once: true },
+        );
+      }, selectedRange);
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Alice');
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject(selectedRange);
+    await expect(page.locator('body')).toBeFocused();
   });
 
   test('cancels a pending edit when the application replaces its target during beforeedit', async ({

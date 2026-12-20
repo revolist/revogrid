@@ -69,6 +69,7 @@ type PendingEditFocus = {
   selectionStore: Observable<SelectionStoreState>;
   cell: Cell;
   focus: SelectionStoreState['focus'];
+  range: SelectionStoreState['range'];
 };
 
 /**
@@ -530,10 +531,9 @@ export class OverlaySelection {
     }
 
     const { cell } = pending;
+    const cellSelector = `:scope > revogr-data > [${DATA_ROW}="${cell.y}"] > [${DATA_COL}="${cell.x}"]`;
     this.element
-      .querySelector<HTMLElement>(
-        `:scope > revogr-data > [${DATA_ROW}="${cell.y}"] > [${DATA_COL}="${cell.x}"]`,
-      )
+      .querySelector<HTMLElement>(cellSelector)
       ?.focus({ preventScroll: true });
   }
 
@@ -867,6 +867,7 @@ export class OverlaySelection {
     editor,
     selectionStore,
     focus,
+    range,
   }: PendingEditFocus) {
     const document = this.element.ownerDocument;
     return (
@@ -874,6 +875,7 @@ export class OverlaySelection {
       this.selectionStore === selectionStore &&
       !selectionStore.get('edit') &&
       selectionStore.get('focus') === focus &&
+      selectionStore.get('range') === range &&
       document.activeElement === document.body
     );
   }
@@ -882,6 +884,7 @@ export class OverlaySelection {
     const { revogrEdit: editor, selectionStore } = this;
     const edit = selectionStore.get('edit');
     const focus = selectionStore.get('focus');
+    const range = selectionStore.get('range');
     const root = this.element.getRootNode();
     const document = this.element.ownerDocument;
     const focusRoot = root instanceof ShadowRoot ? root : document;
@@ -901,6 +904,7 @@ export class OverlaySelection {
         selectionStore,
         cell: edit,
         focus,
+        range,
       };
     }
     await this.closeEdit();
