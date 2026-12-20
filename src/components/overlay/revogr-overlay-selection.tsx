@@ -64,6 +64,13 @@ import type {
 
 type CellInteractionEvent = MouseEvent | TouchEvent | KeyboardEvent;
 
+type PendingEditFocus = {
+  editor: HTMLRevogrEditElement;
+  selectionStore: Observable<SelectionStoreState>;
+  cell: Cell;
+  focus: SelectionStoreState['focus'];
+};
+
 /**
  * Component for overlaying the grid with the selection.
  */
@@ -308,12 +315,7 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
-  private pendingFocusAfterCancel?: {
-    editor: HTMLRevogrEditElement;
-    selectionStore: Observable<SelectionStoreState>;
-    cell: Cell;
-    focus: SelectionStoreState['focus'];
-  };
+  private pendingFocusAfterCancel?: PendingEditFocus;
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -523,18 +525,11 @@ export class OverlaySelection {
     }
     this.pendingFocusAfterCancel = undefined;
 
-    const { editor, selectionStore, cell, focus } = pending;
-    const document = this.element.ownerDocument;
-    if (
-      editor.isConnected ||
-      this.selectionStore !== selectionStore ||
-      selectionStore.get('edit') ||
-      selectionStore.get('focus') !== focus ||
-      document.activeElement !== document.body
-    ) {
+    if (!this.canRestoreFocusAfterCancel(pending)) {
       return;
     }
 
+    const { cell } = pending;
     this.element
       .querySelector<HTMLElement>(
         `:scope > revogr-data > [${DATA_ROW}="${cell.y}"] > [${DATA_COL}="${cell.x}"]`,
@@ -866,6 +861,21 @@ export class OverlaySelection {
       val,
     });
     return !event.defaultPrevented;
+  }
+
+  private canRestoreFocusAfterCancel({
+    editor,
+    selectionStore,
+    focus,
+  }: PendingEditFocus) {
+    const document = this.element.ownerDocument;
+    return (
+      !editor.isConnected &&
+      this.selectionStore === selectionStore &&
+      !selectionStore.get('edit') &&
+      selectionStore.get('focus') === focus &&
+      document.activeElement === document.body
+    );
   }
 
   private async cancelEditFromKeyboard() {
