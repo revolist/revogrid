@@ -14,6 +14,7 @@ import {
   type HeaderRowIndices,
 } from './header-row-indices';
 import { TreegridOwnership } from './treegrid-ownership';
+import { DATA_COL, DATA_ROW } from '../../utils/consts';
 import { getKeyboardNavigationOrigin } from '../../components/overlay/keyboard.service';
 
 const toAriaIndex = (index: number) => `${index + 1}`;
@@ -246,11 +247,14 @@ export class WCAGPlugin extends BasePlugin {
       const focused = selection.focusedStore;
       const ownedOrigin = origin?.cell === focused?.cell ? origin : undefined;
       const active = this.getActiveElement();
-      const activeOwnedByGrid = active?.closest('revo-grid') === this.revogrid;
+      // A preceding queued move may already have focused another data cell.
+      const activeGridCell =
+        active?.matches(`[${DATA_ROW}][${DATA_COL}]`) &&
+        active.closest('revo-grid') === this.revogrid;
       if (
         ownedOrigin &&
         (!ownedOrigin.ownedByGrid ||
-          (!activeOwnedByGrid &&
+          (!activeGridCell &&
             !this.canRestoreCellFocus(ownedOrigin.activeElement)))
       ) {
         return;
@@ -270,7 +274,7 @@ export class WCAGPlugin extends BasePlugin {
         selection.storesYToType[focused.position.y] === detail.rowType
       ) {
         // The focus overlay can scroll before the destination data pane renders.
-        const activeElement = activeOwnedByGrid
+        const activeElement = activeGridCell
           ? active
           : ownedOrigin?.activeElement;
         if (activeElement) {
@@ -354,12 +358,11 @@ export class WCAGPlugin extends BasePlugin {
   }
 
   private canRestoreCellFocus(previous: Element) {
-    const active = this.getActiveElement();
+    const document = this.revogrid.ownerDocument;
     return (
-      active === previous ||
+      this.getActiveElement() === previous ||
       // Virtualization may detach the previous cell while focus is in transit.
-      (!previous.isConnected &&
-        (!active || active === this.revogrid.ownerDocument.body))
+      (!previous.isConnected && document.activeElement === document.body)
     );
   }
 

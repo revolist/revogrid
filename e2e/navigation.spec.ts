@@ -7,6 +7,7 @@ import {
   dataCell,
   expectFocusedCell,
   expectSelectedRange,
+  getFocused,
   getSelectedRange,
   mountGrid,
   setCellsFocus,
@@ -175,6 +176,62 @@ test.describe('navigation', () => {
       await expect(
         page.getByRole('button', { name: 'Outside the grid' }),
       ).toBeFocused();
+    });
+  }
+
+  for (const destination of ['pinned pane', 'same pane'] as const) {
+    test(`preserves application focus handoff during keyboard navigation in a ${destination}`, async ({
+      page,
+    }) => {
+      const crossesPane = destination === 'pinned pane';
+      await page.setContent(`
+        <revo-grid style="display:block;width:440px;height:240px">
+          ${crossesPane ? '' : '<input slot="header" aria-label="Application input">'}
+        </revo-grid>
+        ${crossesPane ? '<input aria-label="Application input">' : ''}
+      `);
+      await page.evaluate(async (outside) => {
+        await customElements.whenDefined('revo-grid');
+        const grid = document.querySelector('revo-grid')!;
+        const input = document.querySelector<HTMLInputElement>(
+          '[aria-label="Application input"]',
+        )!;
+        grid.columns = [{ prop: 'name', name: 'Person' }];
+        grid.source = outside
+          ? [{ name: 'First' }]
+          : [{ name: 'First' }, { name: 'Next' }];
+        grid.pinnedBottomSource = outside ? [{ name: 'Next' }] : [];
+        grid.addEventListener('keydown', function handoffOnArrow(event) {
+          if (event.key === 'ArrowDown') {
+            grid.removeEventListener('keydown', handoffOnArrow);
+            queueMicrotask(() => input.focus());
+          }
+        });
+      }, crossesPane);
+
+      const input = page.getByRole('textbox', { name: 'Application input' });
+      const first = dataCell(page, 0, 0);
+      const next = page.getByRole('gridcell', { name: 'Next', exact: true });
+      await expect(next).toBeVisible();
+      await input.focus();
+      await expect(input).toBeFocused();
+      await first.click();
+      await expect(first).toBeFocused();
+
+      await page.keyboard.press('ArrowDown');
+      await expect
+        .poll(() => getFocused(page))
+        .toMatchObject({
+          cell: { x: 0, y: crossesPane ? 0 : 1 },
+          rowType: crossesPane ? 'rowPinEnd' : 'rgRow',
+        });
+      await page.waitForChanges();
+      await expect(input).toBeFocused();
+
+      await first.click();
+      await expect(first).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(next).toBeFocused();
     });
   }
 

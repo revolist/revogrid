@@ -45,7 +45,7 @@ export type SelectionStoreState = {
   /**
    * Next cell to focus
    */
-  nextFocus: Cell | null;
+  nextFocus: ViewportFocusRequest | null;
 };
 
 // Virtual index of row (y) and column (x)
@@ -101,6 +101,9 @@ export interface Cell {
   x: ColIndex; // Virtual index of column
   y: RowIndex; // Virtual index of row
 }
+/** Cell focus requested in another viewport. */
+export type ViewportFocusRequest = Cell & { originalEvent?: KeyboardEvent };
+
 export type FocusedCells = {
   focus: Cell;
   end: Cell;

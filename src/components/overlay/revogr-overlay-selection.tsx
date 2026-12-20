@@ -30,6 +30,7 @@ import { getCellData, type Observable } from '../../utils';
 
 import type {
   SelectionStoreState,
+  ViewportFocusRequest,
   DimensionSettingsState,
   DataType,
   DimensionRows,
@@ -166,7 +167,7 @@ export class OverlaySelection {
    * Usually when we switch between pinned regions.
    */
   @Event({ eventName: 'beforenextvpfocus', cancelable: true })
-  beforeNextViewportFocus: EventEmitter<Cell>;
+  beforeNextViewportFocus: EventEmitter<ViewportFocusRequest>;
 
   /**
    * Set edit cell.
@@ -395,7 +396,12 @@ export class OverlaySelection {
     this.unsubscribeSelectionStore.forEach((v) => v());
     this.unsubscribeSelectionStore.length = 0;
     this.unsubscribeSelectionStore.push(
-      selectionStore.onChange('nextFocus', (v) => v && this.doFocus(v, v)),
+      selectionStore.onChange('nextFocus', (request) => {
+        if (request) {
+          const { originalEvent, ...cell } = request;
+          this.doFocus(cell, cell, undefined, originalEvent);
+        }
+      }),
     );
 
     this.keyboardService = new KeyboardService({
@@ -403,7 +409,7 @@ export class OverlaySelection {
       range: (r) => !!r && this.triggerRangeEvent(r),
       focus: (f, changes, focusNextViewport, originalEvent) => {
         if (focusNextViewport) {
-          this.beforeNextViewportFocus.emit(f);
+          this.beforeNextViewportFocus.emit({ ...f, originalEvent });
           return false;
         } else {
           return this.doFocus(f, f, changes, originalEvent);
