@@ -402,6 +402,7 @@ export namespace Components {
           * Additional data to pass to renderer Used in plugins such as vue or react to pass root app entity to cells
          */
         "additionalData": any;
+        "cellSelectionStore"?: Observable<SelectionStoreState>;
         /**
           * Column source
          */
@@ -1932,6 +1933,7 @@ declare namespace LocalJSX {
           * Additional data to pass to renderer Used in plugins such as vue or react to pass root app entity to cells
          */
         "additionalData"?: any;
+        "cellSelectionStore"?: Observable<SelectionStoreState>;
         /**
           * Column source
          */

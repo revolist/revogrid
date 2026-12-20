@@ -2047,6 +2047,7 @@ export class RevoGridComponent {
               readonly={this.readonly}
               range={this.range}
               rowClass={this.rowClass}
+              cellSelectionStore={data.selectionStore}
               rowSelectionStore={data.rowSelectionStore}
               additionalData={this.additionalData}
               jobsBeforeRender={this.jobsBeforeRender}

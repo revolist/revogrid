@@ -11,13 +11,9 @@ import {
   Watch,
 } from '@stencil/core';
 import ColumnService, { getCellEditor } from '../data/column.service';
+import { getRenderedCell } from '../data/rendered-cell-lookup';
 import { codesLetter } from '../../utils/key.codes';
-import {
-  DATA_COL,
-  DATA_ROW,
-  MOBILE_CLASS,
-  SELECTION_BORDER_CLASS,
-} from '../../utils/consts';
+import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
 import { type DSourceState, getRange, isRangeSingleCell } from '@store';
 import {
   collectModelsOfRange,
@@ -530,11 +526,9 @@ export class OverlaySelection {
       return;
     }
 
-    const { cell } = pending;
-    const cellSelector = `:scope > revogr-data > [${DATA_ROW}="${cell.y}"] > [${DATA_COL}="${cell.x}"]`;
-    this.element
-      .querySelector<HTMLElement>(cellSelector)
-      ?.focus({ preventScroll: true });
+    getRenderedCell(pending.selectionStore, pending.cell)?.focus({
+      preventScroll: true,
+    });
   }
 
   private renderRange(range: RangeArea) {
@@ -871,6 +865,7 @@ export class OverlaySelection {
   }: PendingEditFocus) {
     const document = this.element.ownerDocument;
     return (
+      this.element.isConnected &&
       !editor.isConnected &&
       this.selectionStore === selectionStore &&
       !selectionStore.get('edit') &&

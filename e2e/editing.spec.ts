@@ -9,6 +9,7 @@ import {
   editCellValue,
   getSelectedRange,
   mountGrid,
+  pinnedCornerCell,
   setCellsFocus,
   type SampleRow,
 } from './helpers';
@@ -46,6 +47,44 @@ test.describe('editing', () => {
 
     await page.keyboard.press('ArrowRight');
     await expect(dataCell(page, 1, 2)).toBeFocused();
+  });
+
+  test('restores Escape focus to the edited pinned pane without reselecting', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([
+        { prop: 'account', pin: 'colPinStart' },
+        { prop: 'note' },
+      ]),
+      source: [{ account: 'Main account', note: 'Main note' }],
+      pinnedTopSource: [{ account: 'Pinned account', note: 'Pinned note' }],
+      rowHeaders: true,
+      range: true,
+    });
+
+    const corner = pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0);
+    const main = dataCell(page, 0, 0);
+    await expect(main).toHaveText('Main note');
+    await corner.click();
+    await page.keyboard.press('Enter');
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    const grid = page.locator(SELECTORS.grid);
+    await grid.evaluate((element) => {
+      element.addEventListener('beforecellfocusinit', () => {
+        element.setAttribute('data-reselected', '');
+      });
+    });
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(corner).toHaveText('Pinned account');
+    await expect(corner).toBeFocused();
+    await expect(main).not.toBeFocused();
+    expect(await grid.getAttribute('data-reselected')).toBeNull();
   });
 
   test('does not restore grid focus after an outside click closes the editor', async ({
