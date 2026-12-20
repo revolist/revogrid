@@ -68,6 +68,7 @@ export class RevogrScrollVirtual {
   private localScrollService: LocalScrollService;
   private localScrollTimer: LocalScrollTimer;
   private resizeObserver?: ResizeObserver;
+  private resizeFrame?: number;
   private observedViewportElements: Element[] = [];
   private overlayDrag?: {
     pointerId: number;
@@ -128,7 +129,15 @@ export class RevogrScrollVirtual {
       },
     });
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.updateScrollSize());
+      this.resizeObserver = new ResizeObserver(() => {
+        if (this.resizeFrame !== undefined) return;
+        // Scrollbar thickness can resize the observed element or viewport.
+        // Leave the current observer delivery before writing layout.
+        this.resizeFrame = requestAnimationFrame(() => {
+          this.resizeFrame = undefined;
+          this.updateScrollSize();
+        });
+      });
       this.resizeObserver.observe(this.element);
     }
     let sizeSyncQueued = false;
@@ -150,6 +159,10 @@ export class RevogrScrollVirtual {
     this.stopSizeSync = undefined;
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
+    if (this.resizeFrame !== undefined) {
+      cancelAnimationFrame(this.resizeFrame);
+      this.resizeFrame = undefined;
+    }
     this.observedViewportElements = [];
     this.overlayDrag = undefined;
     this.autohideScrollPlugin.clear();
