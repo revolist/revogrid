@@ -929,13 +929,15 @@ export class OverlaySelection {
   }
 
   private async focusNext() {
+    const edit = this.selectionStore.get('edit');
     const canFocus = await this.keyboardService?.keyChangeSelection(
       new KeyboardEvent('keydown', {
         code: codesLetter.ARROW_DOWN,
       }),
       this.range,
     );
-    if (!canFocus) {
+    // Navigation may have been superseded by a new edit while queued.
+    if (!canFocus && edit && this.selectionStore.get('edit') === edit) {
       this.closeEdit();
     }
   }
