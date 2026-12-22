@@ -50,6 +50,45 @@ test.describe('editing', () => {
     await expect(dataCell(page, 1, 2)).toBeFocused();
   });
 
+  test('keeps a new editor open when Enter navigation is superseded', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }, { name: 'Ben' }, { name: 'Cora' }],
+    });
+
+    const editor = page.locator(SELECTORS.editInput);
+    await dataCell(page, 0, 0).dblclick();
+    await editor.fill('Alicia');
+    await dataCell(page, 2, 0).evaluate((target) => {
+      const grid = target.closest('revo-grid')!;
+      grid.addEventListener(
+        'afteredit',
+        () => {
+          const { left, top } = target.getBoundingClientRect();
+          const mouse = { bubbles: true, clientX: left + 5, clientY: top + 5 };
+          target.dispatchEvent(new MouseEvent('mousedown', mouse));
+          target.dispatchEvent(new MouseEvent('dblclick', mouse));
+        },
+        { once: true },
+      );
+    });
+
+    await page.clock.install();
+    await editor.press('Enter');
+    // Finish the commit, the pending navigation and its repaint.
+    await page.clock.runFor(150);
+
+    await expect(dataCell(page, 0, 0)).toHaveText('Alicia');
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue('Cora');
+    await editor.fill('Corinne');
+    await editor.press('Enter');
+    await expect(dataCell(page, 2, 0)).toHaveText('Corinne');
+    await expect(editor).toHaveCount(0);
+  });
+
   test('restores Escape focus when accessibility is disabled', async ({
     page,
   }) => {
