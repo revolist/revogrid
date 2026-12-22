@@ -64,6 +64,23 @@ test.describe('export', () => {
     expect((await downloadPromise).suggestedFilename()).toBe('allowed.csv');
   });
 
+  test('uses a default file name when none is provided', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(),
+      source: SAMPLE_ROWS.pair,
+      exporting: true,
+    });
+    const downloadPromise = page.waitForEvent('download');
+    await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      const plugin = (await grid.getPlugins()).find(
+        (plugin) => 'exportFile' in plugin,
+      ) as ExportFilePlugin;
+      await plugin.exportFile();
+    });
+    expect((await downloadPromise).suggestedFilename()).toBe('export.csv');
+  });
+
   test('exports the visible grid data as csv', async ({ page }) => {
     await mountGrid(page, {
       columns: basicColumns(),

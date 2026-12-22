@@ -48,7 +48,7 @@ export class ExportFilePlugin extends BasePlugin {
     const URL = window.URL || window.webkitURL;
 
     const a = document.createElement('a');
-    const { filename, fileKind } = formatter.options;
+    const { filename = 'export', fileKind } = formatter.options;
     const name = `${filename}.${fileKind}`;
 
     const blob = await this.getBlob(formatter);
