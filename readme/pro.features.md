@@ -113,6 +113,5 @@ RevoGrid Pro extends the core grid with production plugins for advanced data ent
 
 - **Advanced Support**:
   - **AI Agent Support**: Use Pro AI tooling to generate plugins, renderers, templates, and grid configurations.
-  - **RevoGrid MCP - AI-Native Grid Intelligence**: Connect AI coding tools to version-aware docs, examples, migrations, feature resolution, and typed API context.
   - **Support via GitHub**: Get engineering support through GitHub-based workflows.
   - **Support via Email**: Get direct support for Pro and enterprise implementation questions.

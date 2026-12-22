@@ -28,6 +28,7 @@ Used by some of the largest companies in Europe and the United States.
 
 <p align="center">
   <a href="https://rv-grid.com/demo/">Demo and API</a> •
+  <a href="#ai-agent-skills">AI Agent Skills</a> •
   <a href="#key-features">Key Features</a> •
   <a href="#revogrid-pro-features">Pro Features</a> •
   <a href="#basic-usage">How To Use</a> •
@@ -40,6 +41,16 @@ Used by some of the largest companies in Europe and the United States.
 <i>RevoGrid material theme.</i>
 <br>
 
+
+## AI Agent Skills
+
+Install [RevoGrid skills](https://github.com/revolist/skills) to help your coding agent inspect the project, build a grid, check plugin requirements or plan an upgrade.
+
+```sh
+npx skills add revolist/skills
+```
+
+[Choose a skill](https://rv-grid.com/guide/ai-agents/) · [Connect MCP](https://rv-grid.com/guide/mcp) · [LLM documentation](https://rv-grid.com/guide/ai-agents/llms)
 
 ## Key Features
 
@@ -155,8 +166,6 @@ Used by some of the largest companies in Europe and the United States.
   - [Cell properties](https://rv-grid.com/guide/cell/) (define custom properties for rendered cells).
   - [Cell template](https://rv-grid.com/guide/cell/renderer) (create your own cell views).
   - [Cell editor](https://rv-grid.com/guide/cell/editor) (use predefined or apply your own custom editors and cell types).
-
-- **[AI Agents and MCP](https://rv-grid.com/guide/mcp)**: Connect Codex, Cursor, Claude Code, and VS Code to version-aware RevoGrid docs, examples, migrations, feature availability, and typed API context.
 
 - **Rich API & Additional Improvements**: Explore hundreds of other small customizations and improvements in [RevoGrid](https://rv-grid.com/).
 
@@ -276,7 +285,6 @@ RevoGrid Pro extends the core grid with production plugins for advanced data ent
 
 - **Advanced Support**:
   - **AI Agent Support**: Use Pro AI tooling to generate plugins, renderers, templates, and grid configurations.
-  - **RevoGrid MCP - AI-Native Grid Intelligence**: Connect AI coding tools to version-aware docs, examples, migrations, feature resolution, and typed API context.
   - **Support via GitHub**: Get engineering support through GitHub-based workflows.
   - **Support via Email**: Get direct support for Pro and enterprise implementation questions.
 
