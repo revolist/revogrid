@@ -17,8 +17,10 @@ export class ImeTextEditor extends TextEditor {
   private focusScope?: Element | null;
 
   prepareForEdit(requestEdit?: () => boolean) {
+    // A render can repeat the prepared request while native input starts an edit.
+    const isNewPreparation = !!requestEdit && requestEdit !== this.requestEdit;
     this.requestEdit = requestEdit;
-    if (requestEdit && this.mode !== 'ready') {
+    if (isNewPreparation && this.mode !== 'ready') {
       this.mode = 'ready';
       this.composing = false;
       this.focusPending = true;
