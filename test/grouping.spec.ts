@@ -824,6 +824,34 @@ describe('row grouping', () => {
       expect(sourceWithGroups[6][GROUP_EXPANDED]).toBe(true);
     });
 
+    it('does not collapse a following sibling group whose value starts with a comma-separated prefix', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', company: 'Acme', team: 'North' },
+          { name: 'Ben', company: 'Acme, Inc.', team: 'South' },
+        ],
+        ['company', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: company='Acme'
+      // 1: team='North'
+      // 2: Alice
+      // 3: company='Acme, Inc.'
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
+    });
+
     it('expands a collapsed nested branch and inserts visible row indexes after the group', () => {
       const { sourceWithGroups } = gatherGrouping(
         [
