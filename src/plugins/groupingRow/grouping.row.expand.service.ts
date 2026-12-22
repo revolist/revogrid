@@ -9,17 +9,14 @@ import { isGrouping, getParsedGroup, isSameGroup } from './grouping.service';
 // provide collapse data
 export function doCollapse(pIndex: number, source: DataType[]) {
   const model = source[pIndex];
-  const currentGroup = getParsedGroup(model[PSEUDO_GROUP_ITEM_ID]);
+  const depth = model[GROUP_DEPTH];
   const trimmed: Record<number, boolean> = {};
-  if (!currentGroup) {
-    return { trimmed };
-  }
   let i = pIndex + 1;
   const total = source.length;
   while (i < total) {
     const currentModel = source[i];
     if (isGrouping(currentModel)) {
-      if (!isSameGroup(currentGroup, model, currentModel)) {
+      if (currentModel[GROUP_DEPTH] <= depth) {
         break;
       }
       currentModel[GROUP_EXPANDED] = false;
