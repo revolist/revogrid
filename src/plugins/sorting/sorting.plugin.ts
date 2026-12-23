@@ -375,12 +375,18 @@ export class SortingPlugin extends BasePlugin {
     ignoreViewportUpdate?: boolean,
   ) {
     if (!this.sortingPromise) {
-      // add job before render
-      this.revogrid.jobsBeforeRender.push(
-        new Promise<void>((resolve) => {
-          this.sortingPromise = resolve;
-        }),
-      );
+      const jobs = this.revogrid.jobsBeforeRender;
+      const job = new Promise<void>((resolve) => {
+        this.sortingPromise = resolve;
+      });
+      jobs.push(job);
+      // A settled sort must not block viewport reuse or remove other plugins' jobs.
+      void job.then(() => {
+        const index = jobs.indexOf(job);
+        if (index !== -1) {
+          void jobs.splice(index, 1);
+        }
+      });
     }
     if (typeof sortingColumns === 'boolean') {
       this.postponeSort(

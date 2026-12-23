@@ -4,6 +4,7 @@ import {
   getItems,
   getLastItem,
   recombineByOffset,
+  setItemSizes,
 } from '../src/store/vp/viewport.helpers';
 
 type ItemsToUpdate = Pick<ViewportStateItems, 'items' | 'start' | 'end'>;
@@ -106,4 +107,11 @@ describe('revo-grid-viewport', () => {
       range.end = recombined.end;
     });
   }
+});
+
+it('replaces resized slots without changing the last rendered viewport', () => {
+  const previous = [{ itemIndex: 1, start: 30, end: 60, size: 30 }];
+  const resized = setItemSizes(previous, 0, 40, 40);
+  expect(resized[0]).toEqual({ itemIndex: 1, start: 40, end: 80, size: 40 });
+  expect(previous[0]).toEqual({ itemIndex: 1, start: 30, end: 60, size: 30 });
 });
