@@ -158,7 +158,7 @@ export class GroupingRowPlugin extends BasePlugin {
     const items = this.getStore().get('items');
     let i = isDown ? from : to;
     const end = isDown ? to : from;
-    for (; i < end; i++) {
+    for (; i <= end; i++) {
       const model = source[items[i]];
       const isGroup = isGrouping(model);
       if (isGroup) {
