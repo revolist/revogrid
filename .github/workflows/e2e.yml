@@ -123,7 +123,9 @@ jobs:
                 for (const test of spec.tests) {
                   for (const result of test.results) {
                     for (const attachment of result.attachments ?? []) {
-                      if (attachment.contentType !== 'application/json' || !attachment.body) continue;
+                      if (attachment.contentType !== 'application/json' || !attachment.body) {
+                        continue;
+                      }
                       const data = JSON.parse(Buffer.from(attachment.body, 'base64'));
                       if (Number.isFinite(data.medianMs) && Number.isFinite(data.p95Ms) && Number.isFinite(data.budgetMs)) {
                         yield [spec.title, data.metric, data.medianMs.toFixed(1), data.p95Ms.toFixed(1), data.budgetMs];
