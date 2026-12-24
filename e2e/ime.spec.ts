@@ -455,3 +455,24 @@ test('IME fast edit autosaves a new session after cancelling the previous one', 
   await setCellsFocus(page, { x: 0, y: 1 });
   await expect(dataCell(page, 0, 0)).toHaveText('Saved after cancellation');
 });
+
+test('IME keeps the first input when a prepared editor render is pending', async ({
+  page,
+}) => {
+  await readyGrid(page);
+  await page.evaluate(() => {
+    document.querySelector('revo-grid')!.applyOnClose = true;
+  });
+  const input = page.locator('revogr-edit input');
+  await input.evaluate((element: HTMLInputElement) => {
+    const editor = element.closest('revogr-edit')!;
+    // Queue a render with the old prepared props before activation updates them.
+    editor.additionalData = { pendingRender: true };
+    element.value = 'S';
+    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  await expect(page.locator('revogr-edit')).not.toHaveClass(/editor-prepared/);
+  await expect(input).toHaveValue('S');
+  await setCellsFocus(page, { x: 0, y: 1 });
+  await expect(dataCell(page, 0, 0)).toHaveText('S');
+});
