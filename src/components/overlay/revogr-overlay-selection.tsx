@@ -29,7 +29,7 @@ import {
 } from './selection.utils';
 import { isEditInput } from '../editors/edit.utils';
 import { KeyboardService } from './keyboard.service';
-import { EditCancelFocus } from './edit-cancel-focus';
+import { EditCloseFocus } from './edit-close-focus';
 import { AutoFillService } from './autofill.service';
 import { getRangeFillClipboardData } from './clipboard.utils';
 import { verifyTouchTarget } from '../../utils/events';
@@ -310,7 +310,7 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
-  private readonly editCancelFocus = new EditCancelFocus();
+  private readonly editCloseFocus = new EditCloseFocus();
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -416,7 +416,7 @@ export class OverlaySelection {
       },
       change: (val) => this.doEdit(val),
       cancel: () =>
-        void this.editCancelFocus.cancel(this, this.revogrEdit, () =>
+        void this.editCloseFocus.cancel(this, this.revogrEdit, () =>
           this.closeEdit(),
         ),
       appendEditValue: (value) => {
@@ -498,7 +498,7 @@ export class OverlaySelection {
   }
 
   disconnectedCallback() {
-    this.editCancelFocus.clear();
+    this.editCloseFocus.clear();
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -514,7 +514,7 @@ export class OverlaySelection {
   }
 
   componentDidRender() {
-    this.editCancelFocus.restoreAfterRender(this);
+    this.editCloseFocus.restoreAfterRender(this);
   }
 
   private renderRange(range: RangeArea) {
@@ -877,6 +877,9 @@ export class OverlaySelection {
     if (e && !this.ownsInteraction(e)) {
       return;
     }
+    if (e && !e.detail) {
+      this.editCloseFocus.prepareForClose(this, this.revogrEdit);
+    }
     this.cancelEdit.emit();
     if (e?.detail) {
       await this.focusNext();
@@ -970,7 +973,8 @@ export class OverlaySelection {
     );
     // Navigation may have been superseded by a new edit while queued.
     if (!canFocus && edit && this.selectionStore.get('edit') === edit) {
-      this.closeEdit();
+      this.editCloseFocus.prepareForClose(this, this.revogrEdit);
+      await this.closeEdit();
     }
   }
 

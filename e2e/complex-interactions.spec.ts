@@ -287,6 +287,7 @@ for (const accessible of [true, false]) {
         await editor.press(exitKey);
         await expect(editor).toHaveCount(0);
         await expect(cell).toHaveText(remaining);
+        await expect(cell).toBeFocused();
         await expect
           .poll(() => getFocused(page))
           .toMatchObject({ cell: { x: 0, y: row } });
