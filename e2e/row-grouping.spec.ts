@@ -1689,4 +1689,58 @@ test.describe('row grouping', () => {
       .poll(() => visibleColumnValues(page, 1))
       .toEqual(['Ben', 'Alice', 'Cara', 'Dan']);
   });
+
+  test('blocks dropping a row onto the next group header', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([
+        { prop: 'name', name: 'Name', rowDrag: true },
+        { prop: 'role', name: 'Role' },
+      ]),
+      source: [
+        { name: 'Alice', role: 'Engineer', team: 'North' },
+        { name: 'Ben', role: 'Designer', team: 'North' },
+        { name: 'Cara', role: 'Manager', team: 'South' },
+      ],
+      grouping: { props: ['team'], expandedAll: true },
+    });
+
+    const rows = mainDataRows(page);
+    const initialRows = [/North/, /Alice/, /Ben/, /South/, /Cara/];
+    await expect(rows).toHaveText(initialRows);
+
+    await page.evaluate(() => {
+      document
+        .querySelector('revo-grid')!
+        .addEventListener('rowdragendinit', () => {
+          document.body.dataset.rowDragEnded = 'true';
+        });
+    });
+
+    const handleBox = await rows
+      .nth(1)
+      .locator('[data-rgCol="0"] .revo-draggable')
+      .boundingBox();
+    const southHeaderBox = await rows.nth(3).boundingBox();
+    expect(handleBox).not.toBeNull();
+    expect(southHeaderBox).not.toBeNull();
+
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2,
+      handleBox!.y + handleBox!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      southHeaderBox!.x + southHeaderBox!.width / 2,
+      southHeaderBox!.y + southHeaderBox!.height / 2,
+      { steps: 12 },
+    );
+    await page.mouse.up();
+
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-row-drag-ended',
+      'true',
+    );
+    await page.waitForChanges();
+    await expect(rows).toHaveText(initialRows);
+  });
 });

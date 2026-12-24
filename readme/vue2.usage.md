@@ -11,13 +11,13 @@
 With NPM:
 
 ```bash
-npm i @revolist/vue2-datagrid --save;
+npm i @revolist/vue-datagrid
 ```
 
 With Yarn:
 
 ```bash
-yarn add @revolist/vue-datagrid;
+yarn add @revolist/vue-datagrid
 ```
 
 ```vue
@@ -29,7 +29,7 @@ yarn add @revolist/vue-datagrid;
 </template>
 
 <script>
-import Grid, { VGridVueTemplate } from '@revolist/vue-datagrid'; // Import the VGrid component
+import VGrid, { VGridVueTemplate } from '@revolist/vue-datagrid'; // Import the VGrid component
 import Cell from './Cell.vue'; // Custom cell template
 
 export default {
@@ -53,9 +53,10 @@ export default {
 ```
 ```vue
 // Cell.vue
-<template>Custom cell</template>
+<template>
+  <span>Custom cell</span>
+</template>
 <script>
-import Vue, { PropType } from 'vue';
 export default {
   props: ['prop', 'model', 'column', 'rowIndex', 'colIndex', 'colType', 'type', 'data'],
 };

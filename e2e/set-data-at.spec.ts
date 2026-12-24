@@ -10,6 +10,46 @@ import {
 } from './helpers';
 
 test.describe('setDataAt', () => {
+  test('refreshes a keyed cell after repeated targeted updates', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'a' }, { prop: 'b' }],
+      source: [{ a: 'A', b: 'B' }],
+    });
+    await page.evaluate(() => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      grid.columns = [
+        { prop: 'a', cellProperties: () => ({ key: 0.5 }) },
+        { prop: 'b' },
+      ];
+    });
+    await page.waitForChanges();
+    await expect(dataCell(page, 0, 0)).toHaveText('A');
+
+    await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      // Force the old random invalidation key to match the column's key.
+      const random = Math.random;
+      try {
+        Math.random = () => 0.5;
+        await grid.setDataAt({ row: 0, col: 0, val: 'first' });
+        await grid.setDataAt({ row: 0, col: 0, val: 'second' });
+      } finally {
+        Math.random = random;
+      }
+    });
+    await expect(dataCell(page, 0, 0)).toHaveText('second');
+
+    await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      grid.source[0].a = 'refreshed';
+      await grid.refresh();
+    });
+    await expect(dataCell(page, 0, 0)).toHaveText('refreshed');
+    await expect(dataCell(page, 0, 1)).toHaveText('B');
+  });
+
   test('refreshes the requested cell after horizontal virtualization', async ({
     page,
   }) => {
@@ -127,5 +167,18 @@ test.describe('setDataAt', () => {
       skipDataUpdate: true,
     });
     await expect(dataCell(page, 0, 0)).toHaveText('external');
+  });
+
+  test('keeps the cell redraw function out of the DOM', async ({ page }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'a' }, { prop: 'b' }],
+      source: [{ a: 'A', b: 'B' }],
+    });
+    await expect(dataCell(page, 0, 1)).toHaveText('B');
+    await expect(page.locator('revogr-data [redraw]')).toHaveCount(0);
+
+    await callGridMethod(page, 'setDataAt', { row: 0, col: 1, val: 'updated' });
+    await expect(dataCell(page, 0, 1)).toHaveText('updated');
+    await expect(dataCell(page, 0, 0)).toHaveText('A');
   });
 });
