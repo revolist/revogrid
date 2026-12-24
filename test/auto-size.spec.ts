@@ -2,7 +2,8 @@ import {
   AutoSizeColumnPlugin,
   ColumnAutoSizeMode,
 } from '../src/plugins/column.auto-size.plugin';
-import type { ColumnRegular, DimensionCols } from '../src';
+import type { ColumnRegular, DataType, DimensionCols } from '../src';
+import { DataStore } from '../src/store';
 
 describe('auto-size falsy cell values', () => {
   function createPlugin(preciseSize = false) {
@@ -151,5 +152,66 @@ describe('auto-size column replacement', () => {
     expect(plugin.dataReject).toBeNull();
     expect(setCustomSizes).not.toHaveBeenCalled();
     plugin.destroy();
+  });
+});
+
+describe('auto-size all after edit', () => {
+  function createPlugin(source: DataType[], column: ColumnRegular) {
+    const rgRow = new DataStore<DataType, 'rgRow'>('rgRow');
+    rgRow.updateData(source);
+    const setCustomSizes = jest.fn();
+    const plugin = new AutoSizeColumnPlugin(
+      document.createElement('revo-grid') as HTMLRevoGridElement,
+      {
+        data: { stores: { rgRow } },
+        dimension: { setCustomSizes },
+      } as never,
+      { mode: ColumnAutoSizeMode.autoSizeAll },
+    );
+    plugin.columnSet({ rgCol: [column], colPinStart: [], colPinEnd: [] });
+    return { plugin, rgRow, setCustomSizes };
+  }
+
+  function editFirstRow(
+    { plugin, rgRow }: ReturnType<typeof createPlugin>,
+    val: string,
+  ) {
+    rgRow.setSourceData({ 0: { value: val } });
+    plugin.afterEditAll({ prop: 'value', val } as never);
+  }
+
+  it.each([
+    ['the longest remaining value', 'V', 65],
+    ['the column name', 'Long name', 93],
+  ])('shrinks to %s', async (_, name, width) => {
+    const source = [{ value: 'A value with long text' }, { value: 'Short' }];
+    const setup = createPlugin(source, { prop: 'value', name, autoSize: true });
+    await setup.plugin.setSource(source);
+    expect(setup.setCustomSizes).toHaveBeenLastCalledWith(
+      'rgCol',
+      { 0: 184 },
+      true,
+    );
+    editFirstRow(setup, 'Tiny');
+    expect(setup.setCustomSizes).toHaveBeenLastCalledWith(
+      'rgCol',
+      { 0: width },
+      true,
+    );
+    setup.plugin.destroy();
+  });
+
+  it('keeps room for values in filtered rows', async () => {
+    const source = [{ value: 'Short' }, { value: 'A value with long text' }];
+    const setup = createPlugin(source, { prop: 'value', autoSize: true });
+    await setup.plugin.setSource(source);
+    setup.rgRow.addTrimmed({ filter: { 1: true } });
+    editFirstRow(setup, 'Tiny');
+    expect(setup.setCustomSizes).toHaveBeenLastCalledWith(
+      'rgCol',
+      { 0: 184 },
+      true,
+    );
+    setup.plugin.destroy();
   });
 });
