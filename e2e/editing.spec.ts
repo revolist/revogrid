@@ -218,6 +218,13 @@ test.describe('editing', () => {
       source: [{ name: 'Alice' }],
     });
     await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      for (const eventName of ['beforeedit', 'afteredit']) {
+        grid.setAttribute(`data-${eventName}-count`, '0');
+        grid.addEventListener(eventName, () => {
+          const count = Number(grid.getAttribute(`data-${eventName}-count`));
+          grid.setAttribute(`data-${eventName}-count`, String(count + 1));
+        });
+      }
       grid.editors = {
         saveOnBlur: (_column, save) => ({
           componentDidRender() {
@@ -251,6 +258,46 @@ test.describe('editing', () => {
     await expect(editor).toHaveCount(0);
     await expect(cell).toHaveText('Alice');
     await expect(cell).toBeFocused();
+    expect(await callGridMethod(page, 'getSource')).toEqual([
+      { name: 'Alice' },
+    ]);
+    const grid = page.locator(SELECTORS.grid);
+    await expect(grid).toHaveAttribute('data-beforeedit-count', '0');
+    await expect(grid).toHaveAttribute('data-afteredit-count', '0');
+  });
+
+  test('restores focus on a committed last-row edit in a shadow-hosted grid', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      const host = document.createElement('div');
+      host.style.height = '100%';
+      grid.after(host);
+      const shadow = host.attachShadow({ mode: 'open' });
+      document
+        .querySelectorAll('style')
+        .forEach((style) => shadow.append(style.cloneNode(true)));
+      shadow.append(grid);
+    });
+    await page.waitForChanges();
+    const cell = dataCell(page, 0, 0);
+    await cell.dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Alicia');
+    await editor.press('Enter');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Alicia');
+    await expect(cell).toBeFocused();
+    expect(
+      await page
+        .locator(SELECTORS.grid)
+        .evaluate((grid: HTMLRevoGridElement) => grid.getSource()),
+    ).toEqual([{ name: 'Alicia' }]);
   });
 
   test('preserves application focus outside a shadow-hosted grid on Escape', async ({

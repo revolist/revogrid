@@ -80,6 +80,7 @@ export class RevoEdit {
    */
   @Method() async cancelChanges() {
     this.preventSaveOnClose = true;
+    this.currentEditor?.cancelEdit?.();
   }
 
   /**

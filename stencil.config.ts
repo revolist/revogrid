@@ -203,6 +203,7 @@ export const config: Config = {
   testing: {
     // lodash is aliased to lodash-es (ESM), so we need Jest to transform it
     transformIgnorePatterns: ['/node_modules/(?!(lodash)/)'],
+    roots: ['<rootDir>/src', '<rootDir>/test'],
     testRegex: ['/test/.*\\.spec\\.ts$'],
     transform: {
       '^.+\\.(ts|tsx|jsx|css|mjs|js)$':
