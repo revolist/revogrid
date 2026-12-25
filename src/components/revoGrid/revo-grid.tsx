@@ -59,6 +59,7 @@ import ViewportProvider from '../../services/viewport.provider';
 import ThemeService, { getTheme } from '../../themeManager/theme.service';
 import { themeTokenCssVariables } from '../../types/theme';
 import { timeout } from '../../utils';
+import { observeGridAriaAttributes } from './grid-aria-attributes';
 import {
   AutoSizeColumnPlugin,
   type AutoSizeColumnConfig,
@@ -1226,6 +1227,7 @@ export class RevoGridComponent {
   pluginService = new PluginService();
   viewport: ViewportService | null = null;
   isInited = false;
+  private ariaAttributesObserver?: MutationObserver;
 
   orderService: OrdererService;
   selectionStoreConnector?: SelectionStoreConnector;
@@ -1666,14 +1668,6 @@ export class RevoGridComponent {
     this.additionaldatachanged.emit(data);
   }
 
-  @Watch('aria-label')
-  @Watch('aria-labelledby')
-  @Watch('aria-describedby')
-  @Watch('aria-description')
-  gridAccessibleLabelChanged() {
-    forceUpdate(this);
-  }
-
   /**
    * Watch for RTL changes and reapply column ordering
    */
@@ -1817,6 +1811,18 @@ export class RevoGridComponent {
 
   // if reconnect to dom we need to set up plugins
   connectedCallback() {
+    // Lazy Stencil initialization can replay connection callbacks before
+    // componentOnReady resolves. Keep one observer for the actual host.
+    if (this.element.isConnected && !this.ariaAttributesObserver) {
+      this.ariaAttributesObserver = observeGridAriaAttributes(
+        this.element,
+        () => {
+          if (this.element.isConnected) {
+            forceUpdate(this);
+          }
+        },
+      );
+    }
     if (this.isInited) {
       this.setPlugins();
       forceUpdate(this);
@@ -2181,6 +2187,8 @@ export class RevoGridComponent {
   }
 
   disconnectedCallback() {
+    this.ariaAttributesObserver?.disconnect();
+    this.ariaAttributesObserver = undefined;
     // Remove all plugins, to avoid memory leaks
     // and unexpected behaviour when the component is removed
     this.removePlugins();
