@@ -1741,7 +1741,9 @@ export class RevoGridComponent {
     this.applyExporting();
 
     // register sorting plugin
-    this.pluginService.add(new SortingPlugin(this.element, pluginData));
+    this.pluginService.add(
+      new SortingPlugin(this.element, pluginData, this.sorting),
+    );
 
     // register grouping plugin
     this.pluginService.add(new GroupingRowPlugin(this.element, pluginData));
