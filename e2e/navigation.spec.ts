@@ -235,6 +235,131 @@ test.describe('navigation', () => {
     });
   }
 
+  for (const placement of [
+    'outside',
+    'header',
+    'shadow',
+    'second grid',
+    'nested grid',
+  ] as const) {
+    test(`preserves application typing during the preceding cell render (${placement})`, async ({
+      page,
+    }) => {
+      const controls = `<div slot="header"><input aria-label="Application input"><button>Application action</button></div>`;
+      const secondaryGrid = `<revo-grid id="other-grid" slot="header" style="display:block;width:300px;height:120px">${controls}</revo-grid>`;
+      await page.setContent(`
+        <div style="width:900px;height:360px">
+          <revo-grid id="workflow-grid" style="display:block;width:100%;height:100%">
+            ${placement === 'header' ? controls : ''}
+          </revo-grid>
+          ${placement === 'second grid' ? secondaryGrid : placement === 'outside' || placement === 'shadow' ? controls : ''}
+        </div>
+      `);
+      await page.evaluate(async (placement) => {
+        await customElements.whenDefined('revo-grid');
+        const grid =
+          document.querySelector<HTMLRevoGridElement>('#workflow-grid')!;
+        const input = document.querySelector<HTMLInputElement>(
+          '[aria-label="Application input"]',
+        );
+        const other =
+          document.querySelector<HTMLRevoGridElement>('#other-grid');
+        if (placement === 'shadow') {
+          const host = document.createElement('div');
+          host.style.height = '100%';
+          grid.after(host);
+          const shadow = host.attachShadow({ mode: 'open' });
+          document
+            .querySelectorAll('style')
+            .forEach((style) => shadow.append(style.cloneNode(true)));
+          shadow.append(grid, input!.parentElement!);
+        }
+        if (other) {
+          other.columns = [{ prop: 'name', name: 'Other' }];
+          other.source = [{ name: 'Untouched' }];
+        }
+        grid.columns = [{ prop: 'name', name: 'Person' }];
+        grid.source = [{ name: 'First' }, { name: 'Next' }];
+      }, placement);
+      await page.waitForChanges();
+      if (placement === 'nested grid') {
+        await page.evaluate((markup) => {
+          const grid = document.querySelector('#workflow-grid')!;
+          const host = document.createElement('div');
+          host.innerHTML = markup;
+          const other = host.firstElementChild as HTMLRevoGridElement;
+          other.columns = [{ prop: 'name', name: 'Other' }];
+          other.source = [{ name: 'Untouched' }];
+          grid.append(other);
+        }, secondaryGrid);
+        await page.waitForChanges();
+      }
+      await page.locator('#workflow-grid').evaluate((grid) => {
+        const input = (
+          grid.getRootNode() as Document | ShadowRoot
+        ).querySelector<HTMLInputElement>('[aria-label="Application input"]')!;
+        // The application opens a control while the clicked cell's overlay is
+        // rendering. The earlier pointer focus must not take ownership again.
+        grid.addEventListener('beforefocusrender', () => input.focus(), {
+          once: true,
+        });
+      });
+      const grid = page.locator('#workflow-grid');
+      const input = page.getByRole('textbox', { name: 'Application input' });
+      const first = grid.getByRole('gridcell', { name: 'First', exact: true });
+      const next = grid.getByRole('gridcell', { name: 'Next', exact: true });
+      await expect(input).toBeVisible();
+      await first.click();
+      await expect
+        .poll(() =>
+          grid.evaluate((grid: HTMLRevoGridElement) => grid.getFocused()),
+        )
+        .toMatchObject({ cell: { x: 0, y: 0 } });
+      await page.waitForChanges();
+      await expect(input).toBeFocused();
+      await page.keyboard.type('note');
+      await expect(input).toHaveValue('note');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Delete');
+      await expect(input).toHaveValue('no');
+      await page.keyboard.press('Tab');
+      await expect(
+        page.getByRole('button', { name: 'Application action' }),
+      ).toBeFocused();
+      await expect(grid.locator('revogr-edit')).toHaveCount(0);
+      await expect
+        .poll(() => grid.evaluate((grid: HTMLRevoGridElement) => grid.source))
+        .toEqual([{ name: 'First' }, { name: 'Next' }]);
+      if (placement === 'second grid' || placement === 'nested grid') {
+        await expect
+          .poll(() =>
+            page
+              .locator('#other-grid')
+              .evaluate((grid: HTMLRevoGridElement) => grid.source),
+          )
+          .toEqual([{ name: 'Untouched' }]);
+      }
+
+      // An intentional new cell focus and editor still take ownership normally.
+      await grid.evaluate((grid: HTMLRevoGridElement) =>
+        grid.setCellsFocus({ x: 0, y: 1 }, { x: 0, y: 1 }),
+      );
+      await expect(next).toBeFocused();
+      await page.keyboard.press('Enter');
+      const editor = grid.locator('revogr-edit input');
+      await expect(editor).toBeFocused();
+      await editor.fill('Updated');
+      await page.keyboard.press('Enter');
+      await expect(
+        grid.getByRole('gridcell', { name: 'Updated', exact: true }),
+      ).toBeVisible();
+      await expect
+        .poll(() => grid.evaluate((grid: HTMLRevoGridElement) => grid.source))
+        .toEqual([{ name: 'First' }, { name: 'Updated' }]);
+    });
+  }
+
   test('only applies the newest virtualized cell focus request', async ({
     page,
   }) => {

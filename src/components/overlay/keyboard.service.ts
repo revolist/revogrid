@@ -1,3 +1,4 @@
+import { isApplicationInput } from './keyboard-target';
 import { getRange } from '@store';
 import {
   codesLetter,
@@ -121,6 +122,12 @@ export class KeyboardService {
     isEditMode: boolean,
     { range, focus }: Nullable<Pick<EventData, 'range' | 'focus'>>,
   ) {
+    // Keep logical selection for application-controlled focus handoffs, but
+    // don't consume native keyboard input directed at those controls.
+    if (isApplicationInput(e.composedPath()[0] ?? e.target)) {
+      return;
+    }
+
     // IF EDIT MODE
     if (isEditMode) {
       if (this.appendPendingEditValue(e)) {

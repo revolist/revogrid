@@ -51,6 +51,7 @@ export class WCAGPlugin extends BasePlugin {
     cell: Cell;
     activeElement: Element;
     ownedByGrid: boolean;
+    relinquished?: boolean;
   };
   private pendingCellFocus?: {
     event: CustomEvent<FocusAfterRenderEvent>;
@@ -198,6 +199,31 @@ export class WCAGPlugin extends BasePlugin {
       },
     );
 
+    // A native click can focus a cell before the focus overlay renders. If the
+    // application subsequently focuses a control, the older render must not
+    // restore the cell (including when the same control held focus before click).
+    const onFocusIn = (event: Event) => {
+      if (!this.cellFocusOrigin && !this.pendingCellFocus) {
+        return;
+      }
+      const target = this.getActiveElement() ?? event.composedPath()[0];
+      if (target instanceof Element && !this.isGridCell(target)) {
+        if (this.cellFocusOrigin) {
+          this.cellFocusOrigin.relinquished = true;
+        }
+        this.pendingCellFocus = undefined;
+      }
+    };
+    for (const scope of new Set([
+      revogrid.ownerDocument,
+      revogrid.getRootNode(),
+    ])) {
+      scope.addEventListener('focusin', onFocusIn, true);
+      this.unsubscribe.push(() =>
+        scope.removeEventListener('focusin', onFocusIn, true),
+      );
+    }
+
     this.addEventListener('focuscell', (event) => {
       if (!this.isOwnEvent(event)) {
         return;
@@ -210,8 +236,6 @@ export class WCAGPlugin extends BasePlugin {
         originalEvent instanceof KeyboardEvent &&
         getKeyboardNavigationOrigin(originalEvent);
       const activeElement = this.getActiveElement();
-      const activeOwnedByGrid =
-        activeElement?.closest('revo-grid') === this.revogrid;
       const focused = this.providers.selection.focusedStore;
       this.cellFocusOrigin = undefined;
       if (!event.defaultPrevented && focused) {
@@ -221,7 +245,12 @@ export class WCAGPlugin extends BasePlugin {
             activeElement: keyOrigin.element,
             ownedByGrid: keyOrigin.grid === this.revogrid,
           };
-        } else if (!originalEvent && activeElement && activeOwnedByGrid) {
+        } else if (
+          activeElement &&
+          (!originalEvent ||
+            originalEvent instanceof MouseEvent ||
+            originalEvent instanceof TouchEvent)
+        ) {
           this.cellFocusOrigin = {
             cell: focused.cell,
             activeElement,
@@ -248,19 +277,27 @@ export class WCAGPlugin extends BasePlugin {
       const ownedOrigin = origin?.cell === focused?.cell ? origin : undefined;
       const active = this.getActiveElement();
       // A preceding queued move may already have focused another data cell.
-      const activeGridCell =
-        active?.matches(`[${DATA_ROW}][${DATA_COL}]`) &&
-        active.closest('revo-grid') === this.revogrid;
+      const activeGridCell = active && this.isGridCell(active);
       if (
         ownedOrigin &&
-        (!ownedOrigin.ownedByGrid ||
+        (ownedOrigin.relinquished ||
+          !ownedOrigin.ownedByGrid ||
           (!activeGridCell &&
             !this.canRestoreCellFocus(ownedOrigin.activeElement)))
       ) {
         return;
       }
 
-      const pane = this.revogrid.querySelector(this.focusPaneSelector(detail));
+      // The visible focus layer and data pane are siblings in one viewport.
+      // A nested grid can have the same row/column types, so don't search the
+      // entire grid tree for a pane with those types.
+      const overlay =
+        event.target instanceof Element && event.target.parentElement;
+      const pane =
+        overlay &&
+        Array.from(overlay.children).find((child) =>
+          this.isFocusPane(child, detail),
+        );
       const target = pane && this.findFocusTarget(pane, detail);
       if (target) {
         target.focus();
@@ -288,8 +325,7 @@ export class WCAGPlugin extends BasePlugin {
       const pane = event.target;
       if (
         !pending ||
-        !(pane instanceof Element) ||
-        !pane.matches(this.focusPaneSelector(pending.event.detail)) ||
+        !this.isFocusPane(pane, pending.event.detail) ||
         !this.isOwnEvent(event)
       ) {
         return;
@@ -340,8 +376,15 @@ export class WCAGPlugin extends BasePlugin {
     return toAriaIndex(pinnedTopCount + rowIndex);
   }
 
-  private focusPaneSelector({ rowType, colType }: FocusAfterRenderEvent) {
-    return `revogr-data[type="${rowType}"][col-type="${colType}"]`;
+  private isFocusPane(
+    pane: EventTarget | null,
+    { rowType, colType }: FocusAfterRenderEvent,
+  ): pane is HTMLRevogrDataElement {
+    if (!(pane instanceof HTMLElement) || pane.localName !== 'revogr-data') {
+      return false;
+    }
+    const data = pane as HTMLRevogrDataElement;
+    return data.type === rowType && data.colType === colType;
   }
 
   private findFocusTarget(
@@ -357,6 +400,13 @@ export class WCAGPlugin extends BasePlugin {
       : null;
   }
 
+  private isGridCell(element: Element): boolean {
+    return (
+      element.matches(`[${DATA_ROW}][${DATA_COL}]`) &&
+      element.closest('revo-grid') === this.revogrid
+    );
+  }
+
   private canRestoreCellFocus(previous: Element) {
     const document = this.revogrid.ownerDocument;
     return (
@@ -369,7 +419,7 @@ export class WCAGPlugin extends BasePlugin {
   private getActiveElement() {
     const root = this.revogrid.getRootNode();
     return root instanceof ShadowRoot
-      ? root.activeElement
+      ? root.activeElement ?? this.revogrid.ownerDocument.activeElement
       : this.revogrid.ownerDocument.activeElement;
   }
 
