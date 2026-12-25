@@ -80,6 +80,7 @@ import {
   isStretchPlugin,
 } from '../../plugins/column.stretch.plugin';
 import { rowDefinitionByType } from './grid.helpers';
+import { observeGridAriaAttributes } from './grid-aria-attributes';
 import { ColumnMovePlugin } from '../../plugins/moveColumn/column.drag.plugin';
 import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
@@ -1226,6 +1227,7 @@ export class RevoGridComponent {
   pluginService = new PluginService();
   viewport: ViewportService | null = null;
   isInited = false;
+  private ariaAttributesObserver?: MutationObserver;
 
   orderService: OrdererService;
   selectionStoreConnector?: SelectionStoreConnector;
@@ -1666,14 +1668,6 @@ export class RevoGridComponent {
     this.additionaldatachanged.emit(data);
   }
 
-  @Watch('aria-label')
-  @Watch('aria-labelledby')
-  @Watch('aria-describedby')
-  @Watch('aria-description')
-  gridAccessibleLabelChanged() {
-    forceUpdate(this);
-  }
-
   /**
    * Watch for RTL changes and reapply column ordering
    */
@@ -1817,6 +1811,9 @@ export class RevoGridComponent {
 
   // if reconnect to dom we need to set up plugins
   connectedCallback() {
+    this.ariaAttributesObserver = observeGridAriaAttributes(this.element, () =>
+      forceUpdate(this),
+    );
     if (this.isInited) {
       this.setPlugins();
       forceUpdate(this);
@@ -2181,6 +2178,8 @@ export class RevoGridComponent {
   }
 
   disconnectedCallback() {
+    this.ariaAttributesObserver?.disconnect();
+    this.ariaAttributesObserver = undefined;
     // Remove all plugins, to avoid memory leaks
     // and unexpected behaviour when the component is removed
     this.removePlugins();

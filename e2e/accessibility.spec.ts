@@ -786,4 +786,72 @@ test.describe('accessibility', () => {
     await expect(firstCell).toHaveAttribute('aria-colindex', '1');
     await expect(firstCell).toHaveAttribute('aria-rowindex', '2');
   });
+
+  test('propagates native host ARIA attributes throughout lazy mount and reconnect', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await mountGrid(page, {
+      columns: [{ prop: 'name', name: 'Name' }],
+      source: [{ name: 'Existing grid' }],
+    });
+
+    await page.evaluate(async () => {
+      const label = document.createElement('span');
+      label.id = 'lazy-grid-label';
+      label.textContent = 'Forecast accounts';
+      const description = document.createElement('span');
+      description.id = 'lazy-grid-description';
+      description.textContent = 'Closed months are read-only';
+      document.body.append(label, description);
+      for (let index = 0; index < 3; index++) {
+        const grid = document.createElement('revo-grid');
+        grid.id = 'lazy-grid';
+        grid.style.height = '180px';
+        grid.columns = [{ prop: 'name' }];
+        grid.source = [{ name: 'Current forecast' }];
+        grid.setAttribute('aria-label', 'Detached label');
+        document.body.append(grid);
+        // Framework wrappers may update native attributes synchronously
+        // after insertion while the lazy component instance is not ready.
+        grid.setAttribute('aria-label', 'Local forecast');
+        grid.setAttribute('aria-labelledby', label.id);
+        grid.setAttribute('aria-description', 'Fallback description');
+        grid.setAttribute('aria-describedby', description.id);
+        await grid.componentOnReady();
+        if (index < 2) {
+          grid.remove();
+        }
+      }
+    });
+    const grid = page.locator('#lazy-grid');
+    const treegrid = grid.getByRole('treegrid');
+    await expect(treegrid).toHaveAccessibleName('Forecast accounts');
+    await expect(treegrid).toHaveAccessibleDescription(
+      'Closed months are read-only',
+    );
+
+    await grid.evaluate((element) => {
+      element.removeAttribute('aria-labelledby');
+      element.removeAttribute('aria-describedby');
+      element.setAttribute('aria-label', 'Current forecast');
+      element.setAttribute('aria-description', 'Current description');
+    });
+    await expect(treegrid).toHaveAccessibleName('Current forecast');
+    await expect(treegrid).toHaveAccessibleDescription('Current description');
+
+    await grid.evaluate((element) => {
+      element.remove();
+      element.setAttribute('aria-label', 'Reopened forecast');
+      element.removeAttribute('aria-description');
+      document.body.append(element);
+    });
+    await expect(treegrid).toHaveAccessibleName('Reopened forecast');
+    await expect(treegrid).not.toHaveAttribute('aria-description', /.+/);
+    await expect(
+      grid.getByRole('gridcell', { name: 'Current forecast' }),
+    ).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
 });
