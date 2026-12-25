@@ -59,6 +59,7 @@ import ViewportProvider from '../../services/viewport.provider';
 import ThemeService, { getTheme } from '../../themeManager/theme.service';
 import { themeTokenCssVariables } from '../../types/theme';
 import { timeout } from '../../utils';
+import { observeGridAriaAttributes } from './grid-aria-attributes';
 import {
   AutoSizeColumnPlugin,
   type AutoSizeColumnConfig,
@@ -80,7 +81,6 @@ import {
   isStretchPlugin,
 } from '../../plugins/column.stretch.plugin';
 import { rowDefinitionByType } from './grid.helpers';
-import { observeGridAriaAttributes } from './grid-aria-attributes';
 import { ColumnMovePlugin } from '../../plugins/moveColumn/column.drag.plugin';
 import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
