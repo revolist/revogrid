@@ -84,6 +84,10 @@ export class SortingPlugin extends BasePlugin {
    */
   private sortingOrder?: SortingColumnOrder;
 
+  private config?: SortingConfig;
+  private lastSortingProp?: SortingConfig;
+  private detachedSources?: Map<DimensionRows, DataType[]>;
+
   /**
    * Delayed sorting promise registered in the grid render job queue.
    */
@@ -120,10 +124,55 @@ export class SortingPlugin extends BasePlugin {
   ) {
     super(revogrid, providers);
 
+    this.config = config;
+    this.lastSortingProp = this.revogrid.sorting;
     this.applySortingConfig(config);
+    this.subscribe();
+  }
 
+  /**
+   * Reattach listeners after a DOM move without replaying the initial config:
+   * the plugin owns the live sort state and the row stores retain their order.
+   */
+  reconnect() {
+    this.subscribe();
+    if (this.lastSortingProp !== this.revogrid.sorting) {
+      this.lastSortingProp = this.revogrid.sorting;
+      this.config = this.lastSortingProp;
+      this.applySortingConfig(this.config);
+      this.startSorting(
+        this.sorting,
+        this.sortingFunc,
+        this.sortingColumns,
+        this.sortingOrder,
+      );
+    } else {
+      for (const [type, source] of this.detachedSources ?? []) {
+        if (source !== this.providers.data.stores[type].store.get('source')) {
+          this.requestSourceSorting(type);
+        }
+      }
+    }
+    this.detachedSources = undefined;
+  }
+
+  destroy() {
+    this.detachedSources = new Map(
+      rowTypes.map((type) => [
+        type,
+        this.providers.data.stores[type].store.get('source'),
+      ]),
+    );
+    super.destroy();
+  }
+
+  private subscribe() {
+    if (this.subscriptions.sortingconfigchanged) {
+      return;
+    }
     this.addEventListener('sortingconfigchanged', ({ detail }) => {
-      config = detail;
+      this.lastSortingProp = this.revogrid.sorting;
+      this.config = detail;
       this.applySortingConfig(detail);
       this.startSorting(
         this.sorting,
@@ -149,26 +198,11 @@ export class SortingPlugin extends BasePlugin {
     });
 
     this.addEventListener('beforeanysource', ({ detail: { type } }) => {
-      // if sorting was provided - sort data
-      if (hasActiveSorting(this.sorting) && this.sortingFunc) {
-        const event = this.emit('beforesourcesortingapply', {
-          type,
-          sorting: this.sorting,
-        });
-        if (event.defaultPrevented) {
-          return;
-        }
-        this.startSorting(
-          this.sorting,
-          this.sortingFunc,
-          this.sortingColumns,
-          this.sortingOrder,
-        );
-      }
+      this.requestSourceSorting(type);
     });
     this.addEventListener('aftercolumnsset', ({ detail: { order } }) => {
       // if config provided - do nothing, read from config
-      if (config) {
+      if (this.config) {
         return;
       }
 
@@ -206,6 +240,24 @@ export class SortingPlugin extends BasePlugin {
 
       this.headerclick(e.detail.column, e.detail?.originalEvent?.shiftKey);
     });
+  }
+
+  private requestSourceSorting(type: DimensionRows) {
+    if (!hasActiveSorting(this.sorting) || !this.sortingFunc) {
+      return;
+    }
+    const event = this.emit('beforesourcesortingapply', {
+      type,
+      sorting: this.sorting,
+    });
+    if (!event.defaultPrevented) {
+      this.startSorting(
+        this.sorting,
+        this.sortingFunc,
+        this.sortingColumns,
+        this.sortingOrder,
+      );
+    }
   }
 
   /**

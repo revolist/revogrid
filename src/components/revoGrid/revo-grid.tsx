@@ -1224,6 +1224,7 @@ export class RevoGridComponent {
   viewportProvider?: ViewportProvider;
   themeService: ThemeService;
   pluginService = new PluginService();
+  private sortingPlugin?: SortingPlugin;
   viewport: ViewportService | null = null;
   isInited = false;
 
@@ -1741,7 +1742,16 @@ export class RevoGridComponent {
     this.applyExporting();
 
     // register sorting plugin
-    this.pluginService.add(new SortingPlugin(this.element, pluginData));
+    if (this.sortingPlugin) {
+      this.sortingPlugin.reconnect();
+    } else {
+      this.sortingPlugin = new SortingPlugin(
+        this.element,
+        pluginData,
+        this.sorting,
+      );
+    }
+    this.pluginService.add(this.sortingPlugin);
 
     // register grouping plugin
     this.pluginService.add(new GroupingRowPlugin(this.element, pluginData));
