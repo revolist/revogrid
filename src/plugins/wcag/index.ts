@@ -1,4 +1,9 @@
-import type { CellProps, DimensionRows, PluginProviders } from '@type';
+import type {
+  CellProps,
+  DimensionCols,
+  DimensionRows,
+  PluginProviders,
+} from '@type';
 import { BasePlugin } from '../base.plugin';
 import { ColumnCollection } from 'src/utils';
 import { createStore } from '@stencil/store';
@@ -8,12 +13,18 @@ import {
   type HeaderRowIndices,
 } from './header-row-indices';
 import { TreegridOwnership } from './treegrid-ownership';
+import {
+  getColumnAriaIndex,
+  getColumnAriaLayout,
+  type ColumnAriaLayout,
+} from './column-aria-indices';
 
 const toAriaIndex = (index: number) => `${index + 1}`;
 
 /**
  * WCAG Plugin is responsible for enhancing the accessibility features of the RevoGrid component.
- * It ensures that the grid is fully compliant with Web Content Accessibility Guidelines (WCAG) 2.1.
+ * This plugin supplies grid-specific semantics and keyboard focus behavior.
+ * Conformance depends on the integrated application and its full accessibility assessment.
  * This plugin should be the last plugin you add, as it modifies the grid's default behavior.
  *
  * The WCAG Plugin performs the following tasks:
@@ -24,10 +35,9 @@ const toAriaIndex = (index: number) => `${index + 1}`;
  *
  * By default, the plugin adds ARIA roles and properties to the grid elements, providing semantic information
  * for assistive technologies. These roles include 'grid', 'row', and 'gridcell'. The plugin also sets
- * ARIA attributes such as 'aria-rowindex', 'aria-colindex', and 'aria-selected'.
+ * ARIA attributes such as 'aria-rowindex' and 'aria-colindex'.
  *
- * The WCAG Plugin ensures that the grid is fully functional and usable for users with various disabilities,
- * including visual impairments, deaf-blindness, and cognitive disabilities.
+ * Test the resulting semantics with the assistive technologies used by the application.
  *
  * Note: The WCAG Plugin should be added as the last plugin in the list of plugins, as it modifies the grid's
  * default behavior and may conflict with other plugins if added earlier.
@@ -43,7 +53,10 @@ export class WCAGPlugin extends BasePlugin {
     rowPinStart: 0,
     rgRow: 0,
     rowPinEnd: 0,
-    columns: 0,
+    columns: {
+      count: 0,
+      panes: {},
+    } as ColumnAriaLayout,
     headers: { groups: {}, leaf: 0 } as HeaderRowIndices,
   });
 
@@ -66,7 +79,7 @@ export class WCAGPlugin extends BasePlugin {
       'aria-multiselectable': 'true',
       'aria-rowcount':
         this.headerRowIndices.leaf + rowPinStart + rgRow + rowPinEnd,
-      'aria-colcount': columns,
+      'aria-colcount': columns.count,
       'aria-owns': this.ownership.rowGroupIds,
       tabIndex: 0,
     } as const;
@@ -77,10 +90,10 @@ export class WCAGPlugin extends BasePlugin {
     WCAGPlugin.active.set(revogrid, this);
 
     const columnStores = providers.column.stores;
-    this.counts.state.columns =
-      columnStores.colPinStart.store.get('source').length +
-      columnStores.rgCol.store.get('source').length +
-      columnStores.colPinEnd.store.get('source').length;
+    const updateColumnLayout = () => {
+      this.counts.state.columns = getColumnAriaLayout(columnStores);
+    };
+    updateColumnLayout();
 
     const updateHeaderIndices = () => {
       this.counts.state.headers = getHeaderRowIndices(columnStores);
@@ -89,11 +102,14 @@ export class WCAGPlugin extends BasePlugin {
     this.addEventListener('aftercolumnsset', (event) => {
       if (this.isOwnEvent(event)) {
         updateHeaderIndices();
+        updateColumnLayout();
       }
     });
     for (const type of columnTypes) {
       this.unsubscribe.push(
         columnStores[type].store.onChange('items', updateHeaderIndices),
+        columnStores[type].store.onChange('items', updateColumnLayout),
+        columnStores[type].store.onChange('proxyItems', updateColumnLayout),
       );
     }
 
@@ -116,44 +132,47 @@ export class WCAGPlugin extends BasePlugin {
         if (!this.isOwnEvent(event)) {
           return;
         }
-        const { detail } = event;
-        const columns = [
-          ...detail.columns.colPinStart,
-          ...detail.columns.rgCol,
-          ...detail.columns.colPinEnd,
-        ];
+        for (const type of columnTypes) {
+          event.detail.columns[type].forEach((column) => {
+            const { columnProperties, cellProperties } = column;
 
-        this.counts.state.columns = columns.length;
-
-        columns.forEach((column, index) => {
-          const { columnProperties, cellProperties } = column;
-
-          column.columnProperties = (...args) => {
-            const result = columnProperties?.(...args) || {};
-
-            result.role = 'columnheader';
-            result['aria-colindex'] = toAriaIndex(index);
-
-            return result;
-          };
-
-          column.cellProperties = (...args) => {
-            const wcagProps: CellProps = {
-              ['role']: 'gridcell',
-              ['aria-colindex']: toAriaIndex(index),
-              ['aria-rowindex']: WCAGPlugin.active
-                .get(revogrid)
-                ?.getRowAriaIndex(args[0].type, args[0].rowIndex),
-              ['tabindex']: -1,
+            column.columnProperties = (...args) => {
+              const result = columnProperties?.(...args) || {};
+              const data = args[0];
+              result.role = 'columnheader';
+              result['aria-colindex'] =
+                'index' in data && typeof data.index === 'number'
+                  ? WCAGPlugin.active
+                      .get(revogrid)
+                      ?.getColumnAriaIndex(type, data.index)
+                  : undefined;
+              return result;
             };
-            const columnProps: CellProps = cellProperties?.(...args) || {};
 
-            return {
-              ...wcagProps,
-              ...columnProps,
+            column.cellProperties = (...args) => {
+              const active = WCAGPlugin.active.get(revogrid);
+              const data = args[0];
+              const wcagProps: CellProps = {
+                ['role']: 'gridcell',
+                ['aria-colindex']: active?.getColumnAriaIndex(
+                  data.colType,
+                  data.colIndex,
+                ),
+                ['aria-rowindex']: active?.getRowAriaIndex(
+                  data.type,
+                  data.rowIndex,
+                ),
+                ['tabindex']: -1,
+              };
+              const columnProps: CellProps = cellProperties?.(...args) || {};
+
+              return {
+                ...wcagProps,
+                ...columnProps,
+              };
             };
-          };
-        });
+          });
+        }
       },
     );
 
@@ -206,6 +225,13 @@ export class WCAGPlugin extends BasePlugin {
           (target instanceof Element && target.localName === 'revo-grid'),
       );
     return origin === this.revogrid;
+  }
+
+  private getColumnAriaIndex(
+    type: DimensionCols,
+    index: number,
+  ): string | undefined {
+    return getColumnAriaIndex(this.counts.state.columns, type, index);
   }
 
   private getRowAriaIndex(type: DimensionRows, index: number): string {
