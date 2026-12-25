@@ -124,6 +124,99 @@ test.describe('sorting', () => {
     await expectVisibleColumnValues(page, 0, ['2', '1', '3']);
   });
 
+  test('keeps current sorting across DOM moves instead of replaying initial config', async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<div id="grid-host" style="width:600px;height:300px"></div>',
+    );
+    const grid = page.locator('#grid-host revo-grid');
+    await page.evaluate(() => {
+      const element = document.createElement('revo-grid');
+      element.style.cssText = 'display:block;width:100%;height:100%';
+      element.columns = [
+        { prop: 'id', name: 'ID', sortable: true, order: 'desc' },
+        { prop: 'team', name: 'Team', sortable: true },
+      ];
+      element.sorting = { columns: [{ prop: 'team', order: 'asc' }] };
+      element.source = [
+        { id: 1, team: 'B' },
+        { id: 2, team: 'A' },
+        { id: 3, team: 'C' },
+      ];
+      document.getElementById('grid-host')!.append(element);
+    });
+    await page.waitForChanges();
+    await expectVisibleColumnValues(page, 0, ['2', '1', '3']);
+
+    const move = async () => {
+      await grid.evaluate((element: HTMLRevoGridElement) => {
+        const parent = element.parentElement!;
+        element.remove();
+        parent.append(element);
+      });
+      await page.waitForChanges();
+    };
+    await move();
+    await expectVisibleColumnValues(page, 0, ['2', '1', '3']);
+    await expect(grid.locator('.sort-indicator i.asc')).toHaveCount(1);
+
+    // Updating or clearing through the API changes plugin state, not the
+    // initial sorting prop. Reconnecting must not reapply the initial prop.
+    await grid.evaluate((element: HTMLRevoGridElement) =>
+      element.updateColumnSorting({ prop: 'team' }, 'desc', false),
+    );
+    await expectVisibleColumnValues(page, 0, ['3', '1', '2']);
+    await move();
+    await expect(grid.locator('.sort-indicator i.desc')).toHaveCount(1);
+    await grid.evaluate((element: HTMLRevoGridElement) => {
+      element.source = [
+        { id: 4, team: 'A' },
+        { id: 5, team: 'C' },
+        { id: 6, team: 'B' },
+      ];
+    });
+    await expectVisibleColumnValues(page, 0, ['5', '6', '4']);
+
+    await grid.evaluate((element: HTMLRevoGridElement) =>
+      element.clearSorting(),
+    );
+    await expectVisibleColumnValues(page, 0, ['4', '5', '6']);
+    await move();
+    await expect(grid.locator('.sort-indicator i.sort-off')).toHaveCount(2);
+    await grid.evaluate((element: HTMLRevoGridElement) => {
+      element.source = [
+        { id: 7, team: 'B' },
+        { id: 8, team: 'C' },
+        { id: 9, team: 'A' },
+      ];
+    });
+    await expectVisibleColumnValues(page, 0, ['7', '8', '9']);
+
+    // The consumer may update the prop while the element is detached.
+    await grid.evaluate((element: HTMLRevoGridElement) => {
+      const parent = element.parentElement!;
+      element.remove();
+      element.sorting = { columns: [{ prop: 'team', order: 'asc' }] };
+      parent.append(element);
+    });
+    await expectVisibleColumnValues(page, 0, ['9', '7', '8']);
+    await expect(grid.locator('.sort-indicator i.asc')).toHaveCount(1);
+
+    // Data can also be updated while the element is temporarily detached.
+    await grid.evaluate((element: HTMLRevoGridElement) => {
+      const parent = element.parentElement!;
+      element.remove();
+      element.source = [
+        { id: 10, team: 'C' },
+        { id: 11, team: 'A' },
+        { id: 12, team: 'B' },
+      ];
+      parent.append(element);
+    });
+    await expectVisibleColumnValues(page, 0, ['11', '12', '10']);
+  });
+
   test('sorts NaN before finite numeric values', async ({ page }) => {
     const source: SampleRow[] = [
       { id: Number.NaN, name: 'Invalid', role: 'Engineer', city: 'Porto' },
