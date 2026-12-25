@@ -6,12 +6,13 @@
 @use './styles/revo-grid.rtl.scss' as *;
 @use '../../global/_icons.scss' as *;
 
-$legacy-theme-token-suffixes: primary, primary-transparent, background,
-  foreground, divider, shadow, text, border, header-bg, header-color,
-  header-border, header-focused-bg, header-hover-bg, cell-border,
-  cell-vertical-border, focused-bg, row-hover, row-headers-bg, row-headers-color,
-  cell-disabled-bg, filter-panel-bg, filter-panel-border, filter-panel-shadow,
-  filter-panel-input-bg, filter-panel-divider, filter-panel-select-border,
+$legacy-theme-token-suffixes:
+  primary, primary-transparent, background, foreground, divider, shadow, text,
+  border, header-bg, header-color, header-border, header-focused-bg,
+  header-hover-bg, cell-border, cell-vertical-border, focused-bg, row-hover,
+  row-headers-bg, row-headers-color, cell-disabled-bg, filter-panel-bg,
+  filter-panel-border, filter-panel-shadow, filter-panel-input-bg,
+  filter-panel-divider, filter-panel-select-border,
   filter-panel-select-border-hover, filter-panel-reorder-accent,
   filter-panel-reorder-color, filter-panel-text, filter-panel-muted-text,
   filter-panel-focus-ring, filter-panel-icon, filter-panel-icon-active,
