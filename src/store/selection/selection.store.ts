@@ -6,6 +6,7 @@ import { setStore, Observable } from '../../utils';
 import { getRange } from '@store';
 import type {
   SelectionStoreState,
+  ViewportFocusRequest,
   Cell,
   TempRange,
   RangeArea,
@@ -66,8 +67,12 @@ export class SelectionStore {
     }
   }
 
-  setNextFocus(focus: Cell) {
-    setStore(this.store, { nextFocus: focus });
+  setNextFocus(focus: ViewportFocusRequest) {
+    this.store.set('nextFocus', focus);
+    // The overlay handles the request synchronously. Release the keyboard event.
+    if (focus.originalEvent && this.store.get('nextFocus') === focus) {
+      this.store.set('nextFocus', null);
+    }
   }
 
   setTempArea(range: Nullable<TempRange> | null) {

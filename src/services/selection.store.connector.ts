@@ -6,6 +6,7 @@ import type {
   Cell,
   EditCellStore,
   RangeArea,
+  ViewportFocusRequest,
 } from '@type';
 
 type StoreByDimension = Record<number, SelectionStore>;
@@ -141,7 +142,7 @@ export class SelectionStoreConnector {
    *
    * @param focus - The cell to set as the next focus.
    */
-  beforeNextFocusCell(focus: Cell) {
+  beforeNextFocusCell(focus: ViewportFocusRequest) {
     // If there is no focused store, return early.
     if (!this.focusedStore) {
       return;
