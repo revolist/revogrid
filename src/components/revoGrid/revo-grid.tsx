@@ -1811,9 +1811,18 @@ export class RevoGridComponent {
 
   // if reconnect to dom we need to set up plugins
   connectedCallback() {
-    this.ariaAttributesObserver = observeGridAriaAttributes(this.element, () =>
-      forceUpdate(this),
-    );
+    // Lazy Stencil initialization can replay connection callbacks before
+    // componentOnReady resolves. Keep one observer for the actual host.
+    if (this.element.isConnected && !this.ariaAttributesObserver) {
+      this.ariaAttributesObserver = observeGridAriaAttributes(
+        this.element,
+        () => {
+          if (this.element.isConnected) {
+            forceUpdate(this);
+          }
+        },
+      );
+    }
     if (this.isInited) {
       this.setPlugins();
       forceUpdate(this);

@@ -854,4 +854,82 @@ test.describe('accessibility', () => {
     ).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
+
+  test('owns exactly one native ARIA observer through rapid lazy reconnects', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'name' }],
+      source: [{ name: 'Existing grid' }],
+    });
+    const result = await page.evaluate(async () => {
+      const grid = document.createElement('revo-grid');
+      grid.style.height = '180px';
+      grid.columns = [{ prop: 'name' }];
+      grid.source = [{ name: 'Forecast' }];
+      const NativeObserver = window.MutationObserver;
+      const active = new Set<MutationObserver>();
+      let callbackCount = 0;
+      window.MutationObserver = class extends NativeObserver {
+        constructor(callback: MutationCallback) {
+          super((records, observer) => {
+            if (active.has(observer)) {
+              callbackCount++;
+            }
+            callback(records, observer);
+          });
+        }
+        observe(target: Node, options?: MutationObserverInit) {
+          if (
+            target === grid &&
+            options?.attributeFilter?.includes('aria-label')
+          ) {
+            active.add(this);
+          }
+          super.observe(target, options);
+        }
+        disconnect() {
+          active.delete(this);
+          super.disconnect();
+        }
+      };
+      try {
+        document.body.append(grid);
+        // Yield only a microtask: Stencil can replay multiple connection
+        // callbacks while the lazy component instance is being initialized.
+        for (let index = 0; index < 4; index++) {
+          await Promise.resolve();
+          grid.remove();
+          grid.setAttribute('aria-label', `Forecast ${index}`);
+          document.body.append(grid);
+        }
+        await grid.componentOnReady();
+        const connected = active.size;
+        grid.remove();
+        const disconnected = active.size;
+        const before = callbackCount;
+        grid.setAttribute('aria-label', 'Detached forecast');
+        await Promise.resolve();
+        const detachedCallbacks = callbackCount - before;
+        document.body.append(grid);
+        return {
+          connected,
+          disconnected,
+          detachedCallbacks,
+          reconnected: active.size,
+        };
+      } finally {
+        window.MutationObserver = NativeObserver;
+      }
+    });
+    expect(result).toEqual({
+      connected: 1,
+      disconnected: 0,
+      detachedCallbacks: 0,
+      reconnected: 1,
+    });
+    await expect(
+      page.getByRole('treegrid', { name: 'Detached forecast' }),
+    ).toBeVisible();
+  });
 });
