@@ -473,17 +473,17 @@ test.describe('editing', () => {
     await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
   });
 
-  test('preserves Space scrolling when editing is readonly', async ({
-    page,
-  }) => {
-    const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
-      id: index + 1,
-      name: `Person ${index + 1}`,
-      role: 'Engineer',
-      city: 'Lisbon',
-    }));
+  for (const readonlyMode of ['grid', 'column'] as const) {
+    test(`preserves Space scrolling when the ${readonlyMode} is readonly`, async ({
+      page,
+    }) => {
+      const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
+        id: index + 1,
+        name: `Person ${index + 1}`,
+        role: 'Engineer',
+        city: 'Lisbon',
+      }));
 
-    for (const readonlyMode of ['grid', 'column'] as const) {
       const columns = buildColumns([
         { prop: 'id', name: 'ID' },
         {
@@ -526,8 +526,8 @@ test.describe('editing', () => {
           ),
         )
         .toBeGreaterThan(0);
-    }
-  });
+    });
+  }
 
   test('preserves Space scrolling when edit start is canceled', async ({
     page,
