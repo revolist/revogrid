@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
-import { runScenarios } from './grid-scenarios.mjs';
+import { runJumpScenario, runScenarios } from './grid-scenarios.mjs';
 
 const origin = 'http://revo-grid.test';
 const viewport = { width: 1100, height: 720 };
@@ -82,7 +82,13 @@ async function sample(browser, build, profile) {
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     await serveBuild(page, build.artifact);
-    return await runScenarios(page, profile);
+    const metrics = await runScenarios(page, profile);
+    await page.close();
+    const jumpPage = await context.newPage();
+    jumpPage.setDefaultTimeout(10_000);
+    await serveBuild(jumpPage, build.artifact);
+    metrics.programmaticJumpMs = await runJumpScenario(jumpPage, profile);
+    return metrics;
   } catch (error) {
     const shape = `${profile.rows} rows × ${profile.columns} columns`;
     throw new Error(`${build.root}: browser scenario failed for ${shape}`, {
