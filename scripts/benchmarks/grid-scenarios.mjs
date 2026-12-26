@@ -188,6 +188,17 @@ async function mutations(page, grid, profile) {
   await cellReady(page, 0, 0, { width: 140 });
   metrics.columnResizeMs = await elapsed();
 
+  const row = Math.floor(profile.rows * 0.9);
+  await grid.evaluate((element, row) => {
+    performance.mark('interaction');
+    return element.scrollToRow(row);
+  }, row);
+  await cellReady(page, row, 0, { visible: true });
+  metrics.programmaticJumpMs = await elapsed();
+
+  await grid.evaluate((element) => element.scrollToCoordinate({ x: 0, y: 0 }));
+  await cellReady(page, 0, 0, { visible: true });
+
   await grid.evaluate((element) => {
     performance.mark('interaction');
     element.parentElement.style.height = '340px';
@@ -200,16 +211,6 @@ async function mutations(page, grid, profile) {
   });
   metrics.viewportResizeMs = await elapsed();
 
-  const row = Math.floor(profile.rows * 0.9);
-  await grid.evaluate((element, row) => {
-    performance.mark('interaction');
-    return element.scrollToRow(row);
-  }, row);
-  await cellReady(page, row, 0, { visible: true });
-  metrics.programmaticJumpMs = await elapsed();
-
-  await grid.evaluate((element) => element.scrollToCoordinate({ x: 0, y: 0 }));
-  await cellReady(page, 0, 0, { visible: true });
   await grid.evaluate((element, rows) => {
     const source = globalThis.makeRows(rows, rows);
     performance.mark('interaction');
