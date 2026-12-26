@@ -456,13 +456,15 @@ test.describe('editing', () => {
       height: 240,
     });
 
-    await setCellsFocus(page, { x: 1, y: 0 });
+    await dataCell(page, 0, 1).click();
 
     const verticalViewport = page.locator(
       `${SELECTORS.mainViewport} .vertical-inner`,
     );
     await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
 
+    // Native Space scrolling requires actual DOM focus, not just selection.
+    await expect(dataCell(page, 0, 1)).toBeFocused();
     await page.keyboard.press('Space');
     await page.waitForChanges();
 
@@ -471,17 +473,17 @@ test.describe('editing', () => {
     await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
   });
 
-  test('preserves Space scrolling when editing is readonly', async ({
-    page,
-  }) => {
-    const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
-      id: index + 1,
-      name: `Person ${index + 1}`,
-      role: 'Engineer',
-      city: 'Lisbon',
-    }));
+  for (const readonlyMode of ['grid', 'column'] as const) {
+    test(`preserves Space scrolling when the ${readonlyMode} is readonly`, async ({
+      page,
+    }) => {
+      const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
+        id: index + 1,
+        name: `Person ${index + 1}`,
+        role: 'Engineer',
+        city: 'Lisbon',
+      }));
 
-    for (const readonlyMode of ['grid', 'column'] as const) {
       const columns = buildColumns([
         { prop: 'id', name: 'ID' },
         {
@@ -499,7 +501,7 @@ test.describe('editing', () => {
         readonly: readonlyMode === 'grid',
       });
 
-      await setCellsFocus(page, { x: 1, y: 0 });
+      await dataCell(page, 0, 1).click();
 
       const verticalViewport = page.locator(
         `${SELECTORS.mainViewport} .vertical-inner`,
@@ -511,6 +513,8 @@ test.describe('editing', () => {
       await page.waitForChanges();
       await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
 
+      // Native Space scrolling requires actual DOM focus, not just selection.
+      await expect(dataCell(page, 0, 1)).toBeFocused();
       await page.keyboard.press('Space');
       await page.waitForChanges();
 
@@ -522,8 +526,8 @@ test.describe('editing', () => {
           ),
         )
         .toBeGreaterThan(0);
-    }
-  });
+    });
+  }
 
   test('preserves Space scrolling when edit start is canceled', async ({
     page,
@@ -554,13 +558,15 @@ test.describe('editing', () => {
         { once: true },
       );
     });
-    await setCellsFocus(page, { x: 1, y: 0 });
+    await dataCell(page, 0, 1).click();
 
     const verticalViewport = page.locator(
       `${SELECTORS.mainViewport} .vertical-inner`,
     );
     await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
 
+    // Native Space scrolling requires actual DOM focus, not just selection.
+    await expect(dataCell(page, 0, 1)).toBeFocused();
     await page.keyboard.press('Space');
     await page.waitForChanges();
 
