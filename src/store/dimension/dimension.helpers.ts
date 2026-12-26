@@ -1,4 +1,5 @@
 import sortedIndex from 'lodash/sortedIndex';
+import sortedLastIndex from 'lodash/sortedLastIndex';
 
 import type {
   DimensionSettingsState,
@@ -89,7 +90,11 @@ export const getItemByPosition = (
     start: 0,
     end: 0,
   };
-  const currentPlace = indexes.length ? sortedIndex(positionIndexes, pos) : 0;
+  // A custom item starts at its boundary. Choose the last matching start
+  // when collapsed items share that position with the next visible item.
+  const currentPlace = indexes.length
+    ? sortedLastIndex(positionIndexes, pos)
+    : 0;
   // not found or first index
   if (!currentPlace) {
     item.itemIndex = Math.floor(pos / originItemSize);

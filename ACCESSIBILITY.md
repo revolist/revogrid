@@ -115,6 +115,7 @@ The repository includes automated regression coverage for:
 - [ARIA roles and one-based indices, including changing pinned-row counts](e2e/accessibility.spec.ts).
 - [Keyboard navigation, range extension and keeping the focused cell visible](e2e/navigation.spec.ts).
 - [Editing and cancellation](e2e/editing.spec.ts), [range selection](e2e/range.spec.ts) and [clipboard interactions](e2e/clipboard.spec.ts).
+- [Custom editor and focus contract checks](readme/interaction-testing.md).
 - [Theme behavior and high-contrast grid separators](e2e/theme.spec.ts).
 
 These tests exercise specific contracts. Manual screen-reader verification, zoom/reflow checks and a complete WCAG assessment of the finished application remain necessary. Record the browser, operating system, assistive technology, theme and tested workflows when performing that validation. This document records implementation and test coverage, not completed VoiceOver, NVDA or JAWS test results.

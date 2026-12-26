@@ -370,7 +370,12 @@ export class OverlaySelection {
     }
     // Emit before key down event and check if default prevention is set.
     const proxy = this.beforeKeyDown.emit({ original: e, ...this.getData() });
-    if (e.defaultPrevented || proxy.defaultPrevented) {
+    if (
+      e.defaultPrevented ||
+      proxy.defaultPrevented ||
+      e.isComposing ||
+      e.key === 'Process'
+    ) {
       return;
     }
     // Invoke key down on keyboard service.
@@ -392,6 +397,7 @@ export class OverlaySelection {
   @Watch('selectionStore') selectionServiceSet(
     selectionStore: Observable<SelectionStoreState>,
   ) {
+    this.editCancelFocus.clear();
     this.keyboardService?.invalidatePendingChanges();
     // clear subscriptions
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -412,10 +418,7 @@ export class OverlaySelection {
         }
       },
       change: (val) => this.doEdit(val),
-      cancel: () =>
-        void this.editCancelFocus.cancel(this, this.revogrEdit, () =>
-          this.closeEdit(),
-        ),
+      cancel: (event) => this.cancelEditFromKey(event),
       appendEditValue: (value) => {
         if (!this.revogrEdit) {
           return false;
@@ -584,7 +587,9 @@ export class OverlaySelection {
         editCell={editable}
         saveOnClose={this.applyChangesOnClose}
         onCelleditinit={(e) => {
-          this.cellEditDone.emit(e.detail);
+          if (e.target === e.currentTarget) {
+            this.cellEditDone.emit(e.detail);
+          }
         }}
         column={this.columnService.rowDataModel(editCell.y, editCell.x)}
         editor={editor}
@@ -592,8 +597,19 @@ export class OverlaySelection {
     );
   }
 
+  private ownsOverlayEvent(event: Event) {
+    const source = event
+      .composedPath()
+      .find(
+        (target) =>
+          target instanceof HTMLElement &&
+          target.localName === 'revogr-overlay-selection',
+      );
+    return source === this.element;
+  }
+
   private onEditCell(e: CustomEvent<SaveDataDetails>) {
-    if (e.defaultPrevented) {
+    if (e.defaultPrevented || !this.ownsOverlayEvent(e)) {
       return;
     }
     const saveEv = this.beforeCellSave.emit(e.detail);
@@ -667,7 +683,11 @@ export class OverlaySelection {
         onDblClick={(e: MouseEvent) => this.onElementDblClick(e)}
         onMouseDown={(e: MouseEvent) => this.onElementMouseDown(e)}
         onTouchStart={(e: TouchEvent) => this.onElementMouseDown(e, true)}
-        onCloseedit={(e: CustomEvent<boolean | undefined>) => this.closeEdit(e)}
+        onCloseedit={(e: CustomEvent<boolean | undefined>) => {
+          if (this.ownsOverlayEvent(e)) {
+            void this.closeEdit(e);
+          }
+        }}
         // it's done to be able to throw events from different levels, not just from editor
         onCelledit={(e: CustomEvent<SaveDataDetails>) => this.onEditCell(e)}
       >
@@ -840,6 +860,27 @@ export class OverlaySelection {
     return !event.defaultPrevented;
   }
 
+  private cancelEditFromKey(event: KeyboardEvent) {
+    const owner = event
+      .composedPath()
+      .find(
+        (target) =>
+          target instanceof HTMLElement &&
+          (target.localName === 'revogr-overlay-selection' ||
+            (target instanceof HTMLDialogElement && target.open)),
+      );
+    if (owner && owner !== this.element) {
+      return;
+    }
+    // Escape handled by this pane must leave an enclosing dialog open.
+    if (owner === this.element) {
+      event.preventDefault();
+    }
+    void this.editCancelFocus.cancel(this, this.revogrEdit, () =>
+      this.closeEdit(),
+    );
+  }
+
   /**
    * Close editor event triggered
    * @param details - if it requires focus next
@@ -935,6 +976,7 @@ export class OverlaySelection {
         code: codesLetter.ARROW_DOWN,
       }),
       this.range,
+      true,
     );
     // Navigation may have been superseded by a new edit while queued.
     if (!canFocus && edit && this.selectionStore.get('edit') === edit) {

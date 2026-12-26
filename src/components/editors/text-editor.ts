@@ -55,6 +55,7 @@ export class TextEditor implements EditorBase {
       (isKeyTab || isEnter) &&
       e.target &&
       this.saveCallback &&
+      !e.defaultPrevented &&
       !e.isComposing
     ) {
       // blur is needed to avoid autoscroll

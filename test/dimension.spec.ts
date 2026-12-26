@@ -124,6 +124,21 @@ describe('getItemByPosition', () => {
     originItemSize: ITEM_SIZE,
   };
 
+  it.each([
+    [{ 2: 60 }, 2, 120],
+    [{ 2: 0, 3: 0, 4: 45 }, 4, 105],
+    [{ 2: 0, 3: 0 }, 4, 90],
+  ] as const)(
+    'resolves position 60 to the nonempty item in sizes %j',
+    (sizes, itemIndex, end) => {
+      expect(getItemByPosition(makePosDimension(sizes), 60)).toEqual({
+        itemIndex,
+        start: 60,
+        end,
+      });
+    },
+  );
+
   it('uniform grid (itemSize=30): pos=0→item0{0,30}, pos=30→item1{30,60}, pos=35→item1{30,60}', () => {
     expect(getItemByPosition(emptyDimension, 0)).toEqual({
       itemIndex: 0,

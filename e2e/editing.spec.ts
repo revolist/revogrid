@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
+import type { EditorBase } from '../src';
 import {
   SELECTORS,
   buildColumns,
@@ -324,6 +325,239 @@ test.describe('editing', () => {
       .poll(() => getSelectedRange(page))
       .toMatchObject(selectedRange);
     await expect(page.locator('body')).toBeFocused();
+  });
+
+  test('does not restore Escape focus to a replacement row at the same index', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Original' }],
+    });
+
+    const cell = dataCell(page, 0, 0);
+    const editor = page.locator(SELECTORS.editInput);
+    await cell.dblclick();
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      grid.addEventListener(
+        'canceledit',
+        () => {
+          grid.source = [{ name: 'Replacement' }];
+        },
+        { once: true },
+      );
+    });
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Replacement');
+    await expect(cell).not.toBeFocused();
+  });
+
+  for (const key of ['Tab', 'Escape']) {
+    test(`leaves ${key} to the input while composition is active`, async ({
+      page,
+    }) => {
+      await mountGrid(page, {
+        columns: buildColumns([{ prop: 'name' }, { prop: 'next' }]),
+        source: [{ name: 'Alice', next: 'Next' }],
+      });
+
+      const cell = dataCell(page, 0, 0);
+      const editor = page.locator(SELECTORS.editInput);
+      await cell.dblclick();
+      await expect(editor).toBeFocused();
+      await editor.fill('Draft');
+      await page.clock.install();
+      await editor.dispatchEvent('keydown', {
+        key,
+        code: key,
+        isComposing: true,
+      });
+      // Flush the keyboard navigation queue and any following render.
+      await page.clock.runFor(150);
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveValue('Draft');
+
+      await page.keyboard.press('Enter');
+      await expect(editor).toHaveCount(0);
+      await expect(cell).toHaveText('Draft');
+    });
+  }
+
+  test('honors application prevention of the default editor commit', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+
+    const cell = dataCell(page, 0, 0);
+    const editor = page.locator(SELECTORS.editInput);
+    await cell.dblclick();
+    await expect(editor).toBeFocused();
+    await editor.fill('Draft');
+
+    await page.locator(SELECTORS.grid).evaluate((grid) => {
+      grid.addEventListener('keydown', (event) => event.preventDefault(), {
+        capture: true,
+        once: true,
+      });
+    });
+
+    await page.keyboard.press('Enter');
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue('Draft');
+    await expect(cell).toHaveText('Alice');
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Draft');
+  });
+
+  test('lets Escape dismiss an editor before its native dialog', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    await page.locator(SELECTORS.grid).evaluate((grid) => {
+      const wrapper = grid.parentElement!;
+      const dialog = document.createElement('dialog');
+      wrapper.after(dialog);
+      dialog.append(wrapper);
+      dialog.showModal();
+    });
+    await page.waitForChanges();
+
+    const cell = dataCell(page, 0, 0);
+    const editor = page.locator(SELECTORS.editInput);
+    const dialog = page.locator('dialog');
+    await cell.dblclick();
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(cell).toHaveText('Alice');
+    await expect(cell).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+
+  for (const [key, result] of [
+    ['Escape', 'Inner cell'],
+    ['Enter', 'Edited child'],
+  ]) {
+    test(`handles ${key} in the child grid editor before the parent editor`, async ({
+      page,
+    }) => {
+      await mountGrid(
+        page,
+        {
+          columns: buildColumns([{ prop: 'name' }]),
+          source: [{ name: 'Outer cell' }],
+        },
+        'revo-grid revo-grid { width: 360px; height: 150px; }',
+      );
+      await page
+        .locator(SELECTORS.grid)
+        .evaluate((grid: HTMLRevoGridElement) => {
+          const childColumns = [{ prop: 'name', name: 'Name' }];
+          const childSource = [{ name: 'Inner cell' }];
+          class NestedEditor {
+            render(h: Parameters<EditorBase['render']>[0]) {
+              return h('div', null, [
+                h('input', { 'aria-label': 'Outer draft' }),
+                h('revo-grid', {
+                  'aria-label': 'Child grid',
+                  columns: childColumns,
+                  source: childSource,
+                }),
+              ]);
+            }
+          }
+          grid.editors = { nested: NestedEditor };
+          grid.columns = [{ prop: 'name', name: 'Name', editor: 'nested' }];
+
+          const wrapper = grid.parentElement!;
+          const dialog = document.createElement('dialog');
+          wrapper.after(dialog);
+          dialog.append(wrapper);
+          dialog.showModal();
+        });
+
+      await page
+        .getByRole('gridcell', { name: 'Outer cell', exact: true })
+        .dblclick();
+      const outerInput = page.getByRole('textbox', { name: 'Outer draft' });
+      await outerInput.fill('Keep this draft open');
+      const child = page.locator('revo-grid[aria-label="Child grid"]');
+      const innerCell = child.getByRole('gridcell', { name: 'Inner cell' });
+      await child.evaluate((grid: HTMLRevoGridElement) =>
+        grid.setCellsFocus({ x: 0, y: 0 }, { x: 0, y: 0 }),
+      );
+      await expect(innerCell).toBeFocused();
+      await page.keyboard.press('Enter');
+      const innerInput = child.getByRole('textbox');
+      await innerInput.fill('Edited child');
+      const cancels = await page.spyOnEvent('canceledit');
+      const commits = await page.spyOnEvent('afteredit');
+
+      await page.keyboard.press(key);
+      await expect(innerInput).toHaveCount(0);
+      const childResult = child.getByRole('gridcell', { name: result });
+      await expect(childResult).toBeVisible();
+      if (key === 'Escape') {
+        await expect(childResult).toBeFocused();
+        expect(cancels.length).toBe(1);
+      }
+      await expect(outerInput).toHaveValue('Keep this draft open');
+      await expect(page.getByRole('dialog')).toBeVisible();
+
+      await outerInput.focus();
+      await page.keyboard.press('Escape');
+      await expect(outerInput).toHaveCount(0);
+      await expect(
+        page.getByRole('gridcell', { name: 'Outer cell' }),
+      ).toBeVisible();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      expect(commits.length).toBe(key === 'Enter' ? 1 : 0);
+    });
+  }
+
+  test('leaves Escape in an unrelated native dialog', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    const cell = dataCell(page, 0, 0);
+    const editor = page.locator(SELECTORS.editInput);
+    await cell.dblclick();
+    await expect(editor).toBeFocused();
+    await editor.fill('Draft');
+
+    await page.evaluate(() => {
+      const dialog = document.createElement('dialog');
+      const button = document.createElement('button');
+      button.textContent = 'Dialog action';
+      dialog.append(button);
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+    const dialog = page.locator('dialog');
+    await expect(dialog.getByRole('button')).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(editor).toHaveValue('Draft');
+    await expect(cell).toHaveText('Alice');
   });
 
   test('cancels a pending edit when the application replaces its target during beforeedit', async ({

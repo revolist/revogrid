@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +69,10 @@ test('packed Core, loader and hydrate support CommonJS and ESM without browser g
     join(directory, 'consumer.ts'),
     "import { FilterPlugin } from '@revolist/revogrid';\nexport const plugins = [FilterPlugin];\n",
   );
+  copyFileSync(
+    join(root, 'e2e/fixtures/approved-grid-focus.ts'),
+    join(directory, 'approved-grid-focus.ts'),
+  );
   execFileSync(
     process.execPath,
     [
@@ -76,6 +86,7 @@ test('packed Core, loader and hydrate support CommonJS and ESM without browser g
       '--target',
       'esnext',
       'consumer.ts',
+      'approved-grid-focus.ts',
     ],
     { cwd: directory, stdio: 'pipe' },
   );

@@ -12,25 +12,8 @@ import { TreegridOwnership } from './treegrid-ownership';
 const toAriaIndex = (index: number) => `${index + 1}`;
 
 /**
- * WCAG Plugin is responsible for enhancing the accessibility features of the RevoGrid component.
- * It ensures that the grid is fully compliant with Web Content Accessibility Guidelines (WCAG) 2.1.
- * This plugin should be the last plugin you add, as it modifies the grid's default behavior.
- *
- * The WCAG Plugin performs the following tasks:
- * - Sets the 'dir' attribute to 'ltr' for left-to-right text direction.
- * - Provides the treegrid role, accessible name, and counts for the main viewport.
- * - Exposes the 'Enter' keyboard shortcut.
- * - Adds event listeners for keyboard navigation and editing.
- *
- * By default, the plugin adds ARIA roles and properties to the grid elements, providing semantic information
- * for assistive technologies. These roles include 'grid', 'row', and 'gridcell'. The plugin also sets
- * ARIA attributes such as 'aria-rowindex', 'aria-colindex', and 'aria-selected'.
- *
- * The WCAG Plugin ensures that the grid is fully functional and usable for users with various disabilities,
- * including visual impairments, deaf-blindness, and cognitive disabilities.
- *
- * Note: The WCAG Plugin should be added as the last plugin in the list of plugins, as it modifies the grid's
- * default behavior and may conflict with other plugins if added earlier.
+ * Provides treegrid semantics and moves browser focus to the rendered active cell.
+ * Applications should verify accessibility with their own templates and editors.
  */
 export class WCAGPlugin extends BasePlugin {
   private static readonly active = new WeakMap<
@@ -128,14 +111,11 @@ export class WCAGPlugin extends BasePlugin {
         columns.forEach((column, index) => {
           const { columnProperties, cellProperties } = column;
 
-          column.columnProperties = (...args) => {
-            const result = columnProperties?.(...args) || {};
-
-            result.role = 'columnheader';
-            result['aria-colindex'] = toAriaIndex(index);
-
-            return result;
-          };
+          column.columnProperties = (...args) =>
+            Object.assign({}, columnProperties?.(...args), {
+              role: 'columnheader',
+              'aria-colindex': toAriaIndex(index),
+            });
 
           column.cellProperties = (...args) => {
             const wcagProps: CellProps = {
