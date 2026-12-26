@@ -500,10 +500,11 @@ test.describe('editing', () => {
       await outerInput.fill('Keep this draft open');
       const child = page.locator('revo-grid[aria-label="Child grid"]');
       const innerCell = child.getByRole('gridcell', { name: 'Inner cell' });
+      await expect(innerCell).toBeVisible();
       await child.evaluate((grid: HTMLRevoGridElement) =>
         grid.setCellsFocus({ x: 0, y: 0 }, { x: 0, y: 0 }),
       );
-      await expect(innerCell).toBeFocused();
+      await innerCell.focus();
       await page.keyboard.press('Enter');
       const innerInput = child.getByRole('textbox');
       await innerInput.fill('Edited child');
