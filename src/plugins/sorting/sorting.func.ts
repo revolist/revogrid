@@ -142,6 +142,9 @@ function compareValues(av: any, bv: any) {
     }
     return aEmpty ? -1 : 1;
   }
+  if (typeof av !== typeof bv) {
+    return typeof av === 'number' ? -1 : 1;
+  }
   if (av > bv) {
     return 1;
   }

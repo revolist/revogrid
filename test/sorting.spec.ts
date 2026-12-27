@@ -79,6 +79,13 @@ describe('defaultCellCompare', () => {
     expect(cmp('age', { age: Number.NaN }, { age: 5 })).toBeLessThan(0);
     expect(cmp('age', { age: 5 }, { age: Number.NaN })).toBeGreaterThan(0);
   });
+
+  it('compares mixed numbers and strings antisymmetrically', () => {
+    expect(cmp('val', { val: 10 }, { val: 'pending' })).toBeLessThan(0);
+    expect(cmp('val', { val: 'pending' }, { val: 10 })).toBeGreaterThan(0);
+    expect(cmp('val', { val: 10 }, { val: '10' })).toBeLessThan(0);
+    expect(cmp('val', { val: '10' }, { val: 10 })).toBeGreaterThan(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -165,6 +172,50 @@ describe('sortIndexByItems', () => {
     );
 
     expect(result).toEqual([0, 2, 1]);
+  });
+
+  it('sorts mixed numbers and strings consistently regardless of input order', () => {
+    const mixedA = [
+      { val: 10 },
+      { val: 'pending' },
+      { val: 2 },
+      { val: 'alpha' },
+    ];
+    const mixedB = [
+      { val: 'alpha' },
+      { val: 2 },
+      { val: 'pending' },
+      { val: 10 },
+    ];
+    const ascCmp = getComparer({ prop: 'val' }, 'asc');
+    const ascA = sortIndexByItems(
+      [0, 1, 2, 3],
+      mixedA,
+      { val: ascCmp },
+      { val: 'asc' },
+      { val: { prop: 'val' } },
+    ).map((i) => mixedA[i].val);
+    const ascB = sortIndexByItems(
+      [0, 1, 2, 3],
+      mixedB,
+      { val: ascCmp },
+      { val: 'asc' },
+      { val: { prop: 'val' } },
+    ).map((i) => mixedB[i].val);
+
+    expect(ascA).toEqual([2, 10, 'alpha', 'pending']);
+    expect(ascB).toEqual([2, 10, 'alpha', 'pending']);
+
+    const descCmp = getComparer({ prop: 'val' }, 'desc');
+    const descA = sortIndexByItems(
+      [0, 1, 2, 3],
+      mixedA,
+      { val: descCmp },
+      { val: 'desc' },
+      { val: { prop: 'val' } },
+    ).map((i) => mixedA[i].val);
+
+    expect(descA).toEqual(['pending', 'alpha', 10, 2]);
   });
 
   it('precomputes default parsed values once per sorted row', () => {
