@@ -6,7 +6,9 @@ import contains, {
 } from '../src/plugins/filter/conditions/string/contains';
 import beginsWith from '../src/plugins/filter/conditions/string/beginswith';
 import gtThan from '../src/plugins/filter/conditions/number/greaterThan';
+import gtThanEq from '../src/plugins/filter/conditions/number/greaterThanOrEqual';
 import lt from '../src/plugins/filter/conditions/number/lessThan';
+import lsEq from '../src/plugins/filter/conditions/number/lessThanOrEqual';
 import { FilterPlugin } from '../src/plugins/filter/filter.plugin';
 import { ASYNC_FILTER_ROW_THRESHOLD } from '../src/plugins/filter/filter.constants';
 import {
@@ -686,6 +688,77 @@ describe.each([['gtThan', gtThan, 10, 3] as const, ['lt', lt, 3, 10] as const])(
     });
   },
 );
+
+describe.each([
+  ['gtThanEq', gtThanEq, 10, 3] as const,
+  ['lsEq', lsEq, 3, 10] as const,
+])('%s', (name, fn, trueVal, falseVal) => {
+  it(`fn(${trueVal}, "5") → true, fn(5, "5") → true, fn(5, "5.0") → true`, () => {
+    expect(fn(trueVal, '5')).toBe(true);
+    expect(fn(5, '5')).toBe(true);
+    expect(fn(5, '5.0')).toBe(true);
+  });
+
+  it(`fn(${falseVal}, "5") → false`, () => {
+    expect(fn(falseVal, '5')).toBe(false);
+  });
+
+  it('rejects missing, null, non-numeric, and empty-filter values', () => {
+    expect(fn(undefined, '5')).toBe(false);
+    expect(fn(null, '0')).toBe(false);
+    expect(fn(null, 0)).toBe(false);
+    expect(fn('hello', '5')).toBe(false);
+    expect(fn('5', '5')).toBe(false);
+    expect(fn(5, '')).toBe(false);
+    expect(fn(5, undefined)).toBe(false);
+    expect(fn(5, null)).toBe(false);
+  });
+});
+
+describe('FilterPlugin numeric gte/lte filtering', () => {
+  it('excludes rows with missing or null values for gte and lte filters', () => {
+    const rows = [
+      { amount: 10 },
+      { amount: 5 },
+      { amount: 0 },
+      { amount: undefined },
+      { amount: null },
+      {},
+    ];
+    const columns = { amount: { prop: 'amount', filter: 'number' } };
+
+    const gteTrimmed = createFilterPlugin().getRowFilter(
+      rows,
+      { amount: [{ id: 0, type: 'gte', value: '5', relation: 'and' }] },
+      columns,
+    );
+    expect(
+      rows.filter((_, index) => !gteTrimmed[index]).map((row) => row.amount),
+    ).toStrictEqual([10, 5]);
+
+    const lteStringZeroTrimmed = createFilterPlugin().getRowFilter(
+      rows,
+      { amount: [{ id: 0, type: 'lte', value: '0', relation: 'and' }] },
+      columns,
+    );
+    expect(
+      rows
+        .filter((_, index) => !lteStringZeroTrimmed[index])
+        .map((row) => row.amount),
+    ).toStrictEqual([0]);
+
+    const lteNumericZeroTrimmed = createFilterPlugin().getRowFilter(
+      rows,
+      { amount: [{ id: 0, type: 'lte', value: 0, relation: 'and' }] },
+      columns,
+    );
+    expect(
+      rows
+        .filter((_, index) => !lteNumericZeroTrimmed[index])
+        .map((row) => row.amount),
+    ).toStrictEqual([0]);
+  });
+});
 
 describe('FilterPlugin.getRowFilter', () => {
   const roleColumn = {

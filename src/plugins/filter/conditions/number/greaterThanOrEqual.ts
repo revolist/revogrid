@@ -3,14 +3,16 @@ import {
   LogicFunctionExtraParam,
   LogicFunctionParam,
 } from '../../filter.types';
-import eq from '../equal';
-import gt from './greaterThan';
 
 const gtThanEq: LogicFunction = function (
   value: LogicFunctionParam,
   extra?: LogicFunctionExtraParam,
 ) {
-  return eq(value, extra) || gt(value, extra);
+  if (typeof value === 'number' && extra !== undefined && extra !== null) {
+    const conditionValue = parseFloat(extra.toString());
+    return value >= conditionValue;
+  }
+  return false;
 };
 
 gtThanEq.extra = 'input';
