@@ -236,14 +236,30 @@ export class AutoSizeColumnPlugin extends BasePlugin {
 
       each(columns, (rgCol) => {
         if (props[rgCol.prop]) {
-          const size = this.getColumnSize(rgCol.index, type);
+          const size = this.getContentSize(rgCol);
           if (size) {
-            sizes[rgCol.index] = size;
+            rgCol.size = sizes[rgCol.index] = size;
           }
         }
       });
       this.providers.dimension.setCustomSizes(type, sizes, true);
     });
+  }
+
+  /** Size required by the column name and all source rows, including trimmed ones */
+  private getContentSize(rgCol: Column): number {
+    return reduce(
+      this.providers.data.stores,
+      (size, { store }) =>
+        store
+          .get('source')
+          .reduce(
+            (prev, rgRow) =>
+              Math.max(prev, this.getLength(rgRow?.[rgCol.prop])),
+            size,
+          ),
+      this.getLength(rgCol.name || ''),
+    );
   }
 
   getColumnSize(index: number, type: DimensionCols): number {
