@@ -724,6 +724,109 @@ test('switches between the modern presets with complete visual metadata', async 
   }
 });
 
+test('maintains keyboard focus border contrast in built-in light and dark themes', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns,
+    source: [
+      { id: 1, name: 'Ada' },
+      { id: 2, name: 'Ben' },
+    ],
+    themeDefinitions: modernThemeDefinitions,
+    range: true,
+  });
+  const grid = page.locator(SELECTORS.grid);
+  for (const theme of ['default', 'dark', 'highContrast', 'highContrastDark']) {
+    await grid.evaluate((element, nextTheme) => {
+      element.theme = nextTheme;
+    }, theme);
+    await page.waitForChanges();
+    await dataCell(page, 0, 0).click();
+    await page.keyboard.press('ArrowRight');
+    const target = dataCell(page, 0, 1);
+    await expect(target).toBeFocused();
+    const measured = await target.evaluate((cell) => {
+      const grid = cell.closest('revo-grid')!;
+      const focus = grid.querySelector('revogr-focus.focused-cell')!;
+      const color = (css: string) => {
+        const parts = css.match(/\d+(?:\.\d+)?/g)?.map(Number);
+        if (!parts || parts.length < 3)
+          throw new Error(`Expected computed RGB: ${css}`);
+        const [r, g, b, a = 1] = parts;
+        return { channels: [r, g, b], alpha: a };
+      };
+      const blend = (front: ReturnType<typeof color>, back: number[]) =>
+        front.channels.map(
+          (channel, i) => front.alpha * channel + (1 - front.alpha) * back[i],
+        );
+      const background = (element: Element) => {
+        const layers: ReturnType<typeof color>[] = [];
+        let parent: Element | null = element;
+        while (parent) {
+          const paint = color(getComputedStyle(parent).backgroundColor);
+          layers.push(paint);
+          if (paint.alpha === 1) break;
+          parent = parent.parentElement;
+        }
+        return layers
+          .reverse()
+          .reduce((back, front) => blend(front, back), [255, 255, 255]);
+      };
+      const luminance = (channels: number[]) => {
+        const [r, g, b] = channels
+          .map((channel) => channel / 255)
+          .map((channel) =>
+            channel <= 0.04045
+              ? channel / 12.92
+              : ((channel + 0.055) / 1.055) ** 2.4,
+          );
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const contrast = (foreground: number[], backdrop: number[]) => {
+        const a = luminance(foreground),
+          b = luminance(backdrop);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      };
+      const shadow =
+        getComputedStyle(focus).boxShadow.match(/rgba?\([^)]*\)/)?.[0];
+      if (!shadow) throw new Error('Missing focus indicator');
+      const border = color(shadow);
+      const row = background(cell);
+      // Test both surfaces adjoining the focused cell, including the alpha
+      // composition of the focused row on the grid background.
+      const plain = background(grid);
+      return {
+        againstFocusedRow: contrast(blend(border, row), row),
+        againstGrid: contrast(blend(border, plain), plain),
+      };
+    });
+    expect(
+      measured.againstFocusedRow,
+      `${theme}: focused row`,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      measured.againstGrid,
+      `${theme}: grid background`,
+    ).toBeGreaterThanOrEqual(3);
+  }
+  await grid.evaluate((element) => {
+    element.theme = 'dark';
+    // Consumer-supplied selection tokens must retain precedence.
+    element.parentElement!.style.setProperty(
+      '--revo-grid-selection-border',
+      'rgb(12, 34, 56)',
+    );
+  });
+  await expect
+    .poll(() =>
+      page
+        .locator(SELECTORS.focusedCell)
+        .evaluate((element) => getComputedStyle(element).boxShadow),
+    )
+    .toContain('rgb(12, 34, 56)');
+});
+
 test('renders vertical cell separators in both high contrast presets', async ({
   page,
 }) => {
