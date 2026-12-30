@@ -21,6 +21,7 @@ import {
 } from './selection.utils';
 import { Cell, Nullable, RangeArea, SelectionStoreState } from '@type';
 import { isEditInput } from '../editors/edit.utils';
+import { consumeClearKey } from '../revoGrid/grid-interaction.utils';
 
 type Config = {
   selectionStore: Observable<SelectionStoreState>;
@@ -32,7 +33,7 @@ type Config = {
   // Types into the editor input once it is rendered. False while no input exists yet.
   appendEditValue(value: string): boolean;
 
-  clearCell(): void;
+  clearCell(): boolean;
   focus(
     focus: Cell,
     changes: Partial<Cell>,
@@ -110,6 +111,7 @@ export class KeyboardService {
     canRange: boolean,
     isEditMode: boolean,
     { range, focus }: Nullable<Pick<EventData, 'range' | 'focus'>>,
+    grid: Element | null = null,
   ) {
     // IF EDIT MODE
     if (isEditMode) {
@@ -132,7 +134,9 @@ export class KeyboardService {
 
     // pressed clear key
     if (range && isClear(e.code)) {
-      this.sv.clearCell();
+      if (this.sv.clearCell()) {
+        consumeClearKey(e, grid);
+      }
       return;
     }
 

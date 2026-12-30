@@ -45,6 +45,7 @@ export {
   dispatchClipboardEvent,
   getCopiedText,
   getCutText,
+  getCutClipboardResult,
   getFirefoxCopiedText,
 } from './helpers/clipboard';
 export { getExportCsv } from './helpers/export';

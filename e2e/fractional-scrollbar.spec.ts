@@ -9,6 +9,7 @@ for (const deviceScaleFactor of [1.25, 1.5]) {
     for (const axis of ['vertical', 'horizontal'] as const) {
       test(`does not write back to a fractional native ${axis} scrollbar position`, async ({
         page,
+        browserName,
       }) => {
         await mountGrid(
           page,
@@ -46,6 +47,10 @@ for (const deviceScaleFactor of [1.25, 1.5]) {
           return element[property];
         }, axis);
         expect(nativePosition).toBeGreaterThan(100);
+        test.skip(
+          browserName !== 'chromium' && Number.isInteger(nativePosition),
+          'This engine reports whole CSS pixels for native scroll offsets',
+        );
         expect(nativePosition).not.toBe(Math.round(nativePosition));
 
         const dimension = axis === 'vertical' ? 'rgRow' : 'rgCol';
@@ -81,6 +86,7 @@ for (const deviceScaleFactor of [1.25, 1.5]) {
 
     test('reaches the top from a fractional offset and releases upward wheel events', async ({
       page,
+      browserName,
     }) => {
       await mountGrid(
         page,
@@ -101,6 +107,10 @@ for (const deviceScaleFactor of [1.25, 1.5]) {
         element.scrollTop = 0.6;
         return element.scrollTop;
       });
+      test.skip(
+        browserName !== 'chromium' && Number.isInteger(offset),
+        'This engine reports whole CSS pixels for native scroll offsets',
+      );
       expect(offset).toBeGreaterThan(0);
       expect(offset).toBeLessThan(1);
       await page.waitForChanges();

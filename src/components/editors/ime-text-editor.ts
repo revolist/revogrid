@@ -12,14 +12,20 @@ export class ImeTextEditor extends TextEditor {
 
   private requestEdit?: () => boolean;
   private mode: 'ready' | 'native' | 'edit' = 'edit';
+  // A queued render can still have prepared props after native input starts.
+  private activeRenderSeen = false;
   private focusPending = false;
   private composing = false;
   private focusScope?: Element | null;
 
   prepareForEdit(requestEdit?: () => boolean) {
     this.requestEdit = requestEdit;
-    if (requestEdit && this.mode !== 'ready') {
+    if (
+      requestEdit &&
+      (this.mode === 'edit' || (this.mode === 'native' && this.activeRenderSeen))
+    ) {
       this.mode = 'ready';
+      this.activeRenderSeen = false;
       this.composing = false;
       this.focusPending = true;
       // An edit cancelled before rendering can leave the VNode value empty
@@ -29,7 +35,14 @@ export class ImeTextEditor extends TextEditor {
       }
     } else if (!requestEdit && this.mode === 'ready') {
       this.mode = 'edit';
+    } else if (!requestEdit && this.mode === 'native') {
+      this.activeRenderSeen = true;
     }
+  }
+
+  cancelEdit() {
+    // Cancellation can finish before the active editor ever renders.
+    this.activeRenderSeen = true;
   }
 
   private readonly onCellFocus = (event: Event) => {
@@ -67,6 +80,7 @@ export class ImeTextEditor extends TextEditor {
     }
     // Preserve the same input and its browser-owned composition on activation.
     this.mode = 'native';
+    this.activeRenderSeen = false;
     if (this.requestEdit?.()) {
       return;
     }

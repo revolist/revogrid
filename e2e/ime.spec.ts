@@ -31,7 +31,9 @@ async function installImeEditor(page: E2EPage, useColumnType = false) {
 
 test('IME column type keeps the first Korean syllable in the same focused input', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'Native composition uses Chromium CDP');
   await mountGrid(page, {
     columns: [{ prop: 'name', name: 'Name' }],
     source: [{ name: 'Original' }, { name: 'Next' }],
@@ -157,7 +159,9 @@ test('IME fast edit respects edit vetoes and readonly grids', async ({
 
 test('IME editor retries composition after a one-time edit veto', async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== 'chromium', 'Native composition uses Chromium CDP');
   await readyGrid(page);
   await page.evaluate(() => {
     document
@@ -219,6 +223,15 @@ test('IME fast edit keeps clipboard and clear actions on the selected cell', asy
   await page.keyboard.press('Delete');
   await expect(dataCell(page, 0, 0)).toHaveText('');
   await expect(page.locator('revogr-edit')).toHaveClass(/editor-prepared/);
+
+  const input = page.locator('revogr-edit input');
+  await expect(input).toBeFocused();
+  await input.pressSequentially('New');
+  await expect(input).toHaveValue('New');
+  await expect(page.locator('revogr-edit')).not.toHaveClass(/editor-prepared/);
+  await input.press('Backspace');
+  await expect(input).toHaveValue('Ne');
+  await expect(dataCell(page, 0, 0)).toHaveText('');
 });
 
 test('IME editor opts in per column and refocuses a clicked cell', async ({
@@ -322,7 +335,12 @@ const compositionCases = [
 for (const { language, segments } of compositionCases) {
   test(`IME fast edit preserves ${language} conversion, confirmation and cancellation`, async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'Native composition uses Chromium CDP',
+    );
     await readyGrid(page);
     const input = page.locator('revogr-edit input');
     const originalInput = await input.elementHandle();
@@ -425,7 +443,36 @@ test('IME fast edit autosaves a new session after cancelling the previous one', 
   });
   await expect(input).toHaveValue('');
   await expect(dataCell(page, 0, 0)).toHaveText('Original');
-  await page.keyboard.type('Saved after cancellation');
+  // The cancel can clear the input before the prepared editor regains focus.
+  const editor = page.locator('revogr-edit');
+  await expect(editor).toHaveClass(/editor-prepared/);
+  await expect(input).toBeFocused();
+  await input.pressSequentially('S');
+  await expect(input).toHaveValue('S');
+  await expect(editor).not.toHaveClass(/editor-prepared/);
+  await input.pressSequentially('aved after cancellation');
+  await expect(input).toHaveValue('Saved after cancellation');
   await setCellsFocus(page, { x: 0, y: 1 });
   await expect(dataCell(page, 0, 0)).toHaveText('Saved after cancellation');
+});
+
+test('IME keeps the first input when a prepared editor render is pending', async ({
+  page,
+}) => {
+  await readyGrid(page);
+  await page.evaluate(() => {
+    document.querySelector('revo-grid')!.applyOnClose = true;
+  });
+  const input = page.locator('revogr-edit input');
+  await input.evaluate((element: HTMLInputElement) => {
+    const editor = element.closest('revogr-edit')!;
+    // Queue a render with the old prepared props before activation updates them.
+    editor.additionalData = { pendingRender: true };
+    element.value = 'S';
+    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  await expect(page.locator('revogr-edit')).not.toHaveClass(/editor-prepared/);
+  await expect(input).toHaveValue('S');
+  await setCellsFocus(page, { x: 0, y: 1 });
+  await expect(dataCell(page, 0, 0)).toHaveText('S');
 });

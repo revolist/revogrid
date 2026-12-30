@@ -1,0 +1,27 @@
+name: Core Performance
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'e2e/performance.spec.ts'
+      - 'e2e/helpers/**'
+      - 'e2e/helpers.ts'
+      - 'playwright.config.ts'
+      - 'stencil.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/e2e.yml'
+      - '.github/workflows/performance.yml'
+  schedule:
+    - cron: '37 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  performance:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      suite: performance

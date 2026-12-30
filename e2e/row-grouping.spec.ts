@@ -11,9 +11,36 @@ import {
   getCopiedText,
   mainDataRows,
   mountGrid,
+  setCellsFocus,
   visibleColumnValues,
   withHeaderTestId,
 } from './helpers';
+
+for (const key of ['Enter', 'Space'] as const) {
+  test(`${key} activates the group expander without editing the selected cell`, async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name', name: 'Name' }]),
+      source: [
+        { team: 'North', name: 'North record' },
+        { team: 'South', name: 'South record' },
+      ],
+      grouping: { props: ['team'], expandedAll: true },
+      range: true,
+    });
+    const expander = page
+      .locator(SELECTORS.groupRows)
+      .filter({ hasText: 'North' })
+      .locator(SELECTORS.groupExpandButton);
+    await expander.click();
+    await expect(dataCell(page, 2, 0)).toHaveText('South record');
+    await setCellsFocus(page, { x: 0, y: 2 });
+    await expander.press(key);
+    await expect(dataCell(page, 1, 0)).toHaveText('North record');
+    await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
+  });
+}
 
 test('bulk expansion renders a large group and its final row', async ({
   page,

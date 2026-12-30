@@ -40,6 +40,7 @@ import type {
   ViewSettingSizeProp,
 } from '@type';
 import { Observable } from '../../utils';
+import { onDirectEvent } from './grid-interaction.utils';
 
 export type ResizeDetails = { [index: number]: ColumnRegular };
 type Config = {
@@ -209,15 +210,16 @@ export default class ViewportService {
             ...rgRow,
             rowSelectionStore,
             selectionStore: segmentSelection.store,
-            onSetrange: (e) => {
-              segmentSelection.setRangeArea(e.detail);
-            },
-            onSettemprange: (e) => segmentSelection.setTempArea(e.detail),
-            onFocuscell: (e) => {
-              // todo: multi focus
+            onSetrange: onDirectEvent((e) =>
+              segmentSelection.setRangeArea(e.detail),
+            ),
+            onSettemprange: onDirectEvent((e) =>
+              segmentSelection.setTempArea(e.detail),
+            ),
+            onFocuscell: onDirectEvent((e) => {
               segmentSelection.clearFocus();
               config.selectionStoreConnector.focus(segmentSelection, e.detail);
-            },
+            }),
           };
           r.push(rowDef);
           return r;

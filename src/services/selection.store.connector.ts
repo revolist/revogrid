@@ -18,6 +18,8 @@ type FocusedStore = {
 type StoresMapping<T> = { [xOrY: number]: Partial<T> };
 
 export class SelectionStoreConnector {
+  constructor(private readonly onCellFocused?: () => void) {}
+
   readonly stores: { [y: number]: { [x: number]: SelectionStore } } = {};
 
   readonly columnStores: StoreByDimension = {};
@@ -185,6 +187,7 @@ export class SelectionStoreConnector {
       end = cropCellToMax(end, lastCell);
     }
     store.setFocus(focus, end);
+    this.onCellFocused?.();
     return focus;
   }
 

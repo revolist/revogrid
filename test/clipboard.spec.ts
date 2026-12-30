@@ -81,6 +81,30 @@ describe('clipboard tabular text', () => {
 });
 
 describe('clipboard paste events', () => {
+  it('reads the standard plain text format when the legacy alias is unavailable', () => {
+    const clipboard = new Clipboard();
+    const beforePaste = jest.fn((detail) => ({
+      detail,
+      defaultPrevented: true,
+    }));
+    (clipboard as any).beforePaste = { emit: beforePaste };
+
+    clipboard.onPaste({
+      clipboardData: {
+        types: ['text/plain'],
+        getData: (type: string) => (type === 'text/plain' ? 'Updated' : ''),
+      },
+    } as unknown as ClipboardEvent);
+
+    expect(beforePaste).toHaveBeenCalledWith(
+      expect.objectContaining({
+        raw: 'Updated',
+        dataText: 'Updated',
+        isHTML: false,
+      }),
+    );
+  });
+
   it('uses the beforepaste text replacement when HTML has no table', () => {
     const clipboard = new Clipboard();
     clipboard['htmlParse'] = jest.fn(() => null);

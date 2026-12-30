@@ -12,6 +12,12 @@ import {
 } from '@stencil/core';
 import ColumnService, { getCellEditor } from '../data/column.service';
 import { codesLetter } from '../../utils/key.codes';
+import {
+  didHandleClear,
+  getOverlayCell,
+  onDirectEvent,
+  shouldLeaveKeyDownToTarget,
+} from '../revoGrid/grid-interaction.utils';
 import { MOBILE_CLASS, SELECTION_BORDER_CLASS } from '../../utils/consts';
 import { type DSourceState, getRange, isRangeSingleCell } from '@store';
 import {
@@ -23,7 +29,7 @@ import {
 } from './selection.utils';
 import { isEditInput } from '../editors/edit.utils';
 import { KeyboardService } from './keyboard.service';
-import { EditCancelFocus } from './edit-cancel-focus';
+import { EditCloseFocus } from './edit-close-focus';
 import { AutoFillService } from './autofill.service';
 import { getRangeFillClipboardData } from './clipboard.utils';
 import { verifyTouchTarget } from '../../utils/events';
@@ -304,7 +310,7 @@ export class OverlaySelection {
   private autoFillService: AutoFillService | null = null;
   private orderEditor?: HTMLRevogrOrderEditorElement;
   private revogrEdit?: HTMLRevogrEditElement;
-  private readonly editCancelFocus = new EditCancelFocus();
+  private readonly editCloseFocus = new EditCloseFocus();
   private readonly unsubscribeSelectionStore: Array<() => void> = [];
   // #endregion
 
@@ -357,20 +363,16 @@ export class OverlaySelection {
    * This event is fired when keyboard key is pressed.
    */
   @Listen('keydown', { target: 'document' }) onKeyDown(e: KeyboardEvent) {
-    const keyboardArea = e
-      .composedPath()
-      .find(
-        (target): target is HTMLElement =>
-          target instanceof HTMLElement &&
-          (target.localName === 'revogr-header' ||
-            target.localName === 'revo-grid'),
-      );
-    if (keyboardArea?.localName === 'revogr-header') {
+    const grid = this.element.closest('revo-grid');
+    if (shouldLeaveKeyDownToTarget(e, grid)) {
       return;
     }
     // Emit before key down event and check if default prevention is set.
     const proxy = this.beforeKeyDown.emit({ original: e, ...this.getData() });
-    if (e.defaultPrevented || proxy.defaultPrevented) {
+    if (
+      proxy.defaultPrevented ||
+      (e.defaultPrevented && !didHandleClear(e, grid))
+    ) {
       return;
     }
     // Invoke key down on keyboard service.
@@ -382,6 +384,7 @@ export class OverlaySelection {
         focus: this.selectionStore.get('focus'),
         range: this.selectionStore.get('range'),
       },
+      grid,
     );
   }
   // #endregion
@@ -413,7 +416,7 @@ export class OverlaySelection {
       },
       change: (val) => this.doEdit(val),
       cancel: () =>
-        void this.editCancelFocus.cancel(this, this.revogrEdit, () =>
+        void this.editCloseFocus.cancel(this, this.revogrEdit, () =>
           this.closeEdit(),
         ),
       appendEditValue: (value) => {
@@ -495,7 +498,7 @@ export class OverlaySelection {
   }
 
   disconnectedCallback() {
-    this.editCancelFocus.clear();
+    this.editCloseFocus.clear();
     // clear subscriptions
     this.keyboardService?.invalidatePendingChanges();
     this.unsubscribeSelectionStore.forEach((v) => v());
@@ -511,7 +514,7 @@ export class OverlaySelection {
   }
 
   componentDidRender() {
-    this.editCancelFocus.restoreAfterRender(this);
+    this.editCloseFocus.restoreAfterRender(this);
   }
 
   private renderRange(range: RangeArea) {
@@ -583,9 +586,7 @@ export class OverlaySelection {
         additionalData={this.additionalData}
         editCell={editable}
         saveOnClose={this.applyChangesOnClose}
-        onCelleditinit={(e) => {
-          this.cellEditDone.emit(e.detail);
-        }}
+        onCelleditinit={onDirectEvent((e) => this.cellEditDone.emit(e.detail))}
         column={this.columnService.rowDataModel(editCell.y, editCell.x)}
         editor={editor}
       />
@@ -593,7 +594,7 @@ export class OverlaySelection {
   }
 
   private onEditCell(e: CustomEvent<SaveDataDetails>) {
-    if (e.defaultPrevented) {
+    if (e.defaultPrevented || !this.ownsInteraction(e)) {
       return;
     }
     const saveEv = this.beforeCellSave.emit(e.detail);
@@ -761,12 +762,24 @@ export class OverlaySelection {
     return !e.defaultPrevented;
   }
 
+  private ownsInteraction(event: Event) {
+    return (
+      event
+        .composedPath()
+        .find(
+          (target) =>
+            target instanceof HTMLElement &&
+            target.localName === 'revogr-overlay-selection',
+        ) === this.element
+    );
+  }
+
   /**
    * Open Editor on DblClick
    */
   private onElementDblClick(e: MouseEvent) {
     // DblClick prevented outside - Editor will not open
-    if (e.defaultPrevented) {
+    if (e.defaultPrevented || !this.ownsInteraction(e)) {
       return;
     }
 
@@ -786,7 +799,11 @@ export class OverlaySelection {
     // Get the target element from the event object
     const targetElement = e.target as HTMLElement | undefined;
     // Ignore focus if clicked input
-    if (isEditInput(targetElement) || e.defaultPrevented) {
+    if (
+      e.defaultPrevented ||
+      !this.ownsInteraction(e) ||
+      isEditInput(targetElement)
+    ) {
       return;
     }
 
@@ -798,7 +815,19 @@ export class OverlaySelection {
     }
 
     // Set focus on the current cell
-    this.focus(focusCell, this.range && e.shiftKey, e);
+    const accepted = this.focus(focusCell, this.range && e.shiftKey, e);
+    // A repeated click does not trigger afterfocus. Range selection also
+    // prevents native mouse focus, so return focus to the selected cell.
+    if (
+      accepted &&
+      this.range &&
+      !touch &&
+      !e.shiftKey &&
+      data.focus?.x === focusCell.x &&
+      data.focus.y === focusCell.y
+    ) {
+      getOverlayCell(this.element, focusCell)?.focus({ preventScroll: true });
+    }
 
     // Initiate autofill selection
     if (this.range) {
@@ -845,6 +874,12 @@ export class OverlaySelection {
    * @param details - if it requires focus next
    */
   private async closeEdit(e?: CustomEvent<boolean | undefined>) {
+    if (e && !this.ownsInteraction(e)) {
+      return;
+    }
+    if (e && !e.detail) {
+      this.editCloseFocus.prepareForClose(this, this.revogrEdit);
+    }
     this.cancelEdit.emit();
     if (e?.detail) {
       await this.focusNext();
@@ -938,20 +973,24 @@ export class OverlaySelection {
     );
     // Navigation may have been superseded by a new edit while queued.
     if (!canFocus && edit && this.selectionStore.get('edit') === edit) {
-      this.closeEdit();
+      this.editCloseFocus.prepareForClose(this, this.revogrEdit);
+      await this.closeEdit();
     }
   }
 
-  protected clearCell() {
+  protected clearCell(): boolean {
     const range = this.selectionStore.get('range');
     const focused = this.selectionStore.get('focus');
-    if (range && (!isRangeSingleCell(range) || !focused)) {
+    if (
+      range &&
+      (!isRangeSingleCell(range) || !focused) &&
+      this.autoFillService
+    ) {
       const data = this.columnService.getRangeStaticData(range, '');
-      this.autoFillService?.onRangeApply(data, range, range);
-    } else if (this.canEdit()) {
-      if (!focused) {
-        return;
-      }
+      this.autoFillService.onRangeApply(data, range, range);
+      return true;
+    }
+    if (focused && this.canEdit()) {
       const cell = this.columnService.getSaveData(focused.y, focused.x);
       this.cellEdit({
         rgRow: focused.y,
@@ -960,7 +999,9 @@ export class OverlaySelection {
         type: cell.type,
         prop: cell.prop,
       });
+      return true;
     }
+    return false;
   }
 
   private rowDragStart({ detail }: CustomEvent<{ cell: Cell; text: string }>) {

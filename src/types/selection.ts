@@ -213,6 +213,8 @@ export interface EditorBase {
   editCell?: EditCell;
   /** Prepare for native input, or begin an active edit when no callback is supplied. */
   prepareForEdit?(requestEdit?: () => boolean): void;
+  /** Notify an editor that its current edit session was cancelled. */
+  cancelEdit?(): void;
   /**
    * Consume printable input that reached the grid while the editor mounted.
    * Return true when the editor handled the value.

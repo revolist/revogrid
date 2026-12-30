@@ -218,6 +218,8 @@ export class AutoFillService {
    * Clear current range selection on mouse up and mouse leave events
    */
   clearAutoFillSelection(focus: Cell | null, oldRange: RangeArea | null) {
+    // Pointer release can arrive before the last debounced move is processed.
+    this.onMouseMoveAutofill?.flush();
     // If autofill was active, apply autofill values
     if (this.autoFillInitial) {
       // Fetch latest focus

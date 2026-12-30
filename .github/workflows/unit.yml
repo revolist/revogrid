@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npm test -- --runInBand --json --outputFile=jest-results.json 2>&1 | tee jest-run.log
+          npm test -- --runInBand --coverage --json --outputFile=jest-results.json 2>&1 | tee jest-run.log
           if [[ ! -s jest-results.json ]]; then
             echo "::error::Jest exited successfully without producing jest-results.json"
             exit 1
@@ -89,5 +89,6 @@ jobs:
           path: |
             jest-results.json
             jest-run.log
+            coverage/lcov.info
           retention-days: 14
           if-no-files-found: ignore

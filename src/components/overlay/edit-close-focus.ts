@@ -16,12 +16,49 @@ interface PendingFocus {
   range: SelectionStoreState['range'];
 }
 
-/** Restore browser focus after keyboard cancellation without reselecting a cell. */
-export class EditCancelFocus {
+/** Restore browser focus after editor teardown without reselecting a cell. */
+export class EditCloseFocus {
   private pending?: PendingFocus;
 
   clear() {
     this.pending = undefined;
+  }
+
+  /**
+   * Enter can save at the final row without a next focus target. The text
+   * editor may already have blurred to the body while handing off its value.
+   */
+  prepareForClose(context: FocusContext, editor?: HTMLRevogrEditElement) {
+    this.pending = this.capture(context, editor, true);
+  }
+
+  private capture(
+    { element, selectionStore }: FocusContext,
+    editor: HTMLRevogrEditElement | undefined,
+    allowBody = false,
+  ): PendingFocus | undefined {
+    const edit = selectionStore.get('edit');
+    const root = element.getRootNode();
+    const focusRoot = root instanceof ShadowRoot ? root : element.ownerDocument;
+    const active = focusRoot.activeElement;
+    if (
+      !edit ||
+      !editor ||
+      (!editor.contains(active) &&
+        !(
+          allowBody &&
+          element.ownerDocument.activeElement === element.ownerDocument.body
+        ))
+    ) {
+      return;
+    }
+    return {
+      editor,
+      selectionStore,
+      cell: edit,
+      focus: selectionStore.get('focus'),
+      range: selectionStore.get('range'),
+    };
   }
 
   async cancel(
@@ -31,11 +68,7 @@ export class EditCancelFocus {
   ) {
     const { element, selectionStore } = context;
     const edit = selectionStore.get('edit');
-    const focus = selectionStore.get('focus');
-    const range = selectionStore.get('range');
-    const root = element.getRootNode();
-    const focusRoot = root instanceof ShadowRoot ? root : element.ownerDocument;
-    const previousActive = focusRoot.activeElement;
+    const pending = this.capture(context, editor);
 
     await editor?.cancelChanges();
     if (
@@ -45,10 +78,8 @@ export class EditCancelFocus {
     ) {
       return;
     }
-    if (edit && editor?.contains(previousActive)) {
-      // Moving focus before teardown can trigger a custom editor's blur-save.
-      this.pending = { editor, selectionStore, cell: edit, focus, range };
-    }
+    // Moving focus before teardown can trigger a custom editor's blur-save.
+    this.pending = pending;
     await closeEdit();
   }
 

@@ -9,13 +9,19 @@ on:
     inputs:
       exploratory_mode:
         type: string
-        required: true
+        default: ''
       exploratory_seeds:
         type: string
         default: ''
+      browser:
+        type: string
+        default: chromium
+      suite:
+        type: string
+        default: regression
 
 concurrency:
-  group: ci-e2e-${{ github.ref }}-${{ inputs.exploratory_mode || 'regression' }}
+  group: ci-e2e-${{ github.ref }}-${{ inputs.exploratory_mode || inputs.suite || 'regression' }}-${{ inputs.browser || 'chromium' }}
   cancel-in-progress: true
 
 permissions:
@@ -47,19 +53,37 @@ jobs:
         timeout-minutes: 20
         shell: bash
         env:
-          REVOGRID_QA: ${{ inputs.exploratory_mode != '' && '1' || '0' }}
+          REVOGRID_QA: ${{ (inputs.exploratory_mode == 'fixed' || inputs.exploratory_mode == 'rotating') && '1' || '0' }}
           EXPLORATORY_MODE: ${{ inputs.exploratory_mode }}
           REVOGRID_QA_SEEDS: ${{ inputs.exploratory_seeds }}
+          BROWSER: ${{ inputs.browser || 'chromium' }}
+          SUITE: ${{ inputs.suite || 'regression' }}
         run: |
           set -o pipefail
-          args=()
+          args=(--browser "$BROWSER" --workers=4 --retries=1 --fail-on-flaky-tests)
           if [[ "$REVOGRID_QA" == 1 ]]; then
-            args+=(e2e/exploratory.spec.ts --workers=4)
+            args=(e2e/exploratory.spec.ts --browser chromium --workers=4)
             if [[ "$EXPLORATORY_MODE" == rotating ]]; then
               REVOGRID_QA_SEEDS=$(node -p 'const week = Math.floor(Date.now() / 604800000); Array.from({ length: 32 }, (_, i) => week * 32 + i).join(",")')
               export REVOGRID_QA_SEEDS
+              export REVOGRID_QA_STEPS=80
             fi
             echo "Exploratory seeds: ${REVOGRID_QA_SEEDS:-fixed corpus}" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [[ "$SUITE" == performance ]]; then
+            export REVOGRID_PERF=1
+            args=(e2e/performance.spec.ts --browser chromium --workers=1)
+          elif [[ "$SUITE" == browser-smoke ]]; then
+            args+=(
+              e2e/accessibility.spec.ts
+              e2e/clipboard.spec.ts
+              e2e/complex-interactions.spec.ts
+              e2e/data-integrity.spec.ts
+              e2e/ime.spec.ts
+              e2e/pinning.spec.ts
+              e2e/row-grouping.spec.ts
+            )
+          elif [[ "$BROWSER" == chromium ]]; then
+            export REVOGRID_QA=1 REVOGRID_QA_SEEDS=19,41,73
           fi
           npm run test:e2e -- "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/playwright-run.log"
           if [[ ! -s playwright-results.json ]]; then
@@ -71,7 +95,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: playwright-report
+          name: ${{ inputs.browser && inputs.browser != 'chromium' && format('playwright-report-{0}', inputs.browser) || 'playwright-report' }}
           path: playwright-report/
           retention-days: 14
           if-no-files-found: ignore
@@ -82,7 +106,7 @@ jobs:
           echo "## E2E Test Results" >> $GITHUB_STEP_SUMMARY
           if [ -f playwright-results.json ]; then
             node --input-type=commonjs <<'JS' >> "$GITHUB_STEP_SUMMARY"
-          const { errors, stats } = require('./playwright-results.json');
+          const { errors, stats, suites } = require('./playwright-results.json');
           const { expected, unexpected, skipped, flaky, duration } = stats;
           console.log(`Passed ${expected}, failed ${unexpected}, skipped ${skipped}, passed on retry ${flaky}. Duration ${(duration / 1000).toFixed(2)} s.`);
           for (const error of errors) {
@@ -92,6 +116,32 @@ jobs:
             console.log('~~~~text');
             console.log(message);
             console.log('~~~~');
+          }
+          function* benchmarks(suites) {
+            for (const suite of suites) {
+              for (const spec of suite.specs ?? []) {
+                for (const test of spec.tests) {
+                  for (const result of test.results) {
+                    for (const attachment of result.attachments ?? []) {
+                      if (attachment.contentType !== 'application/json' || !attachment.body) {
+                        continue;
+                      }
+                      const data = JSON.parse(Buffer.from(attachment.body, 'base64'));
+                      if (Number.isFinite(data.medianMs) && Number.isFinite(data.p95Ms) && Number.isFinite(data.budgetMs)) {
+                        yield [spec.title, data.metric, data.medianMs.toFixed(1), data.p95Ms.toFixed(1), data.budgetMs];
+                      }
+                    }
+                  }
+                }
+              }
+              yield* benchmarks(suite.suites ?? []);
+            }
+          }
+          const timings = [...benchmarks(suites)];
+          if (timings.length) {
+            console.log('\n| Benchmark | Metric | Median (ms) | p95 (ms) | Scheduled p95 budget (ms) |');
+            console.log('| --- | --- | ---: | ---: | ---: |');
+            for (const values of timings) console.log(`| ${values.join(' | ')} |`);
           }
           JS
           else
@@ -108,7 +158,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: playwright-results
+          name: ${{ inputs.browser && inputs.browser != 'chromium' && format('playwright-results-{0}', inputs.browser) || 'playwright-results' }}
           if-no-files-found: ignore
           retention-days: 14
           path: |

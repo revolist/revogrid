@@ -46,6 +46,33 @@ describe('DataProvider trim dimensions', () => {
     return { dimensions, provider, rows, sizes };
   };
 
+  it('writes range updates through the visible projection and within their row partition', () => {
+    const { provider, rows } = setup(4);
+    provider.setData([{ id: 'top' }], 'rowPinStart');
+    provider.setData([{ id: 'bottom' }], 'rowPinEnd');
+    rows.setData({ proxyItems: [3, 1, 0, 2] });
+    provider.setTrimmed({ filter: { 1: true } });
+    expect(rows.store.get('items')).toEqual([3, 0, 2]);
+
+    provider.setRangeData(
+      { 0: { value: 'last' }, 1: { value: 'first' } },
+      'rgRow',
+    );
+    provider.setRangeData({ 0: { value: 'pinned' } }, 'rowPinStart');
+
+    expect(rows.store.get('source')).toEqual([
+      { id: 0, value: 'first' },
+      { id: 1 },
+      { id: 2 },
+      { id: 3, value: 'last' },
+    ]);
+    expect(provider.getModel(0, 'rowPinStart')).toEqual({
+      id: 'top',
+      value: 'pinned',
+    });
+    expect(provider.getModel(0, 'rowPinEnd')).toEqual({ id: 'bottom' });
+  });
+
   it('keeps a RowMaster detail height on the duplicate row after an active trim clears', () => {
     const { dimensions, provider, rows, sizes } = setup(3);
     dimensions.setCustomSizes('rgRow', { 1: 55, 2: 65 });

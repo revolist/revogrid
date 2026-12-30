@@ -1,0 +1,30 @@
+name: Core Browser Coverage
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'playwright.config.ts'
+      - 'stencil.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/e2e.yml'
+      - '.github/workflows/browser-coverage.yml'
+  schedule:
+    - cron: '22 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    uses: ./.github/workflows/e2e.yml
+    with:
+      browser: ${{ matrix.browser }}
+      suite: ${{ github.event_name == 'pull_request' && 'browser-smoke' || 'regression' }}

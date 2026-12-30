@@ -861,7 +861,10 @@ test.describe('filtering', () => {
 
     await mountGrid(page, {
       columns,
-      source: [{ id: 1, role: 'Admin' }],
+      source: [
+        { id: 1, role: 'Admin' },
+        { id: 2, role: 'Guest' },
+      ],
       filter: true,
     });
     await clickFilterButton(page, 'runtime-filter-role');
@@ -875,7 +878,7 @@ test.describe('filtering', () => {
       .first()
       .fill('Admin');
     await initialFilterPanel.getByRole('button', { name: 'ok' }).click();
-    await page.waitForTimeout(500);
+    await expectVisibleColumnValues(page, 0, ['Admin']);
 
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
@@ -1184,34 +1187,37 @@ test.describe('filtering', () => {
     const filterPanel = page.locator(SELECTORS.filterPanel);
     await expect(filterPanel).toBeVisible();
 
-    const { actionBottom, buttonTop, panelBottom, panelTop, viewportBottom } =
-      await page.evaluate(() => {
-        const dialog = document.querySelector('revogr-filter-panel dialog');
-        const button = document
-          .querySelector('[data-testid="bottom-filter-role"]')
-          ?.querySelector('.rv-filter');
-        const actions = dialog?.querySelector('.filter-actions');
-        if (!button || !dialog || !actions) {
-          throw new Error(
-            'Filter button, dialog, or filter actions were not found',
-          );
-        }
-        const buttonRect = button.getBoundingClientRect();
-        const panelRect = dialog.getBoundingClientRect();
-        const actionRect = actions.getBoundingClientRect();
-        return {
-          actionBottom: actionRect.bottom,
-          buttonTop: buttonRect.top,
-          panelBottom: panelRect.bottom,
-          panelTop: panelRect.top,
-          viewportBottom: window.innerHeight,
-        };
-      });
+    // Measure after the opening animation and the panel's position update.
+    await expect(async () => {
+      const { actionBottom, buttonTop, panelBottom, panelTop, viewportBottom } =
+        await page.evaluate(() => {
+          const dialog = document.querySelector('revogr-filter-panel dialog');
+          const button = document
+            .querySelector('[data-testid="bottom-filter-role"]')
+            ?.querySelector('.rv-filter');
+          const actions = dialog?.querySelector('.filter-actions');
+          if (!button || !dialog || !actions) {
+            throw new Error(
+              'Filter button, dialog, or filter actions were not found',
+            );
+          }
+          const buttonRect = button.getBoundingClientRect();
+          const panelRect = dialog.getBoundingClientRect();
+          const actionRect = actions.getBoundingClientRect();
+          return {
+            actionBottom: actionRect.bottom,
+            buttonTop: buttonRect.top,
+            panelBottom: panelRect.bottom,
+            panelTop: panelRect.top,
+            viewportBottom: window.innerHeight,
+          };
+        });
 
-    expect(panelTop).toBeGreaterThanOrEqual(8);
-    expect(panelBottom).toBeLessThanOrEqual(buttonTop + 3);
-    expect(panelBottom).toBeLessThanOrEqual(viewportBottom - 8);
-    expect(Math.abs(actionBottom - panelBottom)).toBeLessThanOrEqual(2);
+      expect(panelTop).toBeGreaterThanOrEqual(8);
+      expect(panelBottom).toBeLessThanOrEqual(buttonTop + 3);
+      expect(panelBottom).toBeLessThanOrEqual(viewportBottom - 8);
+      expect(Math.abs(actionBottom - panelBottom)).toBeLessThanOrEqual(2);
+    }).toPass({ timeout: 5000 });
   });
 
   test('renders filter condition actions outside select input on the same row', async ({

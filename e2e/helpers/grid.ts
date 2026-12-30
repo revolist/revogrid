@@ -63,6 +63,7 @@ export async function mountGrid(
     };
     const helpers = browserGlobals.__revoGridE2EHelpers;
     if (!helpers) throw new Error('Grid E2E helpers were not installed');
+    const { toColumnProperties, rowHeaderCellProperties } = helpers;
 
     const {
       columns,
@@ -91,7 +92,7 @@ export async function mountGrid(
     function applyColumn(column: any): any {
       const next = { ...column };
       if (next.__testId) {
-        next.columnProperties = helpers.toColumnProperties(next.__testId);
+        next.columnProperties = toColumnProperties(next.__testId);
       }
       if (Array.isArray(next.children)) {
         next.children = next.children.map(applyColumn);
@@ -124,7 +125,7 @@ export async function mountGrid(
       grid.rowHeaders = {
         ...rowHeaderConfig,
         ...(__cellTestIds && {
-          cellProperties: helpers.rowHeaderCellProperties,
+          cellProperties: rowHeaderCellProperties,
         }),
       } as any;
     } else {

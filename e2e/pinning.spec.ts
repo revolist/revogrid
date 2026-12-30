@@ -346,6 +346,47 @@ test.describe('pinning', () => {
     ).toBeLessThanOrEqual(2);
   });
 
+  test('keeps focus cleared when the active column is repinned before render', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'id' }, { prop: 'name' }],
+      source: [
+        { id: 1, name: 'Ada' },
+        { id: 2, name: 'Ben' },
+      ],
+      range: true,
+    });
+    await setCellsFocus(page, { x: 1, y: 1 });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 1,
+        y: 1,
+        colType: 'rgCol',
+      });
+
+    await page
+      .locator(SELECTORS.grid)
+      .evaluate(async (element: HTMLRevoGridElement) => {
+        const rendered = new Promise<void>((resolve) => {
+          element.addEventListener('aftergridrender', () => resolve(), {
+            once: true,
+          });
+        });
+        element.columns = [
+          { prop: 'id' },
+          { prop: 'name', pin: 'colPinStart' },
+        ];
+        await element.clearFocus();
+        await rendered;
+      });
+
+    await expect(pinnedStartCell(page, 1)).toHaveText('Ben');
+    await expect.poll(() => getSelectedRange(page)).toBeNull();
+    expect(await callGridMethod(page, 'getFocused')).toBeNull();
+  });
+
   test('keeps selected range when regular columns refresh without repartitioning', async ({
     page,
   }) => {
