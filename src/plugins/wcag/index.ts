@@ -62,7 +62,10 @@ export class WCAGPlugin extends BasePlugin {
         this.revogrid.getAttribute('aria-describedby') ?? undefined,
       'aria-description':
         this.revogrid.getAttribute('aria-description') ?? undefined,
-      'aria-keyshortcuts': 'Enter',
+      'aria-keyshortcuts':
+        this.revogrid.canFocus && columns && rowPinStart + rgRow + rowPinEnd
+          ? 'Enter'
+          : undefined,
       'aria-multiselectable': 'true',
       'aria-rowcount':
         this.headerRowIndices.leaf + rowPinStart + rgRow + rowPinEnd,
@@ -195,6 +198,31 @@ export class WCAGPlugin extends BasePlugin {
         }
       },
     );
+  }
+
+  firstRenderedDataCell() {
+    // Virtualized DOM nodes can be recycled out of logical order. Use the
+    // accessible indices so pinned sections also follow the grid's order.
+    let first: HTMLElement | undefined;
+    let firstRow = Infinity;
+    let firstColumn = Infinity;
+    this.revogrid
+      .querySelectorAll<HTMLElement>(
+        'revogr-data [role="gridcell"][data-rgrow][data-rgcol][aria-rowindex][aria-colindex]',
+      )
+      .forEach((cell) => {
+        if (cell.closest('revo-grid') !== this.revogrid) {
+          return;
+        }
+        const row = Number(cell.getAttribute('aria-rowindex'));
+        const column = Number(cell.getAttribute('aria-colindex'));
+        if (row < firstRow || (row === firstRow && column < firstColumn)) {
+          first = cell;
+          firstRow = row;
+          firstColumn = column;
+        }
+      });
+    return first;
   }
 
   private isOwnEvent(event: Event): boolean {
