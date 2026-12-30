@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
-import { mountGrid } from './helpers';
+import { buildRows, mountGrid } from './helpers';
 
 test('external viewport-slot scrollbars retain their supplied panel size', async ({
   page,
@@ -582,3 +582,63 @@ for (const rtl of [false, true]) {
     }
   });
 }
+
+test('resizes both virtual scrollbars without a ResizeObserver error', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [
+      { prop: 'id', size: 260 },
+      { prop: 'name', size: 260 },
+    ],
+    source: buildRows(12, ['id', 'name']),
+    width: 620,
+    height: 480,
+    rowSize: 30,
+  });
+
+  const resizeErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('ResizeObserver loop')) {
+      resizeErrors.push(message.text());
+    }
+  });
+  await page.evaluate(() => {
+    window.addEventListener('error', (event) => {
+      if (event.message.includes('ResizeObserver loop')) {
+        console.info(event.message);
+      }
+    });
+  });
+
+  const bars = page.locator('revogr-scroll-virtual');
+  const nativeRanges = () =>
+    bars.evaluateAll((elements) =>
+      elements.map((bar) =>
+        bar.classList.contains('vertical')
+          ? bar.scrollHeight - bar.clientHeight
+          : bar.scrollWidth - bar.clientWidth,
+      ),
+    );
+  await expect.poll(nativeRanges).toEqual([0, 0]);
+
+  const resize = (width: number, height: number) =>
+    page.locator('revo-grid').evaluate(
+      (grid, size) => {
+        Object.assign(grid.parentElement!.style, {
+          width: `${size.width}px`,
+          height: `${size.height}px`,
+        });
+      },
+      { width, height },
+    );
+
+  await resize(360, 240);
+  await expect
+    .poll(async () => (await nativeRanges()).every((range) => range > 0))
+    .toBe(true);
+  await resize(620, 480);
+  await expect.poll(nativeRanges).toEqual([0, 0]);
+  await page.waitForChanges();
+  expect(resizeErrors).toEqual([]);
+});
