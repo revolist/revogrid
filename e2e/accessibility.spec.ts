@@ -60,6 +60,33 @@ test.describe('accessibility', () => {
     await expect(nameHeader).not.toHaveAttribute('aria-sort', /.+/);
   });
 
+  test('keeps reusable header properties immutable across pinned and main panes', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [{ prop: 'name', name: 'Initial header' }],
+      source: [{ name: 'Ada', city: 'Lisbon' }],
+    });
+    await page.evaluate(() => {
+      const grid = document.querySelector('revo-grid')!;
+      const properties = Object.freeze({
+        'aria-description': 'Personal details',
+      });
+      const columnProperties = () => properties;
+      grid.columns = [
+        { prop: 'name', name: 'Name', pin: 'colPinStart', columnProperties },
+        { prop: 'city', name: 'City', columnProperties },
+      ];
+    });
+
+    const name = page.getByRole('columnheader', { name: 'Name', exact: true });
+    const city = page.getByRole('columnheader', { name: 'City', exact: true });
+    await expect(name).toHaveAttribute('aria-colindex', '1');
+    await expect(city).toHaveAttribute('aria-colindex', '2');
+    await expect(name).toHaveAttribute('aria-description', 'Personal details');
+    await expect(city).toHaveAttribute('aria-description', 'Personal details');
+  });
+
   test('localizes the header filter button name', async ({ page }) => {
     await mountGrid(page, {
       columns: [{ prop: 'city', name: 'Cidade' }],

@@ -1124,6 +1124,15 @@ export class RevoGridComponent {
   @Listen('celleditapply') async onCellEdit(
     e: CustomEvent<BeforeSaveDataDetails>,
   ) {
+    const grid = e
+      .composedPath()
+      .find(
+        (target) =>
+          target instanceof HTMLElement && target.localName === 'revo-grid',
+      );
+    if (grid !== this.element) {
+      return;
+    }
     const { defaultPrevented, detail } = this.beforeedit.emit(e.detail);
     await timeout();
     // apply data
@@ -2025,8 +2034,15 @@ export class RevoGridComponent {
             onBeforenextvpfocus={(e) =>
               this.selectionStoreConnector?.beforeNextFocusCell(e.detail)
             }
-            onCanceledit={() => this.selectionStoreConnector?.setEdit(false)}
+            onCanceledit={(e) => {
+              if (e.target === e.currentTarget) {
+                this.selectionStoreConnector?.setEdit(false);
+              }
+            }}
             onSetedit={(e) => {
+              if (e.target !== e.currentTarget) {
+                return;
+              }
               const event = this.beforeeditstart.emit(e.detail);
               if (event.defaultPrevented) {
                 e.preventDefault();

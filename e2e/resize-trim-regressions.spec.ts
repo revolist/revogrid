@@ -2,6 +2,34 @@ import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
 import { mountGrid, mainDataRows, dataCell, scrollToCell } from './helpers';
 
+test('focuses the visible row at the boundary shared by collapsed rows', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: ['A', 'B', 'C', 'D'].map((name) => ({ name })),
+    rowSize: 30,
+    rowDefinitions: [
+      { type: 'rgRow', index: 1, size: 0 },
+      { type: 'rgRow', index: 2, size: 0 },
+      { type: 'rgRow', index: 3, size: 45 },
+    ],
+  });
+  const visible = dataCell(page, 3, 0);
+  await expect(visible).toHaveText('D');
+  const bounds = await visible.boundingBox();
+  expect(bounds).not.toBeNull();
+  await page.mouse.click(bounds!.x + bounds!.width / 2, bounds!.y);
+
+  await expect
+    .poll(() =>
+      page.locator('revo-grid').evaluate(async (grid: HTMLRevoGridElement) => {
+        return (await grid.getFocused())?.model.name;
+      }),
+    )
+    .toBe('D');
+});
+
 test('moves a custom height after a source refresh and direct proxy reorder', async ({
   page,
 }) => {

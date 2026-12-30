@@ -28,7 +28,7 @@ type Config = {
   // Apply changes from edit.
   change(val?: any): boolean;
   // Cancels edit. Escape changes.
-  cancel(): void;
+  cancel(event: KeyboardEvent): void;
   // Types into the editor input once it is rendered. False while no input exists yet.
   appendEditValue(value: string): boolean;
 
@@ -119,7 +119,7 @@ export class KeyboardService {
 
       switch (e.code) {
         case codesLetter.ESCAPE:
-          this.sv.cancel();
+          this.sv.cancel(e);
           break;
         case codesLetter.TAB:
           this.keyChangeSelection(e, canRange);
@@ -202,19 +202,26 @@ export class KeyboardService {
     this.sv.selectAll();
   }
 
-  async keyChangeSelection(e: KeyboardEvent, canRange: boolean) {
+  async keyChangeSelection(
+    e: KeyboardEvent,
+    canRange: boolean,
+    waitForResize = false,
+  ) {
     const data = this.changeDirectionKey(e, canRange);
     if (!data) {
       return false;
     }
     const keyChangeGeneration = this.keyChangeGeneration;
 
-    // this interval needed for several cases
-    // grid could be resized before next click
-    // at this case to avoid screen jump we use this interval
-    await timeout(RESIZE_INTERVAL + 30);
-
+    // Save-triggered navigation waits for edit and resize updates. Ordinary
+    // arrows publish logical focus before a separate key can start an edit.
+    const resizeWait = waitForResize
+      ? timeout(RESIZE_INTERVAL + 30)
+      : undefined;
     const applyKeyChange = async () => {
+      if (resizeWait) {
+        await resizeWait;
+      }
       if (keyChangeGeneration !== this.keyChangeGeneration) {
         return false;
       }
