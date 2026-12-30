@@ -771,6 +771,161 @@ test.describe('accessibility', () => {
     );
   });
 
+  test('keeps logical column indices after moving, hiding and restoring columns', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: [
+        { prop: 'id', name: 'ID', pin: 'colPinStart', size: 80 },
+        { prop: 'name', name: 'Name', size: 100 },
+        { prop: 'team', name: 'Team', size: 100 },
+        { prop: 'score', name: 'Score', size: 100 },
+        { prop: 'status', name: 'Status', pin: 'colPinEnd', size: 100 },
+      ],
+      source: [
+        {
+          id: 'P1',
+          name: 'Alice',
+          team: 'Blue',
+          score: '20',
+          status: 'Active',
+        },
+      ],
+      canMoveColumns: true,
+    });
+    const expectColumns = async (
+      headers: string[],
+      cells: string[],
+      indices: string[],
+    ) => {
+      await expect(page.getByRole('treegrid')).toHaveAttribute(
+        'aria-colcount',
+        '5',
+      );
+      for (const [locator, names] of [
+        [page.getByRole('columnheader'), headers],
+        [page.getByRole('gridcell'), cells],
+      ] as const) {
+        await expect
+          .poll(() =>
+            locator.evaluateAll((elements) =>
+              elements.map((element) => [
+                element.textContent?.trim(),
+                element.getAttribute('aria-colindex'),
+              ]),
+            ),
+          )
+          .toEqual(names.map((name, i) => [name, indices[i]]));
+      }
+    };
+    await expectColumns(
+      ['ID', 'Name', 'Team', 'Score', 'Status'],
+      ['P1', 'Alice', 'Blue', '20', 'Active'],
+      ['1', '2', '3', '4', '5'],
+    );
+    const from = await page
+      .getByRole('columnheader', { name: 'Score', exact: true })
+      .boundingBox();
+    const to = await page
+      .getByRole('columnheader', { name: 'Name', exact: true })
+      .boundingBox();
+    expect(from).not.toBeNull();
+    expect(to).not.toBeNull();
+    await page.mouse.move(
+      from!.x + from!.width / 2,
+      from!.y + from!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(to!.x + 4, to!.y + to!.height / 2, { steps: 14 });
+    await page.mouse.up();
+    await expectColumns(
+      ['ID', 'Score', 'Name', 'Team', 'Status'],
+      ['P1', '20', 'Alice', 'Blue', 'Active'],
+      ['1', '2', '3', '4', '5'],
+    );
+    // Exercise the underlying plugin projection contract (Core has no built-in
+    // column-hiding UI). The complete order retains the hidden column's slot.
+    await page.evaluate(async () => {
+      const grid = document.querySelector('revo-grid')!;
+      const providers = (await grid.getProviders())!;
+      const cols = providers.column.stores.rgCol;
+      cols.store.set('proxyItems', [...cols.store.get('items')]);
+      cols.addTrimmed({ test: { 0: true } });
+      providers.dimension.setItemCount(cols.store.get('items').length, 'rgCol');
+      providers.dimension.setTrimmed(cols.store.get('trimmed'), 'rgCol');
+    });
+    await expectColumns(
+      ['ID', 'Score', 'Team', 'Status'],
+      ['P1', '20', 'Blue', 'Active'],
+      ['1', '2', '4', '5'],
+    );
+    await page.evaluate(async () => {
+      const providers = (await document
+        .querySelector('revo-grid')!
+        .getProviders())!;
+      const cols = providers.column.stores.rgCol;
+      cols.addTrimmed({ test: {} });
+      providers.dimension.setItemCount(cols.store.get('items').length, 'rgCol');
+      providers.dimension.setTrimmed(cols.store.get('trimmed'), 'rgCol');
+    });
+    await expectColumns(
+      ['ID', 'Score', 'Name', 'Team', 'Status'],
+      ['P1', '20', 'Alice', 'Blue', 'Active'],
+      ['1', '2', '3', '4', '5'],
+    );
+  });
+
+  test('retains full logical indices when offscreen virtual columns are rendered', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      width: 480,
+      columns: [
+        { prop: 'id', name: 'ID', pin: 'colPinStart', size: 80 },
+        ...Array.from({ length: 40 }, (_, index) => ({
+          prop: `c${index}`,
+          name: `Metric ${index}`,
+          size: 100,
+        })),
+        { prop: 'status', name: 'Status', pin: 'colPinEnd', size: 80 },
+      ],
+      source: [
+        {
+          id: 'P1',
+          ...Object.fromEntries(
+            Array.from({ length: 40 }, (_, index) => [
+              `c${index}`,
+              `Value ${index}`,
+            ]),
+          ),
+          status: 'Active',
+        },
+      ],
+    });
+    await expect(page.getByRole('treegrid')).toHaveAttribute(
+      'aria-colcount',
+      '42',
+    );
+    await expect(
+      page.getByRole('columnheader', { name: 'Metric 39', exact: true }),
+    ).toHaveCount(0);
+    await page.evaluate(() =>
+      document.querySelector('revo-grid')!.scrollToColumnIndex(39),
+    );
+    await expect(
+      page.getByRole('columnheader', { name: 'Metric 39', exact: true }),
+    ).toHaveAttribute('aria-colindex', '41');
+    await expect(
+      page.getByRole('gridcell', { name: 'Value 39', exact: true }),
+    ).toHaveAttribute('aria-colindex', '41');
+    await expect(
+      page.getByRole('columnheader', { name: 'Status', exact: true }),
+    ).toHaveAttribute('aria-colindex', '42');
+    await expect(
+      page.getByRole('columnheader', { name: 'ID', exact: true }),
+    ).toHaveAttribute('aria-colindex', '1');
+  });
+
   test('uses one-based ARIA indices for data cells', async ({ page }) => {
     await mountGrid(page, {
       columns: buildColumns([

@@ -74,8 +74,9 @@ describe('WCAGPlugin', () => {
       get: () => [],
       onChange: () => () => {},
     };
+    const columnProvider = new ColumnDataProvider();
     const plugin = new WCAGPlugin(revogrid, {
-      column: new ColumnDataProvider(),
+      column: columnProvider,
       data: {
         stores: {
           rowPinStart: { store },
@@ -97,25 +98,43 @@ describe('WCAGPlugin', () => {
       }),
     );
 
+    // The real renderer calls properties with current viewport coordinates,
+    // after the column provider applies the beforecolumnsset payload.
+    columnProvider.stores.rgCol.updateData([
+      firstColumn,
+      secondColumn,
+    ] as never);
     expect(plugin.treegridAttributes['aria-colcount']).toBe(2);
-    expect(firstColumn.columnProperties()).toMatchObject({
+    expect(firstColumn.columnProperties({ index: 0 })).toMatchObject({
       role: 'columnheader',
       'aria-colindex': '1',
     });
-    expect(secondColumn.columnProperties()).toMatchObject({
+    expect(secondColumn.columnProperties({ index: 1 })).toMatchObject({
       'aria-colindex': '2',
     });
 
-    const firstCellProperties = firstColumn.cellProperties({ rowIndex: 0 });
+    const firstCellProperties = firstColumn.cellProperties({
+      type: 'rgRow',
+      rowIndex: 0,
+      colType: 'rgCol',
+      colIndex: 0,
+    });
 
     expect(firstCellProperties).toMatchObject({
       role: 'gridcell',
       'aria-colindex': '1',
-      'aria-rowindex': '1',
+      'aria-rowindex': '2',
     });
-    expect(secondColumn.cellProperties({ rowIndex: 4 })).toMatchObject({
+    expect(
+      secondColumn.cellProperties({
+        type: 'rgRow',
+        rowIndex: 4,
+        colType: 'rgCol',
+        colIndex: 1,
+      }),
+    ).toMatchObject({
       'aria-colindex': '2',
-      'aria-rowindex': '5',
+      'aria-rowindex': '6',
     });
 
     const node = { $attrs$: {} };
@@ -124,13 +143,35 @@ describe('WCAGPlugin', () => {
         detail: {
           node,
           item: { itemIndex: 4 },
+          rowType: 'rgRow',
         },
       }),
     );
 
     expect(node.$attrs$).toMatchObject({
       role: 'row',
-      'aria-rowindex': '5',
+      'aria-rowindex': '6',
     });
+    // Reorder only the visible order (as the native drag plugin does).
+    columnProvider.stores.rgCol.store.set('items', [1, 0]);
+    expect(secondColumn.columnProperties({ index: 0 })['aria-colindex']).toBe(
+      '1',
+    );
+    expect(
+      firstColumn.cellProperties({
+        type: 'rgRow',
+        rowIndex: 0,
+        colType: 'rgCol',
+        colIndex: 1,
+      })['aria-colindex'],
+    ).toBe('2');
+    // Preserve logical slots of hidden columns rather than compressing the count.
+    columnProvider.stores.rgCol.store.set('proxyItems', [1, 0]);
+    columnProvider.stores.rgCol.addTrimmed({ test: { 1: true } });
+    expect(firstColumn.columnProperties({ index: 0 })['aria-colindex']).toBe(
+      '2',
+    );
+    expect(plugin.treegridAttributes['aria-colcount']).toBe(2);
+    plugin.destroy();
   });
 });
