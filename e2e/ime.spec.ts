@@ -4,6 +4,7 @@ import {
   dataCell,
   dispatchClipboardEvent,
   getCopiedText,
+  getFocused,
   mountGrid,
   setCellsFocus,
 } from './helpers';
@@ -208,6 +209,54 @@ test('IME editor uses beforeeditrender positioning while prepared', async ({
   await expect(editor.locator('input')).toHaveValue('New');
 });
 
+test('IME editor accepts input after beforeeditrender redirects focus', async ({
+  page,
+}) => {
+  await readyGrid(page);
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const selection = (await grid.getProviders())!.selection;
+    const destination = { x: 0, y: 0 };
+    grid.addEventListener(
+      'beforeeditrender',
+      () => {
+        selection.focusByCell(
+          selection.focusedStore!.position,
+          destination,
+          destination,
+        );
+      },
+      { once: true },
+    );
+  });
+
+  await setCellsFocus(page, { x: 0, y: 1 });
+  await expect
+    .poll(() => getFocused(page))
+    .toMatchObject({
+      cell: { x: 0, y: 0 },
+    });
+
+  // Render the editor at the redirected position after the hook completes.
+  await page.locator('revo-grid').evaluate((grid: HTMLRevoGridElement) => {
+    grid.additionalData = {};
+  });
+  await page.waitForChanges();
+  const editor = page.locator('revogr-edit');
+  await expect
+    .poll(() =>
+      editor.evaluate((element: HTMLRevogrEditElement) => element.editCell?.y),
+    )
+    .toBe(0);
+  const input = editor.locator('input');
+  await input.focus();
+  await page.keyboard.type('New');
+  await expect(input).toHaveValue('New');
+  await input.press('Enter');
+  await expect(dataCell(page, 0, 0)).toHaveText('New');
+  await expect(dataCell(page, 1, 0)).toHaveText('Next');
+});
+
 test('IME fast edit keeps clipboard and clear actions on the selected cell', async ({
   page,
 }) => {
@@ -401,6 +450,49 @@ for (const { language, segments } of compositionCases) {
   });
 }
 
+async function cancelInitialImeInput(page: E2EPage) {
+  // Cancel in the same browser task as the first input, before an active
+  // editor render can update the virtual DOM's empty value.
+  await page
+    .locator('revogr-edit input')
+    .evaluate((element: HTMLInputElement) => {
+      element.value = 'Discarded';
+      element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+}
+
+test('IME fast edit keeps the first character after Escape through a prepared render', async ({
+  page,
+}) => {
+  await readyGrid(page);
+  await cancelInitialImeInput(page);
+  const input = page.locator('revogr-edit input');
+  await expect(input).toHaveValue('');
+
+  await input.evaluate((element: HTMLInputElement) => {
+    // Queue a render of the prepared editor before the new active edit renders.
+    element.closest('revogr-edit')!.additionalData = {};
+    element.value = 'S';
+    element.dispatchEvent(
+      new InputEvent('input', { bubbles: true, data: 'S' }),
+    );
+  });
+
+  await expect(page.locator('revogr-edit')).not.toHaveClass(/editor-prepared/);
+  await expect(input).toHaveValue('S');
+  await page.keyboard.type('aved');
+  await input.press('Enter');
+  await expect(dataCell(page, 0, 0)).toHaveText('Saved');
+});
+
 test('IME fast edit autosaves a new session after cancelling the previous one', async ({
   page,
 }) => {
@@ -409,20 +501,7 @@ test('IME fast edit autosaves a new session after cancelling the previous one', 
     document.querySelector('revo-grid')!.applyOnClose = true;
   });
   const input = page.locator('revogr-edit input');
-  // Cancel in the same browser task as the first input, before an active
-  // editor render can update the virtual DOM's empty value.
-  await input.evaluate((element: HTMLInputElement) => {
-    element.value = 'Discarded';
-    element.dispatchEvent(new InputEvent('input', { bubbles: true }));
-    element.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'Escape',
-        code: 'Escape',
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  });
+  await cancelInitialImeInput(page);
   await expect(input).toHaveValue('');
   await expect(dataCell(page, 0, 0)).toHaveText('Original');
   await page.keyboard.type('Saved after cancellation');
