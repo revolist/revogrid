@@ -1,6 +1,6 @@
 import type { CellProps, DimensionRows, PluginProviders } from '@type';
 import { BasePlugin } from '../base.plugin';
-import { ColumnCollection } from 'src/utils';
+import { ColumnCollection } from '../../utils';
 import { createStore } from '@stencil/store';
 import { columnTypes } from '@store';
 import {
