@@ -1,6 +1,6 @@
 import { CellProps, PluginProviders } from '@type';
 import { BasePlugin } from '../base.plugin';
-import { ColumnCollection } from 'src/utils';
+import { ColumnCollection } from '../../utils';
 
 /**
  * WCAG Plugin is responsible for enhancing the accessibility features of the RevoGrid component.

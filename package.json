@@ -101,7 +101,8 @@
     "test": "stencil test --spec",
     "test:e2e": "playwright test",
     "dev": "stencil build --dev --watch --serve",
-    "release": "npm run build && npm publish --public --tag pre-release && npm run package:update"
+    "release": "npm run build && npm publish --public --tag pre-release && npm run package:update",
+    "lint:types": "node node_modules/typescript-native/bin/tsc -p tsconfig.native.json --noEmit"
   },
   "devDependencies": {
     "@angular/core": "^20.3.0",
@@ -141,7 +142,8 @@
     "typedoc-plugin-markdown": "^4.2.3",
     "typescript": "^5.5.4",
     "url": "^0.11.3",
-    "vue": "^3.5.13"
+    "vue": "^3.5.13",
+    "typescript-native": "npm:typescript@7.1.2"
   },
   "publishConfig": {
     "access": "public"

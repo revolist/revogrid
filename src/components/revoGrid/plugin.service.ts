@@ -1,5 +1,5 @@
 import { PluginBaseComponent, PluginProviders, PluginServiceBase } from '@type';
-import { GridPlugin } from 'src/plugins';
+import { GridPlugin } from '../../plugins';
 
 /**
  * Plugin service

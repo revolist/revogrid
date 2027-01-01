@@ -1,6 +1,5 @@
 {
   "compilerOptions": {
-    "baseUrl": "./",
     "allowSyntheticDefaultImports": true,
     "allowUnreachableCode": false,
     "declaration": true,
@@ -21,8 +20,8 @@
     "skipLibCheck": true,
     "strictNullChecks": true,
     "paths": {
-      "@store": ["src/store"],
-      "@type": ["src/types"]
+      "@store": ["./src/store"],
+      "@type": ["./src/types"]
     }
   },
   "include": ["src", "types/jsx.d.ts"],
