@@ -104,7 +104,8 @@
     "api:update": "./scripts/generate_api.sh",
     "readme": "node ./scripts/generate_readme.mjs",
     "test": "stencil test --spec",
-    "test:hydrate": "tsc --noEmit --strict --skipLibCheck --target es2020 --moduleResolution node test/hydrate-types.ts && tsc --noEmit --strict --skipLibCheck --target es2020 --module nodenext --moduleResolution nodenext test/hydrate-package-types.ts",
+    "lint:types": "node node_modules/typescript-native/bin/tsc -p tsconfig.native.json --noEmit",
+    "test:hydrate": "node node_modules/typescript-native/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --types node --target es2020 --module ESNext --moduleResolution Bundler test/hydrate-types.ts && node node_modules/typescript-native/bin/tsc --ignoreConfig --noEmit --strict --skipLibCheck --types node --target es2020 --module NodeNext --moduleResolution NodeNext test/hydrate-package-types.ts",
     "test:package-formats": "node --test scripts/package-formats.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
@@ -151,6 +152,7 @@
     "typedoc": "^0.26.5",
     "typedoc-plugin-markdown": "^4.2.3",
     "typescript": "^5.5.4",
+    "typescript-native": "npm:typescript@7.1.2",
     "url": "^0.11.3",
     "vue": "^3.5.13"
   },
