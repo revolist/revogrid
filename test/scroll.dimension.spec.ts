@@ -440,6 +440,45 @@ describe('browser-limit-aware scroll dimensions', () => {
     expect(rowDimension.store.get('renderOffset')).toBe(renderOffset);
   });
 
+  it.each(['rgRow', 'rgCol'] as const)(
+    'changes the %s frame without losing the last items or shifting the scroll offset',
+    (type) => {
+      const viewports = new ViewportProvider();
+      const dimensions = new DimensionProvider(viewports, {
+        realSizeChanged: () => undefined,
+      });
+      const viewport = viewports.stores[type];
+      const dimension = dimensions.stores[type];
+      const count = 1_000_000;
+      dimension.setStore({ count, originItemSize: 30 });
+      dimension.setDimensionSize({ [count - 2]: 5, [count - 1]: 5 });
+      viewport.setViewport({
+        clientSize: 300,
+        virtualSize: 300,
+        realCount: count,
+      });
+      const state = dimension.getCurrentState();
+      dimensions.setViewPortCoordinate({
+        type,
+        coordinate: state.realSize - 300,
+      });
+      const offset = viewport.store.get('renderOffset');
+      expect(offset).toBeGreaterThan(0);
+      const initial = viewport.store.get('items').length;
+
+      viewport.setFrameSize(20, state);
+      expect(viewport.store.get('items').length).toBeGreaterThan(initial);
+      expect(viewport.store.get('renderOffset')).toBe(offset);
+      dimensions.setViewPortCoordinate({ type, force: true });
+      viewport.setFrameSize(0, state);
+      expect(viewport.store.get('renderOffset')).toBe(offset);
+      expect(dimension.store.get('renderOffset')).toBe(offset);
+      const items = viewport.store.get('items');
+      expect(items.length).toBeLessThan(initial);
+      expect(items[items.length - 1].itemIndex).toBe(count - 1);
+    },
+  );
+
   it('uses the actual logical bottom coordinate for compressed render offset', () => {
     const viewports = new ViewportProvider();
     const dimensions = new DimensionProvider(viewports, {

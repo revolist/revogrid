@@ -53,8 +53,15 @@ import type {
 
 import ColumnDataProvider from '../../services/column.data.provider';
 import { DataProvider } from '../../services/data.provider';
-import { DSourceState, getVisibleSourceItem, rowTypes } from '@store';
-import DimensionProvider from '../../services/dimension.provider';
+import {
+  columnTypes,
+  DSourceState,
+  getVisibleSourceItem,
+  rowTypes,
+} from '@store';
+import DimensionProvider, {
+  isVirtualXDimension,
+} from '../../services/dimension.provider';
 import ViewportProvider from '../../services/viewport.provider';
 import ThemeService, { getTheme } from '../../themeManager/theme.service';
 import { themeTokenCssVariables } from '../../types/theme';
@@ -1366,6 +1373,7 @@ export class RevoGridComponent {
     if (newVal === prevVal) {
       return;
     }
+    this.frameSizeChanged();
     this.columnChanged(this.columns);
   }
 
@@ -1381,6 +1389,24 @@ export class RevoGridComponent {
     prevVal: DimensionCols[] = ['rgCol'],
   ) {
     this.refreshColumnsOnConfigChange(newVal, prevVal);
+  }
+
+  @Watch('frameSize')
+  frameSizeChanged() {
+    if (!this.viewportProvider || !this.dimensionProvider) {
+      return;
+    }
+    for (const type of ['rgRow', ...columnTypes] as const) {
+      const virtual =
+        type === 'rgRow'
+          ? !this.disableVirtualY
+          : isVirtualXDimension(type, this.disableVirtualX, this.virtualX);
+      this.viewportProvider.stores[type].setFrameSize(
+        this.frameSize,
+        this.dimensionProvider.stores[type].getCurrentState(),
+        virtual,
+      );
+    }
   }
 
   @Watch('rowSize') rowSizeChanged(s: number) {
@@ -1540,6 +1566,7 @@ export class RevoGridComponent {
     if (newVal === prevVal) {
       return;
     }
+    this.frameSizeChanged();
     this.dataSourceChanged(this.source, this.source, 'source');
   }
 
@@ -1851,6 +1878,7 @@ export class RevoGridComponent {
     this.columnProvider = new ColumnDataProvider();
     this.selectionStoreConnector = new SelectionStoreConnector();
     this.dataProvider = new DataProvider(this.dimensionProvider);
+    this.frameSizeChanged();
     // #endregion
 
     this.registerOutsideVNodes(this.registerVNode);
