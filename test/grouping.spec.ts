@@ -227,6 +227,38 @@ describe('row grouping', () => {
       expect(revogrid.addTrimmed).not.toHaveBeenCalled();
       expect(providers.data.setData).not.toHaveBeenCalled();
     });
+
+    it('toggles a nested group after bulk collapse without mutating earlier trim snapshots', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North', role: 'Dev' },
+        { name: 'Ben', team: 'North', role: 'QA' },
+        { name: 'Cara', team: 'South', role: 'Dev' },
+      ]);
+      plugin.setGrouping({ props: ['team', 'role'], expandedAll: true });
+      plugin.setAllGroupsExpanded(false);
+      state.trimmed.filter = { 2: true };
+      const collapsed = Object.freeze(state.trimmed.grouping);
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 0 } }),
+      );
+      expect(state.items).toEqual([0, 1, 3, 5]);
+      expect(collapsed[1]).toBe(true);
+      expect(collapsed[3]).toBe(true);
+      const expanded = Object.freeze(state.trimmed.grouping);
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 1 } }),
+      );
+      expect(state.items).toEqual([0, 1, 3, 5]);
+      expect(state.trimmed.filter).toEqual({ 2: true });
+      expect(expanded[2]).toBe(true);
+      expect(state.trimmed.grouping[2]).toBe(false);
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 0 } }),
+      );
+      expect(state.items).toEqual([0, 5]);
+      expect(expanded[1]).toBe(false);
+      expect(state.trimmed.grouping[1]).toBe(true);
+    });
   });
 
   describe('gatherGrouping', () => {
@@ -790,6 +822,90 @@ describe('row grouping', () => {
       expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
       expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(false);
       expect(sourceWithGroups[6][GROUP_EXPANDED]).toBe(true);
+    });
+
+    it('does not collapse a following sibling group whose value starts with a comma-separated prefix', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', company: 'Acme', team: 'North' },
+          { name: 'Ben', company: 'Acme, Inc.', team: 'South' },
+        ],
+        ['company', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: company='Acme'
+      // 1: team='North'
+      // 2: Alice
+      // 3: company='Acme, Inc.'
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
+    });
+
+    it('collapses descendants when the parent group key is an object', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', company: { name: 'Acme' }, team: 'North' },
+          { name: 'Ben', company: { name: 'Beta' }, team: 'South' },
+        ],
+        ['company', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: company={ name: 'Acme' }
+      // 1: team='North'
+      // 2: Alice
+      // 3: company={ name: 'Beta' }
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
+    });
+
+    it('does not collapse a following sibling group when keys are Infinity and -Infinity', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', score: Infinity, team: 'North' },
+          { name: 'Ben', score: -Infinity, team: 'South' },
+        ],
+        ['score', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: score=Infinity
+      // 1: team='North'
+      // 2: Alice
+      // 3: score=-Infinity
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
     });
 
     it('expands a collapsed nested branch and inserts visible row indexes after the group', () => {

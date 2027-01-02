@@ -2,6 +2,239 @@ import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
 import { mountGrid, mainDataRows, dataCell, scrollToCell } from './helpers';
 
+test('moves a custom height after a source refresh and direct proxy reorder', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+    rowSize: 30,
+    height: 300,
+  });
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const { data, dimension } = (await grid.getProviders())!;
+    dimension.setCustomSizes('rgRow', { 0: 55 });
+    const rows = data.stores.rgRow;
+    rows.refresh();
+    const order = [2, 0, 1];
+    rows.store.set('proxyItems', order);
+    dimension.updateSizesPositionByNewDataIndexes('rgRow', order, [0, 1, 2]);
+  });
+
+  await expect
+    .poll(() =>
+      mainDataRows(page).evaluateAll((rows) =>
+        rows.map((row) => [
+          row.textContent?.trim(),
+          row.getBoundingClientRect().height,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['C', 30],
+      ['A', 55],
+      ['B', 30],
+    ]);
+});
+
+test('keeps projected detail row heights when a filter clears', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+    rowSize: 30,
+    height: 360,
+  });
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const { data, dimension } = (await grid.getProviders())!;
+    dimension.setCustomSizes('rgRow', { 1: 55, 2: 65 });
+    await grid.addTrimmed({ 1: true }, 'filter');
+
+    const rows = data.stores.rgRow;
+    rows.setData({ items: [0, 0, 2], proxyItems: [0, 0, 1, 2] });
+    const sizes = dimension.stores.rgRow.store.get('sizes');
+    dimension.setCustomSizes('rgRow', { 1: 100, 2: sizes[1] });
+    dimension.setData(3, 'rgRow');
+
+    await grid.addTrimmed({}, 'filter');
+  });
+
+  await expect
+    .poll(() =>
+      mainDataRows(page).evaluateAll((rows) =>
+        rows.map((row) => [
+          row.textContent?.trim(),
+          row.getBoundingClientRect().height,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['A', 30],
+      ['A', 100],
+      ['B', 55],
+      ['C', 65],
+    ]);
+});
+
+test('keeps heights when a filter changes before a plugin reorder commits', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: ['A', 'B', 'C', 'D'].map((name) => ({ name })),
+    rowSize: 30,
+    height: 360,
+  });
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    const { data, dimension } = (await grid.getProviders())!;
+    dimension.setCustomSizes('rgRow', { 0: 46, 2: 70 });
+    await grid.addTrimmed({ 0: true }, 'filter');
+    dimension.updateSizesPositionByNewDataIndexes(
+      'rgRow',
+      [2, 1, 3],
+      [1, 2, 3],
+    );
+    await grid.addTrimmed({ 0: true, 3: true }, 'filter');
+    data.stores.rgRow.setData({ proxyItems: [2, 0, 1, 3] });
+    await grid.addTrimmed({}, 'filter');
+  });
+
+  await expect
+    .poll(() =>
+      mainDataRows(page).evaluateAll((rows) =>
+        rows.map((row) => [
+          row.textContent?.trim(),
+          row.getBoundingClientRect().height,
+        ]),
+      ),
+    )
+    .toEqual([
+      ['C', 70],
+      ['A', 46],
+      ['B', 30],
+      ['D', 30],
+    ]);
+});
+
+test('applies declarative row heights when source rows become available', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: [],
+    rowSize: 36,
+    height: 300,
+  });
+  await page.evaluate(() => {
+    document.querySelector('revo-grid')!.rowDefinitions = [
+      { type: 'rgRow', index: 2, size: 70 },
+    ];
+  });
+  for (const names of [
+    ['A', 'B', 'C'],
+    ['A', 'B'],
+    ['A', 'B', 'C'],
+  ]) {
+    await page.evaluate((names) => {
+      document.querySelector('revo-grid')!.source = names.map((name) => ({
+        name,
+      }));
+    }, names);
+    await expect
+      .poll(() =>
+        mainDataRows(page).evaluateAll((rows) =>
+          rows.map((row) => Math.round(row.getBoundingClientRect().height)),
+        ),
+      )
+      .toEqual(names.length === 2 ? [36, 36] : [36, 36, 70]);
+  }
+});
+
+test('keeps new row definitions on physical rows across partial trim updates', async ({
+  page,
+}) => {
+  await mountGrid(page, {
+    columns: [{ prop: 'name' }],
+    source: ['A', 'B', 'C', 'D'].map((name) => ({ name })),
+    rowSize: 30,
+    height: 300,
+  });
+  const rows = () =>
+    mainDataRows(page).evaluateAll((elements) =>
+      elements.map((row) => [
+        row.textContent?.trim(),
+        Math.round(row.getBoundingClientRect().height),
+      ]),
+    );
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    await grid.addTrimmed({ 0: true }, 'filter');
+    grid.rowDefinitions = [
+      { type: 'rgRow', index: 0, size: 50 },
+      { type: 'rgRow', index: 2, size: 60 },
+    ];
+  });
+  await expect.poll(rows).toEqual([
+    ['B', 30],
+    ['C', 60],
+    ['D', 30],
+  ]);
+
+  await page.evaluate(async () => {
+    await document.querySelector('revo-grid')!.addTrimmed({}, 'custom');
+  });
+  await expect.poll(rows).toEqual([
+    ['B', 30],
+    ['C', 60],
+    ['D', 30],
+  ]);
+
+  await page.evaluate(async () => {
+    await document.querySelector('revo-grid')!.addTrimmed({}, 'filter');
+  });
+  await expect.poll(rows).toEqual([
+    ['A', 50],
+    ['B', 30],
+    ['C', 60],
+    ['D', 30],
+  ]);
+
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    await grid.addTrimmed({ 0: true }, 'filter');
+    await grid.updateColumnSorting({ prop: 'name' }, 'desc', false);
+  });
+  await expect.poll(rows).toEqual([
+    ['D', 30],
+    ['C', 60],
+    ['B', 30],
+  ]);
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    grid.rowDefinitions = [{ type: 'rgRow', index: 2, size: 70 }];
+    await grid.addTrimmed({ 3: true }, 'custom');
+  });
+  await expect.poll(rows).toEqual([
+    ['C', 70],
+    ['B', 30],
+  ]);
+  await page.evaluate(async () => {
+    const grid = document.querySelector('revo-grid')!;
+    await grid.addTrimmed({}, 'custom');
+    await grid.addTrimmed({}, 'filter');
+  });
+  await expect.poll(rows).toEqual([
+    ['D', 30],
+    ['C', 70],
+    ['B', 30],
+    ['A', 30],
+  ]);
+});
+
 test('restores custom row heights after repeated trim and untrim', async ({
   page,
 }) => {

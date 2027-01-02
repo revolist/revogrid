@@ -50,7 +50,6 @@ import type {
   AdditionalData,
   PendingColumnFocusRestore,
   ClipboardConfig,
-  ViewSettingSizeProp,
 } from '@type';
 
 import ColumnDataProvider from '../../services/column.data.provider';
@@ -87,6 +86,8 @@ import { getPropertyFromEvent } from '../../utils/events';
 import { isMobileDevice } from '../../utils/mobile';
 import type { Observable } from '../../utils';
 import type { BasePlugin, GridPlugin } from '../../plugins/base.plugin';
+import type { FunctionalPlugin } from '../../plugins/define.plugin';
+import { isFunctionalPlugin } from '../../plugins/functional.plugin.host';
 import {
   ColumnCollection,
   getColumnByProp,
@@ -225,7 +226,8 @@ export class RevoGridComponent {
 
   /**
    * Custom grid plugins. Can be added or removed at runtime.
-   * Every plugin should be inherited from BasePlugin class.
+   * Each plugin is either a class extending BasePlugin
+   * or a definition created with `definePlugin`.
    *
    * For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
    */
@@ -981,6 +983,30 @@ export class RevoGridComponent {
   }
 
   /**
+   * Get an active plugin by constructor or case-insensitive stable name.
+   * For a `definePlugin` definition, resolves to the API its setup returned.
+   */
+  @Method() getPlugin<T extends object = PluginBaseComponent>(
+    plugin: string | (new (...args: any[]) => T) | FunctionalPlugin<T>,
+  ): Promise<T | undefined> {
+    if (typeof plugin === 'string') {
+      return Promise.resolve(
+        this.pluginService.getByName(plugin) as T | undefined,
+      );
+    }
+    if (isFunctionalPlugin(plugin)) {
+      return Promise.resolve(
+        this.pluginService.getPlugin(plugin as FunctionalPlugin<T>),
+      );
+    }
+    return Promise.resolve(
+      this.pluginService.getByClass(
+        plugin as new (...args: any[]) => T & PluginBaseComponent,
+      ),
+    );
+  }
+
+  /**
    * Get the currently focused cell.
    */
   @Method() async getFocused(): Promise<FocusedData | null> {
@@ -1312,8 +1338,12 @@ export class RevoGridComponent {
     if (!this.viewport || !this.columnProvider) {
       return;
     }
+    const columnsWithProp = this.columnProvider.getColumnByProp(pending.prop);
+    // A duplicated prop can live in several viewports: stay in the focused
+    // one while it still has the prop, otherwise follow the column's move.
     const column =
-      this.columnProvider.getColumnByProp(pending.prop)?.[0] ??
+      columnsWithProp?.find((c) => (c.pin || 'rgCol') === pending.colType) ??
+      columnsWithProp?.[0] ??
       getColumnByProp(this.columns, pending.prop);
     if (!column) {
       return;
@@ -1543,7 +1573,6 @@ export class RevoGridComponent {
     this.dimensionProvider.syncRowDefinitions(newVal);
     const newRows = rowDefinitionByType(newVal);
     const oldRows = rowDefinitionByType(oldVal);
-    const dataProvider = this.dataProvider;
     const dimensionProvider = this.dimensionProvider;
     rowTypes.forEach((t) => {
       const newSizes = newRows[t];
@@ -1551,24 +1580,11 @@ export class RevoGridComponent {
       if (!newSizes && !oldSizes && !forceUpdate) {
         return;
       }
-      const sizes: ViewSettingSizeProp = {
-        ...dimensionProvider.stores[t].store.get('sizes'),
-      };
-      const definitionSizes = newSizes?.sizes || {};
-      const previousDefinitionSizes = oldSizes?.sizes || {};
-      const items = dataProvider.stores[t].store.get('items');
-      items.forEach((physicalIndex, virtualIndex) => {
-        if (
-          Object.hasOwn(previousDefinitionSizes, physicalIndex) &&
-          sizes[virtualIndex] === previousDefinitionSizes[physicalIndex]
-        ) {
-          delete sizes[virtualIndex];
-        }
-        if (Object.hasOwn(definitionSizes, physicalIndex)) {
-          sizes[virtualIndex] = definitionSizes[physicalIndex];
-        }
-      });
-      dimensionProvider.setCustomSizes(t, sizes);
+      dimensionProvider.applyRowDefinitions(
+        t,
+        newSizes?.sizes ?? {},
+        oldSizes?.sizes ?? {},
+      );
     });
   }
 

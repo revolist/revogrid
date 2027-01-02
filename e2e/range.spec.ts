@@ -123,6 +123,26 @@ test.describe('range selection', () => {
     await expect(dataCell(page, 1, 2)).toHaveText('Alpha');
   });
 
+  test('preserves an explicitly empty pasted row when range fill is enabled', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: basicColumns(),
+      source: SAMPLE_ROWS.trio,
+      range: true,
+      useClipboard: { rangeFill: true },
+    });
+
+    await setCellsFocus(page, { x: 1, y: 0 }, { x: 2, y: 1 });
+    await expectSelectedRange(page, { x: 1, y: 0, x1: 2, y1: 1 });
+    await dispatchClipboardEvent(page, 'paste', 'Alpha\n""');
+
+    await expect(dataCell(page, 0, 1)).toHaveText('Alpha');
+    await expect(dataCell(page, 1, 1)).toHaveText('');
+    await expect(dataCell(page, 0, 2)).toHaveText('Engineer');
+    await expect(dataCell(page, 1, 2)).toHaveText('Designer');
+  });
+
   test('preserves trailing empty pasted cells when range fill is enabled', async ({
     page,
   }) => {

@@ -480,7 +480,7 @@ describe('SortingPlugin regressions', () => {
         },
       },
       dimension: {
-        updateSizesPositionByNewDataIndexes: jest.fn(),
+        setViewPortCoordinate: jest.fn(),
       },
       column: {
         getColumns: () => [{ prop: 'name' }],
@@ -862,9 +862,10 @@ describe('SortingPlugin regressions', () => {
     expect(rowStore.setData).toHaveBeenCalledWith({ proxyItems: [1, 2, 3, 0] });
     expect(rowStore.state.proxyItems).toEqual([1, 2, 3, 0]);
     expect(rowStore.state.items).toEqual([2, 0]);
-    expect(
-      providers.dimension.updateSizesPositionByNewDataIndexes,
-    ).toHaveBeenCalledWith('rgRow', [2, 0], [0, 2]);
+    expect(providers.dimension.setViewPortCoordinate).toHaveBeenCalledWith({
+      type: 'rgRow',
+      force: true,
+    });
     expect(rowStore.state.source).toBe(source);
   });
 
@@ -881,9 +882,7 @@ describe('SortingPlugin regressions', () => {
     expect(rowStore.setData).toHaveBeenCalledWith({ proxyItems: [1, 0] });
     expect(providers.data.stores.rowPinStart.setData).not.toHaveBeenCalled();
     expect(providers.data.stores.rowPinEnd.setData).not.toHaveBeenCalled();
-    expect(
-      providers.dimension.updateSizesPositionByNewDataIndexes,
-    ).not.toHaveBeenCalled();
+    expect(providers.dimension.setViewPortCoordinate).not.toHaveBeenCalled();
   });
 });
 
