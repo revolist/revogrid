@@ -1,19 +1,22 @@
 import { DataType } from '@type';
-import { PSEUDO_GROUP_ITEM_ID, PSEUDO_GROUP_ITEM_VALUE, GROUP_EXPANDED, GROUP_DEPTH } from './grouping.const';
+import {
+  PSEUDO_GROUP_ITEM_ID,
+  GROUP_EXPANDED,
+  GROUP_DEPTH,
+} from './grouping.const';
 import { isGrouping, getParsedGroup, isSameGroup } from './grouping.service';
 
 // provide collapse data
 export function doCollapse(pIndex: number, source: DataType[]) {
   const model = source[pIndex];
-  const collapseValue = model[PSEUDO_GROUP_ITEM_VALUE];
+  const depth = model[GROUP_DEPTH];
   const trimmed: Record<number, boolean> = {};
   let i = pIndex + 1;
   const total = source.length;
   while (i < total) {
     const currentModel = source[i];
     if (isGrouping(currentModel)) {
-      const currentValue = currentModel[PSEUDO_GROUP_ITEM_VALUE];
-      if (!currentValue.length || !currentValue.startsWith(collapseValue + ',')) {
+      if (currentModel[GROUP_DEPTH] <= depth) {
         break;
       }
       currentModel[GROUP_EXPANDED] = false;
@@ -31,7 +34,11 @@ export function doCollapse(pIndex: number, source: DataType[]) {
  * @param source - data source
  * @param rowItemsIndexes - rgRow indexes
  */
-export function doExpand(vIndex: number, source: DataType[], rowItemsIndexes: number[]) {
+export function doExpand(
+  vIndex: number,
+  source: DataType[],
+  rowItemsIndexes: number[],
+) {
   const physicalIndex = rowItemsIndexes[vIndex];
   const model = source[physicalIndex];
   const currentGroup = getParsedGroup(model[PSEUDO_GROUP_ITEM_ID]);
@@ -62,7 +69,10 @@ export function doExpand(vIndex: number, source: DataType[], rowItemsIndexes: nu
       }
     }
     // level 0 or same depth
-    if (!groupLevelOnly || (isGroup && groupLevelOnly === currentModel[GROUP_DEPTH])) {
+    if (
+      !groupLevelOnly ||
+      (isGroup && groupLevelOnly === currentModel[GROUP_DEPTH])
+    ) {
       trimmed[i] = false;
       groupItems.push(i);
     }
@@ -75,9 +85,9 @@ export function doExpand(vIndex: number, source: DataType[], rowItemsIndexes: nu
     trimmed,
   };
   if (groupItems.length) {
-    result.items = rowItemsIndexes.slice(0, vIndex + 1).concat(
-      groupItems, rowItemsIndexes.slice(vIndex + 1),
-    );
+    result.items = rowItemsIndexes
+      .slice(0, vIndex + 1)
+      .concat(groupItems, rowItemsIndexes.slice(vIndex + 1));
   }
   return result;
 }

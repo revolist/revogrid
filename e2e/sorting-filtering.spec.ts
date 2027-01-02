@@ -9,7 +9,9 @@ import {
 } from './helpers';
 
 test.describe('sorting and filtering', () => {
-  test('preserves correct visible order when sorting and filtering are combined', async ({ page }) => {
+  test('preserves correct visible order when sorting and filtering are combined', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Zed', role: 'Admin', city: 'Lisbon' },
       { id: 2, name: 'Amy', role: 'Admin', city: 'Porto' },
@@ -44,12 +46,18 @@ test.describe('sorting and filtering', () => {
     await expectVisibleColumnValues(page, 1, ['Amy', 'Bob', 'Max', 'Zed']);
 
     await clickFilterButton(page, 'combo-filter-role');
-    await page.locator(SELECTORS.filterPanel).getByRole('combobox').selectOption({ label: 'Contains' });
+    await page
+      .locator(SELECTORS.filterPanel)
+      .getByRole('combobox')
+      .selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('Admin');
 
     await expectVisibleColumnValues(page, 1, ['Amy', 'Bob', 'Zed']);
 
-    await page.locator(SELECTORS.filterPanel).getByRole('button', { name: 'reset' }).click();
+    await page
+      .locator(SELECTORS.filterPanel)
+      .getByRole('button', { name: 'reset' })
+      .click();
     await expectVisibleColumnValues(page, 1, ['Amy', 'Bob', 'Max', 'Zed']);
 
     await page.getByTestId('combo-sort-name').click();

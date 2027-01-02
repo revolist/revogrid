@@ -43,7 +43,7 @@ export function getSource(
     oldNewIndexes: {},
   };
   // order important here, expected parent is first, then others
-  items.forEach(i => {
+  items.forEach((i) => {
     const model = source[i];
     if (!withoutGrouping) {
       result.source.push(model);
@@ -81,12 +81,17 @@ function flattenGroupMaps(
   const source: DataType[] = [];
   const trimmed: Record<number, boolean> = {};
   const oldNewIndexMap: Record<number, number> = {};
-  function append(groups: GroupedData, parentIds: string[], isExpanded: boolean) {
+  function append(
+    groups: GroupedData,
+    parentIds: string[],
+    isExpanded: boolean,
+  ) {
     const depth = parentIds.length;
     groups.forEach((children, groupId) => {
       const levelIds = [...parentIds, groupId];
       const mergedIds = levelIds.join(',');
-      const groupExpanded = isExpanded && (expandedAll || !!prevExpanded[mergedIds]);
+      const groupExpanded =
+        isExpanded && (expandedAll || !!prevExpanded[mergedIds]);
       const groupIndex = source.length;
       source.push({
         [PSEUDO_GROUP_ITEM]: groupId,
@@ -131,20 +136,20 @@ export function gatherGrouping(
   }: ExpandedOptions,
 ) {
   const groupedItems: GroupedData = new Map();
-  
+
   array.forEach((item, originalIndex) => {
     if (!isDataRow(item)) {
       return;
     }
 
-    const groupLevelValues = columnProps.map(groupId =>
+    const groupLevelValues = columnProps.map((groupId) =>
       getGroupValue
         ? getGroupValue(item, groupId)
         : getGroupValueDefault(item, groupId, emptyGroupValue),
     );
     const lastLevelValue = groupLevelValues.pop();
     let currentGroupLevel = groupedItems;
-    groupLevelValues.forEach(value => {
+    groupLevelValues.forEach((value) => {
       if (!currentGroupLevel.has(value)) {
         currentGroupLevel.set(value, new Map());
       }
@@ -163,9 +168,11 @@ export function gatherGrouping(
 
   const groupingDepth = columnProps.length;
 
-  const { source: sourceWithGroups, trimmed, oldNewIndexMap } = flattenGroupMaps(
-    groupedItems, columnProps, expandedAll, prevExpanded,
-  );
+  const {
+    source: sourceWithGroups,
+    trimmed,
+    oldNewIndexMap,
+  } = flattenGroupMaps(groupedItems, columnProps, expandedAll, prevExpanded);
 
   return {
     sourceWithGroups, // updates source mirror

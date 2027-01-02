@@ -42,7 +42,7 @@ describe('overlay scrollbar visibility', () => {
 
   it.each([0, 15])(
     'clears transient visibility and its timer when overlay mode ends (gutter %i)',
-    size => {
+    (size) => {
       plugin.setScrollSize(0, true);
       plugin.checkScroll({
         scrollSize: 0,

@@ -22,7 +22,8 @@ import {
   BeforeRangeSaveDataDetails,
   RangeArea,
   Cell,
-  DimensionRows, Nullable,
+  DimensionRows,
+  Nullable,
 } from '@type';
 import { Observable } from '../../utils';
 
@@ -66,7 +67,11 @@ export class AutoFillService {
    * @param range
    * @param selectionFocus
    */
-  renderAutofill(range: RangeArea | null, selectionFocus: Cell, isMobile = false) {
+  renderAutofill(
+    range: RangeArea | null,
+    selectionFocus: Cell,
+    isMobile = false,
+  ) {
     let handlerStyle;
     if (range) {
       handlerStyle = getCell(
@@ -262,13 +267,17 @@ export class AutoFillService {
   /**
    * Trigger range apply events and handle responses
    */
-  onRangeApply(newData: DataLookup, newRange: RangeArea | null, oldRange: RangeArea | null) {
+  onRangeApply(
+    newData: DataLookup,
+    newRange: RangeArea | null,
+    oldRange: RangeArea | null,
+  ) {
     this.sv.rangeDataApply({
       data: newData,
       models: collectModelsOfRange(newData, this.sv.dataStore),
       type: this.sv.dataStore.get('type'),
       oldRange,
-      newRange
+      newRange,
     });
 
     this.sv.setRange(newRange);

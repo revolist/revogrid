@@ -22,7 +22,7 @@ function createService() {
     },
     getData: () => ({ lastCell: { x: 8, y: 20 } }),
     internalPaste: () => undefined,
-    range: range => {
+    range: (range) => {
       ranges.push(range);
       return true;
     },

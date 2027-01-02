@@ -7,9 +7,16 @@ describe('viewport scroll synchronization', () => {
     const publish = jest.fn();
     const service = new GridScrollingService(publish);
     let finishFirst!: () => void;
-    const first = jest.fn(() => new Promise<void>(resolve => { finishFirst = resolve; }));
+    const first = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
     const second = jest.fn(() => Promise.resolve());
-    service.registerElements({ rgCol: [{ setScroll: first }, { setScroll: second }] });
+    service.registerElements({
+      rgCol: [{ setScroll: first }, { setScroll: second }],
+    });
 
     const scrolling = service.proxyScroll(event);
     expect(first).toHaveBeenCalledWith(event);
@@ -22,7 +29,11 @@ describe('viewport scroll synchronization', () => {
   });
 
   it('transfers pinned deltas and publishes the last adjusted event', async () => {
-    const event: ViewPortScrollEvent = { dimension: 'rgCol', coordinate: 10, delta: 5 };
+    const event: ViewPortScrollEvent = {
+      dimension: 'rgCol',
+      coordinate: 10,
+      delta: 5,
+    };
     const adjusted = { ...event, coordinate: 15 };
     const publish = jest.fn();
     const service = new GridScrollingService(publish);
@@ -48,7 +59,11 @@ describe('viewport scroll synchronization', () => {
   });
 
   it('keeps independent pinned scrolling in its own dimension', async () => {
-    const event: ViewPortScrollEvent = { dimension: 'rgCol', coordinate: 10, delta: 5 };
+    const event: ViewPortScrollEvent = {
+      dimension: 'rgCol',
+      coordinate: 10,
+      delta: 5,
+    };
     const publish = jest.fn();
     const service = new GridScrollingService(publish);
     const change = jest.fn(() => Promise.resolve(event));

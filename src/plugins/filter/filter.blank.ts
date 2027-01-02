@@ -1,7 +1,4 @@
-import type {
-  BlankSemantics,
-  FilterEvaluationContext,
-} from './filter.types';
+import type { BlankSemantics, FilterEvaluationContext } from './filter.types';
 
 export const DEFAULT_BLANK_SEMANTICS: Readonly<BlankSemantics> = Object.freeze({
   null: true,

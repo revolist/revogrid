@@ -11,27 +11,42 @@ import {
 
 test.describe('export', () => {
   test('enables exporting after mount', async ({ page }) => {
-    await mountGrid(page, { columns: basicColumns(), source: SAMPLE_ROWS.pair });
+    await mountGrid(page, {
+      columns: basicColumns(),
+      source: SAMPLE_ROWS.pair,
+    });
     expect(await getExportCsv(page)).toBeNull();
 
-    await page.locator<HTMLRevoGridElement>(SELECTORS.grid).evaluate(grid => {
+    await page.locator<HTMLRevoGridElement>(SELECTORS.grid).evaluate((grid) => {
       grid.exporting = true;
     });
     expect(await getExportCsv(page)).toContain('1,Alice,Engineer,Lisbon');
   });
 
-  test('cancels file download before export and still allows a later download', async ({ page }) => {
+  test('cancels file download before export and still allows a later download', async ({
+    page,
+  }) => {
     await mountGrid(page, {
-      columns: basicColumns(), source: SAMPLE_ROWS.pair, exporting: true,
+      columns: basicColumns(),
+      source: SAMPLE_ROWS.pair,
+      exporting: true,
     });
     const clicks = await page.evaluate(async () => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
       let downloadClicks = 0;
-      grid.addEventListener('click', event => {
-        if ((event.target as HTMLElement).tagName === 'A') downloadClicks++;
-      }, true);
-      grid.addEventListener('beforeexport', event => event.preventDefault(), { once: true });
-      const plugin = (await grid.getPlugins()).find(plugin => 'exportFile' in plugin) as ExportFilePlugin;
+      grid.addEventListener(
+        'click',
+        (event) => {
+          if ((event.target as HTMLElement).tagName === 'A') downloadClicks++;
+        },
+        true,
+      );
+      grid.addEventListener('beforeexport', (event) => event.preventDefault(), {
+        once: true,
+      });
+      const plugin = (await grid.getPlugins()).find(
+        (plugin) => 'exportFile' in plugin,
+      ) as ExportFilePlugin;
       await plugin.exportFile({ filename: 'cancelled' });
       return downloadClicks;
     });
@@ -41,10 +56,46 @@ test.describe('export', () => {
     const downloadPromise = page.waitForEvent('download');
     await page.evaluate(async () => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
-      const plugin = (await grid.getPlugins()).find(plugin => 'exportFile' in plugin) as ExportFilePlugin;
+      const plugin = (await grid.getPlugins()).find(
+        (plugin) => 'exportFile' in plugin,
+      ) as ExportFilePlugin;
       await plugin.exportFile({ filename: 'allowed' });
     });
     expect((await downloadPromise).suggestedFilename()).toBe('allowed.csv');
+  });
+
+  test('uses a default file name when none is provided', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(),
+      source: SAMPLE_ROWS.pair,
+      exporting: true,
+    });
+    const downloadPromise = page.waitForEvent('download');
+    await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      const plugin = (await grid.getPlugins()).find(
+        (plugin) => 'exportFile' in plugin,
+      ) as ExportFilePlugin;
+      await plugin.exportFile();
+    });
+    expect((await downloadPromise).suggestedFilename()).toBe('export.csv');
+  });
+
+  test('uses csv when fileKind is undefined', async ({ page }) => {
+    await mountGrid(page, {
+      columns: basicColumns(),
+      source: SAMPLE_ROWS.pair,
+      exporting: true,
+    });
+    const downloadPromise = page.waitForEvent('download');
+    await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
+      const plugin = (await grid.getPlugins()).find(
+        (plugin) => 'exportFile' in plugin,
+      ) as ExportFilePlugin;
+      await plugin.exportFile({ fileKind: undefined });
+    });
+    expect((await downloadPromise).suggestedFilename()).toBe('export.csv');
   });
 
   test('exports the visible grid data as csv', async ({ page }) => {
@@ -71,9 +122,11 @@ test.describe('export', () => {
       exporting: true,
     });
 
-    await page.locator<HTMLRevoGridElement>(SELECTORS.grid).evaluate((grid, count) => {
-      grid.source = Array.from({ length: count }, (_, id) => ({ id }));
-    }, rowCount);
+    await page
+      .locator<HTMLRevoGridElement>(SELECTORS.grid)
+      .evaluate((grid, count) => {
+        grid.source = Array.from({ length: count }, (_, id) => ({ id }));
+      }, rowCount);
     await page.waitForChanges();
 
     const lines = (await getExportCsv(page))?.split('\r\n') ?? [];
@@ -81,7 +134,9 @@ test.describe('export', () => {
     expect(lines[0]).toBe('\uFEFF"ID"');
     expect(lines[1]).toBe('top');
     expect(lines[rowCount + 2]).toBe('bottom');
-    const firstWrongRow = lines.slice(2, -1).findIndex((line, id) => line !== String(id));
+    const firstWrongRow = lines
+      .slice(2, -1)
+      .findIndex((line, id) => line !== String(id));
     expect(firstWrongRow).toBe(-1);
   });
 });

@@ -43,12 +43,7 @@ function getConfig(config = {}) {
   };
 }
 
-function createColumn(rgCol, {
-  colPinStart,
-  colPinEnd,
-  rowDrag,
-  order,
-}) {
+function createColumn(rgCol, { colPinStart, colPinEnd, rowDrag, order }) {
   const column = {
     name: generateHeader(rgCol),
     prop: rgCol,
@@ -136,36 +131,43 @@ function applyGroupedHeaders(headers, groupedHeader) {
 
   const grouped = headers.splice(1, Math.min(headers.length - 1, 30));
   const grouped2 = grouped.splice(0, Math.min(headers.length - 1, 2));
-  grouped2.length && grouped.push({
-    name: 'Grouped2',
-    children: grouped2,
-    columnTemplate: (h, { value }) => {
-      return h('div', {
-        class: 'grouped-header',
-      }, 'Grouped2');
-    },
-  });
-  grouped.length && headers.splice(
-    6,
-    0,
-    ...[
-      {
-        name: 'Grouped',
-        children: grouped,
+  grouped2.length &&
+    grouped.push({
+      name: 'Grouped2',
+      children: grouped2,
+      columnTemplate: (h, { value }) => {
+        return h(
+          'div',
+          {
+            class: 'grouped-header',
+          },
+          'Grouped2',
+        );
       },
-    ],
-  );
+    });
+  grouped.length &&
+    headers.splice(
+      6,
+      0,
+      ...[
+        {
+          name: 'Grouped',
+          children: grouped,
+        },
+      ],
+    );
   const grouped4 = headers.splice(0, Math.min(headers.length - 1, 4));
-  grouped4.length && headers.splice(
-    0,
-    0,
-    ...[
-      {
-        name: 'Grouped3',
-        children: grouped4,
-      },
-    ],
-  );
+  grouped4.length &&
+    headers.splice(
+      0,
+      0,
+      ...[
+        {
+          name: 'Grouped3',
+          children: grouped4,
+        },
+      ],
+    );
 }
 
 function getPinnedSets(topPinned, bottomPinned) {
@@ -195,7 +197,13 @@ function addRow({
   result.push(row);
 }
 
-function finishData({ result, pinnedTopRows, pinnedBottomRows, headers, groupedHeader }) {
+function finishData({
+  result,
+  pinnedTopRows,
+  pinnedBottomRows,
+  headers,
+  groupedHeader,
+}) {
   applyGroupedHeaders(headers, groupedHeader);
   return {
     rows: result,
@@ -210,7 +218,7 @@ function isCanceled(isCanceledFn) {
 }
 
 function yieldToBrowser() {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     if (typeof requestIdleCallback === 'function') {
       requestIdleCallback(() => resolve(), { timeout: 50 });
       return;
@@ -240,7 +248,10 @@ export function generateFakeDataObject(config = {}) {
   const headers = createColumns(getConfig(config));
   const pinnedTopRows = [];
   const pinnedBottomRows = [];
-  const { topPinnedSet, bottomPinnedSet } = getPinnedSets(topPinned, bottomPinned);
+  const { topPinnedSet, bottomPinnedSet } = getPinnedSets(
+    topPinned,
+    bottomPinned,
+  );
 
   for (let rgRow = 0; rgRow < rows; rgRow++) {
     addRow({
@@ -265,13 +276,7 @@ export function generateFakeDataObject(config = {}) {
 
 export async function generateFakeDataObjectAsync(config = {}, options = {}) {
   const dataConfig = getConfig(config);
-  const {
-    rows,
-    cols,
-    topPinned,
-    bottomPinned,
-    groupedHeader,
-  } = dataConfig;
+  const { rows, cols, topPinned, bottomPinned, groupedHeader } = dataConfig;
   const {
     maxCellsPerChunk = DEFAULT_MAX_CELLS_PER_CHUNK,
     onProgress,
@@ -282,7 +287,10 @@ export async function generateFakeDataObjectAsync(config = {}, options = {}) {
   const pinnedTopRows = [];
   const pinnedBottomRows = [];
   const headers = createColumns(dataConfig);
-  const { topPinnedSet, bottomPinnedSet } = getPinnedSets(topPinned, bottomPinned);
+  const { topPinnedSet, bottomPinnedSet } = getPinnedSets(
+    topPinned,
+    bottomPinned,
+  );
   const chunkRows = getChunkRows(cols, maxCellsPerChunk);
 
   for (let rgRow = 0; rgRow < rows; rgRow++) {

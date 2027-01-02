@@ -93,7 +93,7 @@ export default class ColumnService {
     private source: Observable<DSourceState<ColumnRegular, DimensionCols>>,
   ) {
     this.unsubscribe.push(
-      source.onChange('source', s => this.checkGrouping(s)),
+      source.onChange('source', (s) => this.checkGrouping(s)),
     );
     this.checkGrouping(source.get('source'));
     this.type = source.get('type');
@@ -110,7 +110,7 @@ export default class ColumnService {
   }
 
   isReadOnly(r: number, c: number) {
-    const readOnly = this.columns[c]?.readonly;
+    const readOnly = getSourceItem(this.source, c)?.readonly;
     if (typeof readOnly === 'function') {
       const data = this.rowDataModel(r, c);
       return readOnly(data);
@@ -167,7 +167,8 @@ export default class ColumnService {
    * Used to pass data to editor/renderer
    */
   rowDataModel(rowIndex: number, colIndex: number): ColumnDataSchemaModel {
-    const column = this.columns[colIndex];
+    // one column by its visible index: `this.columns` copies the whole list
+    const column = getSourceItem(this.source, colIndex);
     const prop = column?.prop;
     const model = getSourceItem(this.dataStore, rowIndex) || {};
     const type = this.dataStore.get('type');
@@ -257,11 +258,7 @@ export default class ColumnService {
     };
   }
 
-  getTransformedDataToApply({
-    start,
-    data,
-    targetRange,
-  }: DataToApplyOptions): {
+  getTransformedDataToApply({ start, data, targetRange }: DataToApplyOptions): {
     changed: DataLookup;
     range: RangeArea | null;
   } {
@@ -482,7 +479,7 @@ export default class ColumnService {
   }
 
   destroy() {
-    this.unsubscribe.forEach(f => f());
+    this.unsubscribe.forEach((f) => f());
   }
 }
 

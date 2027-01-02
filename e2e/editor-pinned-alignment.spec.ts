@@ -59,20 +59,20 @@ test('collapsed group editor keeps pinned and regular rows aligned', async ({
   );
   await periodRows.last().locator('.rgCell').last().dblclick();
   await expect(page.locator('revogr-edit input')).toBeVisible();
-  const result = await page.locator('revo-grid').evaluate(grid => {
+  const result = await page.locator('revo-grid').evaluate((grid) => {
     const tops = (column: string) =>
       Array.from(
         grid.querySelectorAll(
           `revogr-data[type="rgRow"][col-type="${column}"] .rgRow`,
         ),
-        row => row.getBoundingClientRect().top,
+        (row) => row.getBoundingClientRect().top,
       );
     return {
       pinned: tops('colPinStart'),
       periods: tops('rgCol'),
       scrolls: Array.from(
         grid.querySelectorAll('.content-wrapper'),
-        element => element.scrollTop,
+        (element) => element.scrollTop,
       ),
     };
   });

@@ -147,3 +147,14 @@ revo-grid:not([theme]) {
     }
   }
 }
+
+// Keep Default header separators inside cells so adjoining rows and columns
+// do not each paint an extra line across their shared boundary.
+revo-grid[theme='default'] revogr-header .group-rgRow .rgHeaderCell,
+revo-grid[theme='default'] revogr-header .rgHeaderCell,
+revo-grid:not([theme]) revogr-header .group-rgRow .rgHeaderCell,
+revo-grid:not([theme]) revogr-header .rgHeaderCell {
+  box-shadow:
+    -1px 0 0 0 var(--rg-theme-header-border) inset,
+    0 -1px 0 0 var(--rg-theme-header-border) inset;
+}

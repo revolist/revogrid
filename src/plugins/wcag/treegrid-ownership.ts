@@ -8,8 +8,8 @@ type HeaderRoot = Document | DocumentFragment;
 type Pane = DimensionCols | 'rowHeaders';
 type RowGroupKey = `${Pane}-${DimensionRows}`;
 
-const rowGroupOrder = (['rowHeaders', ...columnTypes] as const).flatMap(pane =>
-  rowTypes.map(row => `${pane}-${row}` as const),
+const rowGroupOrder = (['rowHeaders', ...columnTypes] as const).flatMap(
+  (pane) => rowTypes.map((row) => `${pane}-${row}` as const),
 );
 
 function getIdRoot(element: Element): HeaderRoot {
@@ -50,7 +50,7 @@ export class TreegridOwnership {
   get rowGroupIds() {
     return (
       rowGroupOrder
-        .map(key => this.rowGroups.state[key])
+        .map((key) => this.rowGroups.state[key])
         .filter(Boolean)
         .join(' ') || undefined
     );
@@ -93,11 +93,11 @@ export class TreegridOwnership {
     const fragments = header.querySelectorAll<HTMLElement>(
       ':scope > [data-rg-header-row], :scope > .group-rgRow > [data-rg-header-row]',
     );
-    fragments.forEach(fragment => {
+    fragments.forEach((fragment) => {
       // Own the rendered cells without interpreting or rewriting custom roles.
       const ids = Array.from(
         fragment.querySelectorAll(':scope > [data-rg-header-cell]'),
-        cell => ensureId(cell, idRoot, 'header'),
+        (cell) => ensureId(cell, idRoot, 'header'),
       );
       const index = fragment.dataset.rgHeaderRow;
       if (index && ids.length) {
@@ -110,7 +110,7 @@ export class TreegridOwnership {
     if (
       !previous ||
       Object.keys(previous).length !== indices.length ||
-      indices.some(index => previous[index] !== rows[index])
+      indices.some((index) => previous[index] !== rows[index])
     ) {
       this.panes.state[type] = rows;
     }
@@ -129,8 +129,8 @@ export class TreegridOwnership {
       null,
       Object.entries(rows).map(([index, ids]) =>
         h('div', {
-          'key': index,
-          'role': 'row',
+          key: index,
+          role: 'row',
           'aria-rowindex': index,
           'aria-owns': ids,
         }),

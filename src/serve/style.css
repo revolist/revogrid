@@ -10,7 +10,9 @@ body {
   overflow: hidden;
   background: var(--rv-ui-canvas);
   color: var(--rv-ui-text);
-  font: 14px/1.5 system-ui, sans-serif;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
 }
 
 .demo-sidebar {
@@ -118,9 +120,9 @@ revo-grid .rowHeaders revogr-data .highlighted-row {
   background-color: #ffe18a;
 }
 
-revo-grid[theme="darkCompact"] .highlighted-row,
-revo-grid[theme="darkMaterial"] .highlighted-row,
-revo-grid[theme="darkCompact"] .rowHeaders revogr-data .highlighted-row,
-revo-grid[theme="darkMaterial"] .rowHeaders revogr-data .highlighted-row {
+revo-grid[theme='darkCompact'] .highlighted-row,
+revo-grid[theme='darkMaterial'] .highlighted-row,
+revo-grid[theme='darkCompact'] .rowHeaders revogr-data .highlighted-row,
+revo-grid[theme='darkMaterial'] .rowHeaders revogr-data .highlighted-row {
   background-color: rgba(64, 64, 64, 0.5);
 }

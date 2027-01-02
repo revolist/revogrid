@@ -7,13 +7,18 @@ import {
   callGridMethod,
   dataCell,
   editCellValue,
+  getSelectedRange,
   mountGrid,
+  pinnedCornerCell,
+  pinnedTopCell,
   setCellsFocus,
   type SampleRow,
 } from './helpers';
 
 test.describe('editing', () => {
-  test('commits edits and cancels Escape changes', async ({ page }) => {
+  test('commits edits and restores cell focus after Escape', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -25,21 +30,305 @@ test.describe('editing', () => {
       { prop: 'role', name: 'Role' },
     ]);
 
-    await mountGrid(page, {
-      columns,
-      source,
+    await mountGrid(page, { columns, source });
+    // Escape must discard the draft even when other dismissal paths save it.
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      grid.applyOnClose = true;
     });
 
     await editCellValue(page, 0, 'name', 'Alicia');
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
     await expect(dataCell(page, 0, 1)).toHaveText('Alicia');
+    await expect(dataCell(page, 1, 1)).toBeFocused();
 
     await cancelEditCellValue(page, 1, 'name', 'Benny');
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
     await expect(dataCell(page, 1, 1)).toHaveText('Ben');
+    await expect(dataCell(page, 1, 1)).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(dataCell(page, 1, 2)).toBeFocused();
   });
 
-  test('cancels a pending edit when the application replaces its target during beforeedit', async ({ page }) => {
+  test('keeps a new editor open when Enter navigation is superseded', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }, { name: 'Ben' }, { name: 'Cora' }],
+    });
+
+    const editor = page.locator(SELECTORS.editInput);
+    await dataCell(page, 0, 0).dblclick();
+    await editor.fill('Alicia');
+    await dataCell(page, 2, 0).evaluate((target) => {
+      const grid = target.closest('revo-grid')!;
+      grid.addEventListener(
+        'afteredit',
+        () => {
+          const { left, top } = target.getBoundingClientRect();
+          const mouse = { bubbles: true, clientX: left + 5, clientY: top + 5 };
+          target.dispatchEvent(new MouseEvent('mousedown', mouse));
+          target.dispatchEvent(new MouseEvent('dblclick', mouse));
+        },
+        { once: true },
+      );
+    });
+
+    await page.clock.install();
+    await editor.press('Enter');
+    // Finish the commit, the pending navigation and its repaint.
+    await page.clock.runFor(150);
+
+    await expect(dataCell(page, 0, 0)).toHaveText('Alicia');
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue('Cora');
+    await editor.fill('Corinne');
+    await editor.press('Enter');
+    await expect(dataCell(page, 2, 0)).toHaveText('Corinne');
+    await expect(editor).toHaveCount(0);
+  });
+
+  test('restores Escape focus when accessibility is disabled', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      accessible: false,
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+
+    const cell = dataCell(page, 0, 0);
+    await expect(cell).toHaveText('Alice');
+    expect(await cell.getAttribute('tabindex')).toBeNull();
+
+    await cancelEditCellValue(page, 0, 'name', 'Discarded');
+
+    await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
+    await expect(cell).toHaveText('Alice');
+    await expect(cell).toBeFocused();
+    await expect(cell).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('restores Escape focus to the edited pinned pane without reselecting', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([
+        { prop: 'account', pin: 'colPinStart' },
+        { prop: 'note' },
+      ]),
+      source: [{ account: 'Main account', note: 'Main note' }],
+      pinnedTopSource: [{ account: 'Pinned account', note: 'Pinned note' }],
+      rowHeaders: true,
+      range: true,
+    });
+
+    const corner = pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0);
+    const main = dataCell(page, 0, 0);
+    await expect(main).toHaveText('Main note');
+    await corner.click();
+    await page.keyboard.press('Enter');
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    const grid = page.locator(SELECTORS.grid);
+    await grid.evaluate((element) => {
+      element.addEventListener('beforecellfocusinit', () => {
+        element.setAttribute('data-reselected', '');
+      });
+    });
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(corner).toHaveText('Pinned account');
+    await expect(corner).toBeFocused();
+    await expect(main).not.toBeFocused();
+    expect(await grid.getAttribute('data-reselected')).toBeNull();
+  });
+
+  test('restores Escape focus after moving a column between panes', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([
+        { prop: 'account', pin: 'colPinStart' },
+        { prop: 'note' },
+      ]),
+      source: [{ account: 'Main account', note: 'Main note' }],
+      pinnedTopSource: [{ account: 'Pinned account', note: 'Pinned note' }],
+      rowHeaders: true,
+    });
+
+    const grid = page.locator(SELECTORS.grid);
+    const corner = pinnedCornerCell(page, 'rowPinStart', 'colPinStart', 0);
+    const top = pinnedTopCell(page, 0, 0);
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(corner).toHaveText('Pinned account');
+
+    for (const pin of [undefined, 'colPinStart'] as const) {
+      await grid.evaluate((element: HTMLRevoGridElement, pin) => {
+        element.columns = [{ prop: 'account', pin }, { prop: 'note' }];
+      }, pin);
+      const cell = pin ? corner : top;
+      await expect(cell).toHaveText('Pinned account');
+      await cell.click();
+      await page.keyboard.press('Enter');
+      await expect(editor).toBeFocused();
+      await editor.fill('Discarded');
+
+      await page.keyboard.press('Escape');
+      await expect(editor).toHaveCount(0);
+      await expect(cell).toHaveText('Pinned account');
+      await expect(cell).toBeFocused();
+    }
+  });
+
+  test('does not restore grid focus after an outside click closes the editor', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    const outsideInput = page.getByLabel('Outside input');
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Outside input');
+      document.body.append(input);
+    });
+
+    await dataCell(page, 0, 0).dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await outsideInput.click();
+    await expect(editor).toHaveCount(0);
+    await expect(dataCell(page, 0, 0)).toHaveText('Alice');
+    await expect(outsideInput).toBeFocused();
+  });
+
+  test('cancels a custom editor that saves when focus moves to another control', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name', editor: 'saveOnBlur' }]),
+      source: [{ name: 'Alice' }],
+    });
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      grid.editors = {
+        saveOnBlur: (_column, save) => ({
+          componentDidRender() {
+            if (this.element instanceof HTMLInputElement) {
+              this.element.focus();
+            }
+          },
+          render(h) {
+            return h('input', {
+              onBlur: (event: FocusEvent) => {
+                if (
+                  event.relatedTarget &&
+                  event.target instanceof HTMLInputElement
+                ) {
+                  save(event.target.value, true);
+                }
+              },
+            });
+          },
+        }),
+      };
+    });
+
+    const cell = dataCell(page, 0, 0);
+    await cell.dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Alice');
+    await expect(cell).toBeFocused();
+  });
+
+  test('preserves application focus outside a shadow-hosted grid on Escape', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }],
+    });
+    await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
+      const host = document.createElement('div');
+      const outsideInput = document.createElement('input');
+      outsideInput.setAttribute('aria-label', 'Outside input');
+      host.style.height = '100%';
+      grid.after(host);
+      document.body.append(outsideInput);
+      const shadow = host.attachShadow({ mode: 'open' });
+      document
+        .querySelectorAll('style')
+        .forEach((style) => shadow.append(style.cloneNode(true)));
+      shadow.append(grid);
+      grid.applyOnClose = true;
+      grid.addEventListener('canceledit', () => outsideInput.focus(), {
+        once: true,
+      });
+    });
+    await page.waitForChanges();
+
+    await dataCell(page, 0, 0).dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(dataCell(page, 0, 0)).toHaveText('Alice');
+    await expect(page.getByLabel('Outside input')).toBeFocused();
+  });
+
+  test('preserves a range change during Escape cancellation', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name' }]),
+      source: [{ name: 'Alice' }, { name: 'Ben' }],
+      range: true,
+    });
+
+    const cell = dataCell(page, 0, 0);
+    await cell.dblclick();
+    const editor = page.locator(SELECTORS.editInput);
+    await expect(editor).toBeFocused();
+    await editor.fill('Discarded');
+
+    const selectedRange = { x: 0, y: 0, x1: 0, y1: 1 };
+    await page
+      .locator(SELECTORS.grid)
+      .evaluate(async (grid: HTMLRevoGridElement, range) => {
+        const { selection } = (await grid.getProviders())!;
+        grid.addEventListener(
+          'canceledit',
+          () => selection.focusedStore!.entity.setRangeArea(range),
+          { once: true },
+        );
+      }, selectedRange);
+
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(cell).toHaveText('Alice');
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject(selectedRange);
+    await expect(page.locator('body')).toBeFocused();
+  });
+
+  test('cancels a pending edit when the application replaces its target during beforeedit', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Removed', role: 'Engineer' },
       { id: 2, name: 'Neighbor', role: 'Designer' },
@@ -53,12 +342,16 @@ test.describe('editing', () => {
       columns: buildColumns([{ prop: 'name' }, { prop: 'role' }]),
       source,
     });
-    await page.evaluate(nextSource => {
+    await page.evaluate((nextSource) => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
-      grid.addEventListener('beforeedit', event => {
-        event.preventDefault();
-        grid.source = nextSource;
-      }, { once: true });
+      grid.addEventListener(
+        'beforeedit',
+        (event) => {
+          event.preventDefault();
+          grid.source = nextSource;
+        },
+        { once: true },
+      );
     }, replacement);
 
     await editCellValue(page, 0, 'name', 'Discarded');
@@ -73,7 +366,9 @@ test.describe('editing', () => {
     ]);
   });
 
-  test('does not start editing from browser shortcut keys', async ({ page }) => {
+  test('does not start editing from browser shortcut keys', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -92,8 +387,7 @@ test.describe('editing', () => {
 
     await setCellsFocus(page, { x: 1, y: 0 });
 
-    const shortcutModifier =
-      process.platform === 'darwin' ? 'Meta' : 'Control';
+    const shortcutModifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
     await page.keyboard.press(`${shortcutModifier}+F`);
     await page.waitForChanges();
@@ -105,7 +399,9 @@ test.describe('editing', () => {
     await expect(page.locator(SELECTORS.editInput)).toHaveCount(0);
   });
 
-  test('starts editing from Enter and printable keyboard input', async ({ page }) => {
+  test('starts editing from Enter and printable keyboard input', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto' },
@@ -138,7 +434,9 @@ test.describe('editing', () => {
     await expect(page.locator(SELECTORS.editInput)).toHaveValue('Z');
   });
 
-  test('does not scroll the grid when Space starts editing', async ({ page }) => {
+  test('does not scroll the grid when Space starts editing', async ({
+    page,
+  }) => {
     const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
       id: index + 1,
       name: `Person ${index + 1}`,
@@ -173,7 +471,9 @@ test.describe('editing', () => {
     await expect(verticalViewport).toHaveJSProperty('scrollTop', 0);
   });
 
-  test('preserves Space scrolling when editing is readonly', async ({ page }) => {
+  test('preserves Space scrolling when editing is readonly', async ({
+    page,
+  }) => {
     const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
       id: index + 1,
       name: `Person ${index + 1}`,
@@ -225,7 +525,9 @@ test.describe('editing', () => {
     }
   });
 
-  test('preserves Space scrolling when edit start is canceled', async ({ page }) => {
+  test('preserves Space scrolling when edit start is canceled', async ({
+    page,
+  }) => {
     const source: SampleRow[] = Array.from({ length: 40 }, (_, index) => ({
       id: index + 1,
       name: `Person ${index + 1}`,
@@ -248,7 +550,7 @@ test.describe('editing', () => {
     await page.locator(SELECTORS.grid).evaluate((grid: HTMLRevoGridElement) => {
       grid.addEventListener(
         'beforeeditstart',
-        event => event.preventDefault(),
+        (event) => event.preventDefault(),
         { once: true },
       );
     });
@@ -270,7 +572,9 @@ test.describe('editing', () => {
       .toBeGreaterThan(0);
   });
 
-  test('keeps rapid printable input while editor is mounting', async ({ page }) => {
+  test('keeps rapid printable input while editor is mounting', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: '', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: '', role: 'Designer', city: 'Porto' },
@@ -323,7 +627,9 @@ test.describe('editing', () => {
     await expect(dataCell(page, 0, 1)).toHaveText(barcode);
   });
 
-  test('keeps input typed natively right after a keystroke buffered while the editor was mounting', async ({ page }) => {
+  test('keeps input typed natively right after a keystroke buffered while the editor was mounting', async ({
+    page,
+  }) => {
     const source: SampleRow[] = [
       { id: 1, name: '', role: 'Engineer', city: 'Lisbon' },
       { id: 2, name: '', role: 'Designer', city: 'Porto' },

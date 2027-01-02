@@ -16,28 +16,35 @@ import {
   withHeaderTestId,
 } from './helpers';
 
-test('bulk expansion renders a large group and its final row', async ({ page }) => {
+test('bulk expansion renders a large group and its final row', async ({
+  page,
+}) => {
   await mountGrid(page, {
     columns: buildColumns([{ prop: 'id', name: 'ID' }]),
-    source: [], grouping: { props: ['team'], expandedAll: true }, rowSize: 20,
+    source: [],
+    grouping: { props: ['team'], expandedAll: true },
+    rowSize: 20,
   });
   await page.evaluate(() => {
-    document.querySelector<HTMLRevoGridElement>('revo-grid')!.source = Array.from(
-      { length: 220000 }, (_, id) => ({ id, team: 'North' }),
-    );
+    document.querySelector<HTMLRevoGridElement>('revo-grid')!.source =
+      Array.from({ length: 220000 }, (_, id) => ({ id, team: 'North' }));
   });
   await page.waitForChanges();
   await expect(mainDataRows(page).first()).toContainText('North');
   await page.evaluate(async () => {
     const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
-    const plugin = (await grid.getPlugins()).find(p => 'setAllGroupsExpanded' in p) as unknown as { setAllGroupsExpanded(value: boolean): void };
+    const plugin = (await grid.getPlugins()).find(
+      (p) => 'setAllGroupsExpanded' in p,
+    ) as unknown as { setAllGroupsExpanded(value: boolean): void };
     plugin.setAllGroupsExpanded(false);
   });
   await page.waitForChanges();
   await expect(mainDataRows(page)).toHaveCount(1);
   await page.evaluate(async () => {
     const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
-    const plugin = (await grid.getPlugins()).find(p => 'setAllGroupsExpanded' in p) as unknown as { setAllGroupsExpanded(value: boolean): void };
+    const plugin = (await grid.getPlugins()).find(
+      (p) => 'setAllGroupsExpanded' in p,
+    ) as unknown as { setAllGroupsExpanded(value: boolean): void };
     plugin.setAllGroupsExpanded(true);
     await grid.scrollToRow(220000);
   });
@@ -45,10 +52,17 @@ test('bulk expansion renders a large group and its final row', async ({ page }) 
   await expect(mainDataRows(page).last()).toContainText('219999');
 });
 
-test('bulk expansion preserves filtered sorted rows and resized heights', async ({ page }) => {
+test('bulk expansion preserves filtered sorted rows and resized heights', async ({
+  page,
+}) => {
   await mountGrid(page, {
     columns: buildColumns([
-      { prop: 'name', name: 'Name', sortable: true, ...withHeaderTestId('bulk-name') },
+      {
+        prop: 'name',
+        name: 'Name',
+        sortable: true,
+        ...withHeaderTestId('bulk-name'),
+      },
       { prop: 'role', name: 'Role', filter: true },
     ]),
     source: [
@@ -57,7 +71,11 @@ test('bulk expansion preserves filtered sorted rows and resized heights', async 
       { name: 'Cara', team: 'South', role: 'Manager' },
     ],
     grouping: { props: ['team'], expandedAll: true },
-    filter: { multiFilterItems: { role: [{ id: 0, type: 'eq', value: 'Manager', relation: 'and' }] } },
+    filter: {
+      multiFilterItems: {
+        role: [{ id: 0, type: 'eq', value: 'Manager', relation: 'and' }],
+      },
+    },
     rowHeaders: true,
     rowSize: 36,
   });
@@ -67,9 +85,11 @@ test('bulk expansion preserves filtered sorted rows and resized heights', async 
   await dragResizeHandle(page, await rowIndexByText(page, 'Alice'), 24);
   const before = await rowHeightByText(page, 'Alice');
   async function toggle(expanded: boolean) {
-    await page.evaluate(async expanded => {
+    await page.evaluate(async (expanded) => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
-      const plugin = (await grid.getPlugins()).find(p => 'setAllGroupsExpanded' in p) as unknown as { setAllGroupsExpanded(value: boolean): void };
+      const plugin = (await grid.getPlugins()).find(
+        (p) => 'setAllGroupsExpanded' in p,
+      ) as unknown as { setAllGroupsExpanded(value: boolean): void };
       if (!plugin) throw new Error('Bulk grouping API unavailable');
       plugin.setAllGroupsExpanded(expanded);
     }, expanded);
@@ -77,7 +97,9 @@ test('bulk expansion preserves filtered sorted rows and resized heights', async 
   }
   await toggle(false);
   await expect(mainDataRows(page)).toHaveCount(2);
-  await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toContainText(['North', 'South']);
+  await expect(
+    page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+  ).toContainText(['North', 'South']);
   await toggle(true);
   await expectVisibleColumnValues(page, 0, ['Alice', 'Cara']);
   expect(await rowHeightByText(page, 'Alice')).toBeCloseTo(before, 0);
@@ -92,7 +114,11 @@ test('bulk expansion preserves filtered sorted rows and resized heights', async 
   await expect(mainDataRows(page)).toHaveCount(1);
   await toggle(true);
   await expectVisibleColumnValues(page, 0, ['Eve']);
-  await page.locator(`${SELECTORS.mainViewport} .groupingRow ${SELECTORS.groupExpandButton}`).click();
+  await page
+    .locator(
+      `${SELECTORS.mainViewport} .groupingRow ${SELECTORS.groupExpandButton}`,
+    )
+    .click();
   await expect(mainDataRows(page)).toHaveCount(1);
 });
 
@@ -103,7 +129,7 @@ async function enableRowResize(page: E2EPage) {
     grid.resizeRow = true;
   });
   await page.evaluate(async () => {
-    await new Promise<void>(resolve =>
+    await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
   });
@@ -360,11 +386,13 @@ test.describe('row grouping', () => {
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
       if (!grid) throw new Error('Grid was not found');
-      (globalThis as typeof globalThis & { __groupCancelCount?: number })
-        .__groupCancelCount = 0;
+      (
+        globalThis as typeof globalThis & { __groupCancelCount?: number }
+      ).__groupCancelCount = 0;
       grid.addEventListener('rowresizecancel', () => {
-        (globalThis as typeof globalThis & { __groupCancelCount?: number })
-          .__groupCancelCount! += 1;
+        (
+          globalThis as typeof globalThis & { __groupCancelCount?: number }
+        ).__groupCancelCount! += 1;
       });
     });
 
@@ -388,7 +416,9 @@ test.describe('row grouping', () => {
     expect(await rowHeightByText(page, 'Alice')).toBeCloseTo(36, 0);
   });
 
-  test('remaps resized rows when grouped source is replaced', async ({ page }) => {
+  test('remaps resized rows when grouped source is replaced', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: buildColumns([{ prop: 'name', name: 'Name' }]),
       source: [
@@ -596,22 +626,32 @@ test.describe('row grouping', () => {
       rowHeaders: true,
     });
 
-    const mainGroupRows = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
+    const mainGroupRows = page.locator(
+      `${SELECTORS.mainViewport} .groupingRow`,
+    );
     const northGroupToggle = mainGroupRows
       .filter({ hasText: 'North' })
       .locator(SELECTORS.groupExpandButton);
 
     await expect(mainGroupRows).toContainText(['North', 'South']);
     await expect(mainGroupRows).toHaveCount(2);
-    await expect(mainGroupRows.filter({ hasText: 'North' })).toHaveAttribute('expanded', /^(|true)$/);
+    await expect(mainGroupRows.filter({ hasText: 'North' })).toHaveAttribute(
+      'expanded',
+      /^(|true)$/,
+    );
     await expectVisibleColumnValues(page, 1, ['Alice', 'Ben', 'Cara', 'Dan']);
 
     await northGroupToggle.click();
-    await expect(mainGroupRows.filter({ hasText: 'North' })).not.toHaveAttribute('expanded', /^(|true)$/);
+    await expect(
+      mainGroupRows.filter({ hasText: 'North' }),
+    ).not.toHaveAttribute('expanded', /^(|true)$/);
     await expectVisibleColumnValues(page, 1, ['Cara', 'Dan']);
 
     await northGroupToggle.click();
-    await expect(mainGroupRows.filter({ hasText: 'North' })).toHaveAttribute('expanded', /^(|true)$/);
+    await expect(mainGroupRows.filter({ hasText: 'North' })).toHaveAttribute(
+      'expanded',
+      /^(|true)$/,
+    );
     await expectVisibleColumnValues(page, 1, ['Alice', 'Ben', 'Cara', 'Dan']);
   });
 
@@ -636,7 +676,7 @@ test.describe('row grouping', () => {
     );
     await expect(mainGroupRows).toHaveCount(2);
     expect(
-      (await mainGroupRows.allTextContents()).map(label => label.trim()),
+      (await mainGroupRows.allTextContents()).map((label) => label.trim()),
     ).toEqual(['false', '(empty)']);
   });
 
@@ -683,7 +723,9 @@ test.describe('row grouping', () => {
     });
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -701,16 +743,21 @@ test.describe('row grouping', () => {
     });
     await page.waitForChanges();
 
-    const mainGroupRows = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
-    await expect(mainGroupRows.getByTestId('legacy-group-label')).toHaveCount(2);
-    await expect(mainGroupRows.getByTestId('legacy-group-label')).toContainText([
-      'legacy:North',
-      'legacy:South',
-    ]);
+    const mainGroupRows = page.locator(
+      `${SELECTORS.mainViewport} .groupingRow`,
+    );
+    await expect(mainGroupRows.getByTestId('legacy-group-label')).toHaveCount(
+      2,
+    );
+    await expect(mainGroupRows.getByTestId('legacy-group-label')).toContainText(
+      ['legacy:North', 'legacy:South'],
+    );
     await expect(mainGroupRows.locator('.groupingCell')).toHaveCount(0);
   });
 
-  test('renders the configured value for missing nested group keys', async ({ page }) => {
+  test('renders the configured value for missing nested group keys', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: buildColumns([
         { prop: 'a', name: 'A' },
@@ -725,7 +772,9 @@ test.describe('row grouping', () => {
     });
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -758,11 +807,13 @@ test.describe('row grouping', () => {
       'key2: c',
     ]);
     expect(
-      (await labels.allTextContents()).some(label => label.includes('null')),
+      (await labels.allTextContents()).some((label) => label.includes('null')),
     ).toBe(false);
   });
 
-  test('renders custom group cells from the horizontal virtual viewport', async ({ page }) => {
+  test('renders custom group cells from the horizontal virtual viewport', async ({
+    page,
+  }) => {
     const metricColumns = Array.from({ length: 40 }, (_, index) => ({
       prop: `metric${index}`,
       name: `Metric ${index}`,
@@ -787,7 +838,9 @@ test.describe('row grouping', () => {
     });
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -829,7 +882,9 @@ test.describe('row grouping', () => {
     await page.waitForChanges();
 
     await page.evaluate(async () => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -847,11 +902,17 @@ test.describe('row grouping', () => {
     });
     await page.waitForChanges();
 
-    const mainGroupRows = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
+    const mainGroupRows = page.locator(
+      `${SELECTORS.mainViewport} .groupingRow`,
+    );
     const groupCells = mainGroupRows.locator('.groupingCell');
 
-    await expect(mainGroupRows.getByTestId('unused-legacy-group-label')).toHaveCount(0);
-    await expect(mainGroupRows.getByTestId('virtual-group-toggle-North')).toHaveCount(1);
+    await expect(
+      mainGroupRows.getByTestId('unused-legacy-group-label'),
+    ).toHaveCount(0);
+    await expect(
+      mainGroupRows.getByTestId('virtual-group-toggle-North'),
+    ).toHaveCount(1);
     await expect(
       mainGroupRows
         .filter({ hasText: 'group:North' })
@@ -886,16 +947,20 @@ test.describe('row grouping', () => {
 
     await mainGroupRows.getByTestId('virtual-group-toggle-North').click();
     await expect(
-      page.locator(`${SELECTORS.mainViewport} ${SELECTORS.renderedRows}:not(.groupingRow)`),
+      page.locator(
+        `${SELECTORS.mainViewport} ${SELECTORS.renderedRows}:not(.groupingRow)`,
+      ),
     ).toHaveCount(2);
 
-    const initialColumnIndexes = await groupCells.evaluateAll(cells =>
-      [...new Set(cells.map(cell => Number(cell.getAttribute('data-rgCol'))))],
-    );
+    const initialColumnIndexes = await groupCells.evaluateAll((cells) => [
+      ...new Set(cells.map((cell) => Number(cell.getAttribute('data-rgCol')))),
+    ]);
     expect(initialColumnIndexes).toContain(0);
 
     await page.evaluate(async () => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -906,16 +971,23 @@ test.describe('row grouping', () => {
     await expect
       .poll(() =>
         groupCells
-          .evaluateAll(cells =>
-            [...new Set(cells.map(cell => Number(cell.getAttribute('data-rgCol'))))],
-          )
-          .then(indexes => indexes.length > 0 && indexes.every(index => index > 10)),
+          .evaluateAll((cells) => [
+            ...new Set(
+              cells.map((cell) => Number(cell.getAttribute('data-rgCol'))),
+            ),
+          ])
+          .then(
+            (indexes) =>
+              indexes.length > 0 && indexes.every((index) => index > 10),
+          ),
       )
       .toBe(true);
     expect(await groupCells.count()).toBeLessThan(20);
   });
 
-  test('filters collapsed grouped rows and keeps only matching branches visible', async ({ page }) => {
+  test('filters collapsed grouped rows and keeps only matching branches visible', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon', team: 'North' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto', team: 'North' },
@@ -926,7 +998,12 @@ test.describe('row grouping', () => {
     const columns = buildColumns([
       { prop: 'id', name: 'ID' },
       { prop: 'name', name: 'Name' },
-      { prop: 'role', name: 'Role', filter: true, ...withHeaderTestId('group-filter-role') },
+      {
+        prop: 'role',
+        name: 'Role',
+        filter: true,
+        ...withHeaderTestId('group-filter-role'),
+      },
       { prop: 'city', name: 'City' },
     ]);
 
@@ -950,13 +1027,17 @@ test.describe('row grouping', () => {
     await filterPanel.getByRole('combobox').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('Manager');
 
-    const mainGroupRows = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
+    const mainGroupRows = page.locator(
+      `${SELECTORS.mainViewport} .groupingRow`,
+    );
     await expect(mainGroupRows).toHaveCount(1);
     await expect(mainGroupRows).toContainText(['South']);
     await expect(mainDataRows(page)).toHaveCount(1);
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -970,7 +1051,9 @@ test.describe('row grouping', () => {
     await expect(mainDataRows(page)).toHaveCount(2);
   });
 
-  test('keeps matching groups collapsed when filtered source is replaced', async ({ page }) => {
+  test('keeps matching groups collapsed when filtered source is replaced', async ({
+    page,
+  }) => {
     const columns = buildColumns([
       { prop: 'id', name: 'ID' },
       { prop: 'name', name: 'Name' },
@@ -995,13 +1078,17 @@ test.describe('row grouping', () => {
       rowHeaders: true,
     });
 
-    const mainGroupRows = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
+    const mainGroupRows = page.locator(
+      `${SELECTORS.mainViewport} .groupingRow`,
+    );
     await expect(mainGroupRows).toHaveCount(1);
     await expect(mainGroupRows).toContainText(['South']);
     await expect(mainDataRows(page)).toHaveCount(1);
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -1102,7 +1189,12 @@ test.describe('row grouping', () => {
     const columns = buildColumns([
       { prop: 'id', name: 'ID' },
       { prop: 'name', name: 'Name' },
-      { prop: 'role', name: 'Role', filter: true, ...withHeaderTestId('clear-grouping-filter-role') },
+      {
+        prop: 'role',
+        name: 'Role',
+        filter: true,
+        ...withHeaderTestId('clear-grouping-filter-role'),
+      },
       { prop: 'city', name: 'City' },
     ]);
 
@@ -1127,7 +1219,9 @@ test.describe('row grouping', () => {
     await expectVisibleColumnValues(page, 1, ['Cara']);
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -1135,12 +1229,16 @@ test.describe('row grouping', () => {
     });
     await page.waitForChanges();
 
-    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toHaveCount(0);
+    await expect(
+      page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+    ).toHaveCount(0);
     await expectVisibleColumnValues(page, 1, ['Cara']);
     await expect(mainDataRows(page)).toHaveCount(1);
   });
 
-  test('recalculates filtered group rows against freshly updated source', async ({ page }) => {
+  test('recalculates filtered group rows against freshly updated source', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon', team: 'North' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto', team: 'North' },
@@ -1151,7 +1249,12 @@ test.describe('row grouping', () => {
     const columns = buildColumns([
       { prop: 'id', name: 'ID' },
       { prop: 'name', name: 'Name' },
-      { prop: 'role', name: 'Role', filter: true, ...withHeaderTestId('source-update-filter-role') },
+      {
+        prop: 'role',
+        name: 'Role',
+        filter: true,
+        ...withHeaderTestId('source-update-filter-role'),
+      },
       { prop: 'city', name: 'City' },
     ]);
 
@@ -1173,14 +1276,18 @@ test.describe('row grouping', () => {
     await filterPanel.getByRole('combobox').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('Manager');
 
-    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toContainText(['South']);
+    await expect(
+      page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+    ).toContainText(['South']);
     await expectVisibleColumnValues(page, 1, ['Cara']);
 
     await filterPanel.getByRole('button', { name: 'ok' }).click();
     await expect(filterPanel).not.toBeVisible();
 
     await page.evaluate(() => {
-      const grid = document.querySelector('revo-grid') as HTMLRevoGridElement | null;
+      const grid = document.querySelector(
+        'revo-grid',
+      ) as HTMLRevoGridElement | null;
       if (!grid) {
         throw new Error('Grid was not found');
       }
@@ -1191,8 +1298,12 @@ test.describe('row grouping', () => {
     });
     await page.waitForChanges();
 
-    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toContainText(['West']);
-    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).not.toContainText(['South']);
+    await expect(
+      page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+    ).toContainText(['West']);
+    await expect(
+      page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+    ).not.toContainText(['South']);
     await expectVisibleColumnValues(page, 1, ['Eve']);
     await expect(mainDataRows(page)).toHaveCount(2);
   });
@@ -1327,7 +1438,12 @@ test.describe('row grouping', () => {
 
     const header = page.getByTestId('clear-grouping-sort-name');
     await header.click();
-    await expectVisibleColumnValues(page, 0, ['Alice', 'Charlie', 'Ben', 'Dan']);
+    await expectVisibleColumnValues(page, 0, [
+      'Alice',
+      'Charlie',
+      'Ben',
+      'Dan',
+    ]);
 
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
@@ -1335,11 +1451,21 @@ test.describe('row grouping', () => {
       grid.grouping = { props: [] };
     });
     await page.waitForChanges();
-    await expectVisibleColumnValues(page, 0, ['Alice', 'Ben', 'Charlie', 'Dan']);
+    await expectVisibleColumnValues(page, 0, [
+      'Alice',
+      'Ben',
+      'Charlie',
+      'Dan',
+    ]);
 
     await header.click();
     await header.click();
-    await expectVisibleColumnValues(page, 0, ['Charlie', 'Alice', 'Dan', 'Ben']);
+    await expectVisibleColumnValues(page, 0, [
+      'Charlie',
+      'Alice',
+      'Dan',
+      'Ben',
+    ]);
   });
 
   test('preserves grouped multi-column sort priority when grouping is rebuilt', async ({
@@ -1470,7 +1596,13 @@ test.describe('row grouping', () => {
     });
 
     const groupRows = page.locator(`${SELECTORS.mainViewport} .groupingRow`);
-    await expectVisibleColumnValues(page, 0, ['Zoe', 'Mia', 'Yuri', 'Amy', 'Ben']);
+    await expectVisibleColumnValues(page, 0, [
+      'Zoe',
+      'Mia',
+      'Yuri',
+      'Amy',
+      'Ben',
+    ]);
     await expect(groupRows).toContainText([
       'Europe',
       'North',
@@ -1501,10 +1633,22 @@ test.describe('row grouping', () => {
       .filter({ hasText: 'North' })
       .locator(SELECTORS.groupExpandButton)
       .click();
-    await expectVisibleColumnValues(page, 0, ['Amy', 'Ben', 'Mia', 'Zoe', 'Yuri']);
+    await expectVisibleColumnValues(page, 0, [
+      'Amy',
+      'Ben',
+      'Mia',
+      'Zoe',
+      'Yuri',
+    ]);
 
     await page.getByTestId('nested-group-sort-name').click();
-    await expectVisibleColumnValues(page, 0, ['Zoe', 'Mia', 'Yuri', 'Ben', 'Amy']);
+    await expectVisibleColumnValues(page, 0, [
+      'Zoe',
+      'Mia',
+      'Yuri',
+      'Ben',
+      'Amy',
+    ]);
     await expect(groupRows).toContainText([
       'Europe',
       'North',
@@ -1515,7 +1659,13 @@ test.describe('row grouping', () => {
     ]);
 
     await page.getByTestId('nested-group-sort-name').click();
-    await expectVisibleColumnValues(page, 0, ['Zoe', 'Mia', 'Yuri', 'Amy', 'Ben']);
+    await expectVisibleColumnValues(page, 0, [
+      'Zoe',
+      'Mia',
+      'Yuri',
+      'Amy',
+      'Ben',
+    ]);
     await expect(groupRows).toContainText([
       'Europe',
       'North',
@@ -1563,20 +1713,18 @@ test.describe('row grouping', () => {
     await page.waitForChanges();
 
     await expectVisibleColumnValues(page, 0, ['Adam', 'Mike', 'Zoe']);
-    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toContainText([
-      'East',
-      'West',
-    ]);
+    await expect(
+      page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+    ).toContainText(['East', 'West']);
 
     await page.getByTestId('replacement-group-sort-name').click();
     await expectVisibleColumnValues(page, 0, ['Zoe', 'Mike', 'Adam']);
 
     await page.getByTestId('replacement-group-sort-name').click();
     await expectVisibleColumnValues(page, 0, ['Zoe', 'Mike', 'Adam']);
-    await expect(page.locator(`${SELECTORS.mainViewport} .groupingRow`)).toContainText([
-      'West',
-      'East',
-    ]);
+    await expect(
+      page.locator(`${SELECTORS.mainViewport} .groupingRow`),
+    ).toContainText(['West', 'East']);
   });
 
   test('does not reopen collapsed groups when sorting', async ({ page }) => {
@@ -1645,7 +1793,9 @@ test.describe('row grouping', () => {
     ]);
   });
 
-  test('allows row reordering inside a group and blocks dragging across groups', async ({ page }) => {
+  test('allows row reordering inside a group and blocks dragging across groups', async ({
+    page,
+  }) => {
     const source = [
       { id: 1, name: 'Alice', role: 'Engineer', city: 'Lisbon', team: 'North' },
       { id: 2, name: 'Ben', role: 'Designer', city: 'Porto', team: 'North' },
@@ -1672,7 +1822,9 @@ test.describe('row grouping', () => {
 
     await expectVisibleColumnValues(page, 1, ['Alice', 'Ben', 'Cara', 'Dan']);
 
-    const benDragHandle = mainDataRows(page).nth(2).locator('[data-rgCol="1"] .revo-draggable');
+    const benDragHandle = mainDataRows(page)
+      .nth(2)
+      .locator('[data-rgCol="1"] .revo-draggable');
     const aliceRow = mainDataRows(page).nth(1);
     const benHandleBox = await benDragHandle.boundingBox();
     const aliceRowBox = await aliceRow.boundingBox();
@@ -1704,7 +1856,9 @@ test.describe('row grouping', () => {
     await page.waitForChanges();
     await expectVisibleColumnValues(page, 1, ['Ben', 'Alice', 'Cara', 'Dan']);
 
-    const aliceDragHandle = mainDataRows(page).nth(2).locator('[data-rgCol="1"] .revo-draggable');
+    const aliceDragHandle = mainDataRows(page)
+      .nth(2)
+      .locator('[data-rgCol="1"] .revo-draggable');
     const caraRow = mainDataRows(page).nth(4);
     const aliceHandleBox = await aliceDragHandle.boundingBox();
     const caraRowBox = await caraRow.boundingBox();
@@ -1727,5 +1881,59 @@ test.describe('row grouping', () => {
     await expect
       .poll(() => visibleColumnValues(page, 1))
       .toEqual(['Ben', 'Alice', 'Cara', 'Dan']);
+  });
+
+  test('blocks dropping a row onto the next group header', async ({ page }) => {
+    await mountGrid(page, {
+      columns: buildColumns([
+        { prop: 'name', name: 'Name', rowDrag: true },
+        { prop: 'role', name: 'Role' },
+      ]),
+      source: [
+        { name: 'Alice', role: 'Engineer', team: 'North' },
+        { name: 'Ben', role: 'Designer', team: 'North' },
+        { name: 'Cara', role: 'Manager', team: 'South' },
+      ],
+      grouping: { props: ['team'], expandedAll: true },
+    });
+
+    const rows = mainDataRows(page);
+    const initialRows = [/North/, /Alice/, /Ben/, /South/, /Cara/];
+    await expect(rows).toHaveText(initialRows);
+
+    await page.evaluate(() => {
+      document
+        .querySelector('revo-grid')!
+        .addEventListener('rowdragendinit', () => {
+          document.body.dataset.rowDragEnded = 'true';
+        });
+    });
+
+    const handleBox = await rows
+      .nth(1)
+      .locator('[data-rgCol="0"] .revo-draggable')
+      .boundingBox();
+    const southHeaderBox = await rows.nth(3).boundingBox();
+    expect(handleBox).not.toBeNull();
+    expect(southHeaderBox).not.toBeNull();
+
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2,
+      handleBox!.y + handleBox!.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      southHeaderBox!.x + southHeaderBox!.width / 2,
+      southHeaderBox!.y + southHeaderBox!.height / 2,
+      { steps: 12 },
+    );
+    await page.mouse.up();
+
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-row-drag-ended',
+      'true',
+    );
+    await page.waitForChanges();
+    await expect(rows).toHaveText(initialRows);
   });
 });

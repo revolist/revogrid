@@ -61,9 +61,7 @@ export const config: Config = {
   namespace: 'revo-grid',
   taskQueue: 'async',
   validatePrimaryPackageOutputTarget: true,
-  plugins: [
-    sass(),
-  ],
+  plugins: [sass()],
   // proxies
   outputTargets: [
     // #region Vue
@@ -180,8 +178,14 @@ export const config: Config = {
       type: 'www',
       copy: [
         { src: 'serve', dest: '.' },
-        { src: '../node_modules/@revolist/ui/browser/revo-ui.js', dest: './revo-ui/revo-ui.js' },
-        { src: '../node_modules/@revolist/ui/styles.css', dest: './revo-ui/styles.css' },
+        {
+          src: '../node_modules/@revolist/ui/browser/revo-ui.js',
+          dest: './revo-ui/revo-ui.js',
+        },
+        {
+          src: '../node_modules/@revolist/ui/styles.css',
+          dest: './revo-ui/styles.css',
+        },
         { src: '**/e2e/*.html' },
         { src: '**/e2e/*.css' },
       ],
@@ -201,7 +205,8 @@ export const config: Config = {
     transformIgnorePatterns: ['/node_modules/(?!(lodash)/)'],
     testRegex: ['/test/.*\\.spec\\.ts$'],
     transform: {
-      '^.+\\.(ts|tsx|jsx|css|mjs|js)$': '<rootDir>/node_modules/@stencil/core/testing/jest-preprocessor.js',
+      '^.+\\.(ts|tsx|jsx|css|mjs|js)$':
+        '<rootDir>/node_modules/@stencil/core/testing/jest-preprocessor.js',
     },
   },
 };

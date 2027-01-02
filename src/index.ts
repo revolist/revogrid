@@ -9,3 +9,4 @@ export { ImeTextEditor } from './components/editors/ime-text-editor';
 export { TextEditor } from './components/editors/text-editor';
 export * from './components/editors/edit.utils';
 export { h, type FunctionalComponent } from '@stencil/core';
+export * from './utils/grid-controls-scope';

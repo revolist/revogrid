@@ -40,7 +40,9 @@ test.describe('layout', () => {
     await expect(dataCell(page, 0, 0)).toHaveText('Northstar Labs');
   });
 
-  test('contains horizontal overscroll within the grid viewport', async ({ page }) => {
+  test('contains horizontal overscroll within the grid viewport', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: buildColumns(
         Array.from({ length: 10 }, (_, index) => ({
@@ -48,7 +50,10 @@ test.describe('layout', () => {
           size: 120,
         })),
       ),
-      source: buildRows(2, Array.from({ length: 10 }, (_, index) => `col${index}`)),
+      source: buildRows(
+        2,
+        Array.from({ length: 10 }, (_, index) => `col${index}`),
+      ),
       width: 420,
       height: 240,
       colSize: 120,
@@ -56,7 +61,7 @@ test.describe('layout', () => {
 
     const overscrollBehaviorX = await page
       .locator(SELECTORS.mainViewport)
-      .evaluate(element => getComputedStyle(element).overscrollBehaviorX);
+      .evaluate((element) => getComputedStyle(element).overscrollBehaviorX);
 
     expect(overscrollBehaviorX).toBe('contain');
   });
@@ -87,10 +92,16 @@ test.describe('layout', () => {
     await expect(page.locator(SELECTORS.grid)).toHaveAttribute('dir', 'rtl');
   });
 
-  test('does not render inactive header sort or resize affordances', async ({ page }) => {
+  test('does not render inactive header sort or resize affordances', async ({
+    page,
+  }) => {
     const columns = [
       { prop: 'id', name: 'ID', ...withHeaderTestId('inactive-header-id') },
-      { prop: 'name', name: 'Name', ...withHeaderTestId('inactive-header-name') },
+      {
+        prop: 'name',
+        name: 'Name',
+        ...withHeaderTestId('inactive-header-name'),
+      },
       {
         prop: 'role',
         name: 'Role',
@@ -175,7 +186,7 @@ test.describe('layout', () => {
         const assertSeparated = async () => {
           await expect
             .poll(() =>
-              header.evaluate(element => {
+              header.evaluate((element) => {
                 const label = element
                   .querySelector('.header-content')!
                   .getBoundingClientRect();
@@ -229,7 +240,7 @@ test.describe('layout', () => {
       });
 
       const header = page.getByTestId(`sorted-header-${theme}`);
-      const boxes = await header.evaluate(element => {
+      const boxes = await header.evaluate((element) => {
         const content = element.querySelector('.header-content');
         const controls = element.querySelector('.header-controls');
         if (!content || !controls) {
@@ -276,10 +287,17 @@ test.describe('layout', () => {
     });
   }
 
-  test('resizes a column and keeps header and cell widths aligned', async ({ page }) => {
+  test('resizes a column and keeps header and cell widths aligned', async ({
+    page,
+  }) => {
     const columns = [
       { prop: 'id', name: 'ID' },
-      { prop: 'name', name: 'Name', size: 120, ...withHeaderTestId('resize-name') },
+      {
+        prop: 'name',
+        name: 'Name',
+        size: 120,
+        ...withHeaderTestId('resize-name'),
+      },
       { prop: 'role', name: 'Role' },
     ];
 
@@ -317,10 +335,14 @@ test.describe('layout', () => {
     const afterCellBox = await dataCell(page, 0, 1).boundingBox();
 
     expect(afterHeaderBox!.width).toBeGreaterThan(beforeHeaderBox!.width + 20);
-    expect(Math.abs(afterHeaderBox!.width - afterCellBox!.width)).toBeLessThan(2);
+    expect(Math.abs(afterHeaderBox!.width - afterCellBox!.width)).toBeLessThan(
+      2,
+    );
   });
 
-  test('supports theme switching and rtl layout without breaking focus rendering', async ({ page }) => {
+  test('supports theme switching and rtl layout without breaking focus rendering', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: basicColumns(['id', 'name', 'role']),
       source: SAMPLE_ROWS.pair,
@@ -329,7 +351,10 @@ test.describe('layout', () => {
       range: true,
     });
 
-    await expect(page.locator(SELECTORS.grid)).toHaveAttribute('theme', 'compact');
+    await expect(page.locator(SELECTORS.grid)).toHaveAttribute(
+      'theme',
+      'compact',
+    );
     await expect(page.locator(SELECTORS.grid)).toHaveAttribute('dir', 'rtl');
 
     await setCellsFocus(page, { x: 1, y: 1 });

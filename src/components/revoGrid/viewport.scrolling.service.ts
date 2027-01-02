@@ -9,12 +9,16 @@ import {
 
 export default class GridScrollingService {
   private elements: ElementsScroll = {};
-  constructor(private readonly setViewport: (e: ViewPortScrollEvent<MultiDimensionType>) => void) {}
+  constructor(
+    private readonly setViewport: (
+      e: ViewPortScrollEvent<MultiDimensionType>,
+    ) => void,
+  ) {}
 
-  async proxyScroll(e: ViewPortScrollEvent, key?: DimensionColPin | string, skipEvent?: boolean) {
+  async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
     let newEventPromise: Promise<ViewPortScrollEvent | undefined> | undefined;
     let event = e;
-    for (const elKey in (skipEvent ? {} : this.elements)) {
+    for (const elKey in skipEvent ? {} : this.elements) {
       // skip
       if (e.dimension === 'rgCol' && elKey === 'headerRow') {
         continue;
@@ -40,7 +44,11 @@ export default class GridScrollingService {
     );
   }
 
-  private changePinnedScroll(elKey: string, e: ViewPortScrollEvent, key: DimensionColPin) {
+  private changePinnedScroll(
+    elKey: string,
+    e: ViewPortScrollEvent,
+    key: DimensionColPin,
+  ) {
     if (elKey === key || !e.delta) {
       return;
     }
@@ -66,10 +74,7 @@ export default class GridScrollingService {
   /**
    * Silent scroll update for mobile devices when we have negative scroll top
    */
-  async scrollSilentService(
-    e: ViewPortScrollEvent,
-    key?: DimensionColPin | string,
-  ) {
+  async scrollSilentService(e: ViewPortScrollEvent, key?: string) {
     for (const elKey in this.elements) {
       // skip same element update
       if (elKey === key) {
@@ -88,9 +93,7 @@ export default class GridScrollingService {
     }
   }
 
-  private isPinnedColumn(
-    key?: DimensionColPin | string,
-  ): key is DimensionColPin {
+  private isPinnedColumn(key?: string): key is DimensionColPin {
     return !!key && ['colPinStart', 'colPinEnd'].includes(key);
   }
 

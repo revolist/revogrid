@@ -1,7 +1,7 @@
 import { RowDefinition, DimensionRows } from '@type';
 
 type Result = Partial<{
-  [T in DimensionRows]: { sizes?: Record<number, number>; };
+  [T in DimensionRows]: { sizes?: Record<number, number> };
 }>;
 type RemoveResult = Partial<{
   [T in DimensionRows]: number[];

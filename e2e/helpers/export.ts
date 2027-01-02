@@ -8,7 +8,8 @@ export async function getExportCsv(page: E2EPage): Promise<string | null> {
     }
     const plugins = await grid.getPlugins();
     const exportPlugin = plugins.find(
-      (plugin: { exportString?: unknown }) => typeof plugin.exportString === 'function',
+      (plugin: { exportString?: unknown }) =>
+        typeof plugin.exportString === 'function',
     );
     if (!exportPlugin) {
       return null;

@@ -23,7 +23,11 @@ export default createConfig({
   // On CI: annotations, an HTML report, and machine-readable results.
   // Locally: default list output.
   reporter: process.env.CI
-    ? [['github'], ['html', { open: 'never' }], ['json', { outputFile: 'playwright-results.json' }]]
+    ? [
+        ['github'],
+        ['html', { open: 'never' }],
+        ['json', { outputFile: 'playwright-results.json' }],
+      ]
     : [['list']],
   webServer: {
     command: 'stencil build --dev --watch --serve --no-open',

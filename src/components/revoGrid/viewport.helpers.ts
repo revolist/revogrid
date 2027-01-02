@@ -34,7 +34,8 @@ export function getLastCell(
   rowType: MultiDimensionType,
 ): Cell {
   // Get the last visible column count from the viewport column data.
-  const lastVisibleColumnCount = data.viewports[data.colType].store.get('realCount');
+  const lastVisibleColumnCount =
+    data.viewports[data.colType].store.get('realCount');
 
   // Get the last visible row count for the given row type from the viewport column data.
   const lastVisibleRowCount = data.viewports[rowType].store.get('realCount');

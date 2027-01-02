@@ -23,9 +23,9 @@ export function generateActions(seed: number): Action[] {
   let state = seed >>> 0;
   const choose = (count: number) => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return Math.floor(state / 2 ** 32 * count);
+    return Math.floor((state / 2 ** 32) * count);
   };
-  const order = () => choose(2) ? 'asc' as const : 'desc' as const;
+  const order = () => (choose(2) ? ('asc' as const) : ('desc' as const));
   const value = () => `edit-${choose(100000)}`;
   const blocks: Action[][] = [
     [

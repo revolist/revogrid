@@ -18,7 +18,9 @@ import {
 } from './helpers';
 
 test.describe('virtualization', () => {
-  test('contains horizontal trackpad gestures after focus leaves the grid', async ({ page }) => {
+  test('contains horizontal trackpad gestures after focus leaves the grid', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: [
         { prop: 'id', size: 100, pin: 'colPinStart' },
@@ -43,37 +45,76 @@ test.describe('virtualization', () => {
     await expect.soft(body).toHaveCSS('overscroll-behavior-x', 'contain');
 
     // The first event in a macOS gesture must be claimed even at a boundary.
-    const wheelIsCancelled = (selector: string, deltaX: number) => page.locator(selector).evaluate((el, deltaX) => {
-      const event = new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true });
-      el.dispatchEvent(event);
-      return event.defaultPrevented;
-    }, deltaX);
-    expect.soft(await wheelIsCancelled(`${SELECTORS.mainViewport} .header-wrapper`, -80)).toBe(true);
+    const wheelIsCancelled = (selector: string, deltaX: number) =>
+      page.locator(selector).evaluate((el, deltaX) => {
+        const event = new WheelEvent('wheel', {
+          deltaX,
+          bubbles: true,
+          cancelable: true,
+        });
+        el.dispatchEvent(event);
+        return event.defaultPrevented;
+      }, deltaX);
+    expect
+      .soft(
+        await wheelIsCancelled(
+          `${SELECTORS.mainViewport} .header-wrapper`,
+          -80,
+        ),
+      )
+      .toBe(true);
 
     await body.hover();
     await page.mouse.wheel(120, 0);
-    await expect.poll(() => viewport.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    await expect
+      .poll(() => viewport.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
     await expect(page.locator('#outside-focus')).toBeFocused();
 
     // Pinned panes have no local x range, but forward their gesture to the main pane.
-    const beforePinned = await viewport.evaluate(el => el.scrollLeft);
-    expect.soft(await wheelIsCancelled(`${SELECTORS.pinnedStartViewport} .header-wrapper`, 80)).toBe(true);
-    await expect.poll(() => viewport.evaluate(el => el.scrollLeft)).toBeGreaterThan(beforePinned);
+    const beforePinned = await viewport.evaluate((el) => el.scrollLeft);
+    expect
+      .soft(
+        await wheelIsCancelled(
+          `${SELECTORS.pinnedStartViewport} .header-wrapper`,
+          80,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() => viewport.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(beforePinned);
 
-    await viewport.evaluate(el => { el.scrollLeft = el.scrollWidth; });
-    await expect.poll(() => viewport.evaluate(el => el.scrollLeft + el.clientWidth >= el.scrollWidth)).toBe(true);
-    expect(await wheelIsCancelled(`${SELECTORS.mainViewport} .header-wrapper`, 80)).toBe(true);
+    await viewport.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    await expect
+      .poll(() =>
+        viewport.evaluate(
+          (el) => el.scrollLeft + el.clientWidth >= el.scrollWidth,
+        ),
+      )
+      .toBe(true);
+    expect(
+      await wheelIsCancelled(`${SELECTORS.mainViewport} .header-wrapper`, 80),
+    ).toBe(true);
 
     // Vertical gestures at the top still belong to the surrounding page.
-    const verticalCancelled = await body.evaluate(el => {
-      const event = new WheelEvent('wheel', { deltaY: -80, bubbles: true, cancelable: true });
+    const verticalCancelled = await body.evaluate((el) => {
+      const event = new WheelEvent('wheel', {
+        deltaY: -80,
+        bubbles: true,
+        cancelable: true,
+      });
       el.dispatchEvent(event);
       return event.defaultPrevented;
     });
     expect(verticalCancelled).toBe(false);
   });
 
-  test('uses Shift + wheel to scroll horizontally without scrolling rows', async ({ page }) => {
+  test('uses Shift + wheel to scroll horizontally without scrolling rows', async ({
+    page,
+  }) => {
     const source = buildRows(40, ['id', 'name', 'role', 'city']);
 
     await mountGrid(page, {
@@ -90,18 +131,24 @@ test.describe('virtualization', () => {
     });
 
     const viewport = page.locator(SELECTORS.mainViewport);
-    const verticalScroll = page.locator(`${SELECTORS.mainViewport} .vertical-inner`);
+    const verticalScroll = page.locator(
+      `${SELECTORS.mainViewport} .vertical-inner`,
+    );
 
     await verticalScroll.dispatchEvent('wheel', {
       deltaY: 120,
       shiftKey: true,
     });
 
-    await expect.poll(() => viewport.evaluate((el: HTMLElement) => el.scrollLeft)).toBeGreaterThan(0);
+    await expect
+      .poll(() => viewport.evaluate((el: HTMLElement) => el.scrollLeft))
+      .toBeGreaterThan(0);
     await expect(verticalScroll).toHaveJSProperty('scrollTop', 0);
   });
 
-  test('renders only the visible window and reveals later rows on scroll', async ({ page }) => {
+  test('renders only the visible window and reveals later rows on scroll', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const source = buildRows(200, ['id', 'name', 'role', 'city']);
     const columns = [
@@ -131,7 +178,9 @@ test.describe('virtualization', () => {
     expect(visibleNames.includes('Name 151')).toBe(true);
   });
 
-  test('keeps the last row visible with horizontal overflow after resize', async ({ page }) => {
+  test('keeps the last row visible with horizontal overflow after resize', async ({
+    page,
+  }) => {
     const rowSize = 46;
     const rowCount = 100;
     const lastRow = rowCount - 1;
@@ -160,22 +209,28 @@ test.describe('virtualization', () => {
 
     const assertLastRowInsideViewport = async () => {
       await expect(dataCell(page, lastRow, 0)).toHaveText(`${lastRow}:0`);
-      const boxes = await page.evaluate(({ viewportSelector, cellSelector }) => {
-        const viewport = document.querySelector<HTMLElement>(viewportSelector);
-        const cell = document.querySelector<HTMLElement>(cellSelector);
-        if (!viewport || !cell) {
-          throw new Error('Expected viewport and last-row cell to be rendered');
-        }
-        const viewportBox = viewport.getBoundingClientRect();
-        const cellBox = cell.getBoundingClientRect();
-        return {
-          viewportBottom: viewportBox.bottom,
-          cellBottom: cellBox.bottom,
-        };
-      }, {
-        viewportSelector: `${SELECTORS.mainViewport} .vertical-inner`,
-        cellSelector: `${SELECTORS.mainViewport} revogr-data[type="rgRow"] [data-rgrow="${lastRow}"] [data-rgcol="0"]`,
-      });
+      const boxes = await page.evaluate(
+        ({ viewportSelector, cellSelector }) => {
+          const viewport =
+            document.querySelector<HTMLElement>(viewportSelector);
+          const cell = document.querySelector<HTMLElement>(cellSelector);
+          if (!viewport || !cell) {
+            throw new Error(
+              'Expected viewport and last-row cell to be rendered',
+            );
+          }
+          const viewportBox = viewport.getBoundingClientRect();
+          const cellBox = cell.getBoundingClientRect();
+          return {
+            viewportBottom: viewportBox.bottom,
+            cellBottom: cellBox.bottom,
+          };
+        },
+        {
+          viewportSelector: `${SELECTORS.mainViewport} .vertical-inner`,
+          cellSelector: `${SELECTORS.mainViewport} revogr-data[type="rgRow"] [data-rgrow="${lastRow}"] [data-rgcol="0"]`,
+        },
+      );
       expect(boxes.cellBottom).toBeLessThanOrEqual(boxes.viewportBottom + 1);
     };
 
@@ -183,7 +238,8 @@ test.describe('virtualization', () => {
     await assertLastRowInsideViewport();
 
     await page.evaluate(() => {
-      const holder = document.querySelector<HTMLElement>('revo-grid')?.parentElement;
+      const holder =
+        document.querySelector<HTMLElement>('revo-grid')?.parentElement;
       if (!holder) {
         throw new Error('Grid holder was not found');
       }
@@ -196,7 +252,9 @@ test.describe('virtualization', () => {
     await assertLastRowInsideViewport();
   });
 
-  test('scrolls to rows beyond browser-native scroll height limits', async ({ page }) => {
+  test('scrolls to rows beyond browser-native scroll height limits', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const rowCount = 1_200_000;
     const targetRow = 1_100_000;
@@ -207,19 +265,27 @@ test.describe('virtualization', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ rowCount, rowSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      grid.columns = [{ prop: 'id', name: 'ID', size: 120 }];
-      grid.source = Array.from({ length: rowCount }, (_, index) => ({ id: index + 1 }));
-      grid.rowSize = rowSize;
-    }, { rowCount, rowSize });
+    await page.evaluate(
+      ({ rowCount, rowSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        grid.columns = [{ prop: 'id', name: 'ID', size: 120 }];
+        grid.source = Array.from({ length: rowCount }, (_, index) => ({
+          id: index + 1,
+        }));
+        grid.rowSize = rowSize;
+      },
+      { rowCount, rowSize },
+    );
     await page.waitForChanges();
     await expect.poll(() => mainDataRows(page).count()).toBeGreaterThan(0);
 
-    const logicalContentSize = await callGridMethod<{ y: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ y: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollHeight = await page
       .locator(`${SELECTORS.mainViewport} .vertical-inner`)
       .evaluate((el: HTMLElement) => el.scrollHeight);
@@ -242,7 +308,9 @@ test.describe('virtualization', () => {
     expect(Math.abs(cellBox!.y - focusBox!.y)).toBeLessThan(2);
   });
 
-  test('keeps the final compressed-scroll row inside the viewport', async ({ page }) => {
+  test('keeps the final compressed-scroll row inside the viewport', async ({
+    page,
+  }) => {
     const rowSize = 46;
     const lastRowSize = 80;
     const rowCount = 1_000_000;
@@ -254,31 +322,39 @@ test.describe('virtualization', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ lastRowSize, rowCount, rowSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      grid.columns = [
-        { prop: 'c0', name: 'A', size: 170 },
-        { prop: 'c1', name: 'B', size: 170 },
-      ];
-      grid.source = Array.from({ length: rowCount }, (_, rowIndex) => ({
-        c0: `${rowIndex}:0`,
-        c1: `${rowIndex}:1`,
-      }));
-      grid.rowHeaders = true;
-      grid.rowDefinitions = [{
-        type: 'rgRow',
-        index: rowCount - 1,
-        size: lastRowSize,
-      }];
-      grid.rowSize = rowSize;
-    }, { lastRowSize, rowCount, rowSize });
+    await page.evaluate(
+      ({ lastRowSize, rowCount, rowSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        grid.columns = [
+          { prop: 'c0', name: 'A', size: 170 },
+          { prop: 'c1', name: 'B', size: 170 },
+        ];
+        grid.source = Array.from({ length: rowCount }, (_, rowIndex) => ({
+          c0: `${rowIndex}:0`,
+          c1: `${rowIndex}:1`,
+        }));
+        grid.rowHeaders = true;
+        grid.rowDefinitions = [
+          {
+            type: 'rgRow',
+            index: rowCount - 1,
+            size: lastRowSize,
+          },
+        ];
+        grid.rowSize = rowSize;
+      },
+      { lastRowSize, rowCount, rowSize },
+    );
     await page.waitForChanges();
     await expect.poll(() => mainDataRows(page).count()).toBeGreaterThan(0);
 
-    const logicalContentSize = await callGridMethod<{ y: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ y: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollHeight = await page
       .locator(`${SELECTORS.mainViewport} .vertical-inner`)
       .evaluate((el: HTMLElement) => el.scrollHeight);
@@ -288,43 +364,56 @@ test.describe('virtualization', () => {
     await page.waitForChanges();
     await expect(dataCell(page, lastRow, 0)).toHaveText(`${lastRow}:0`);
 
-    const boxes = await page.evaluate(({ viewportSelector, cellSelector }) => {
-      const viewport = document.querySelector<HTMLElement>(viewportSelector);
-      const cell = document.querySelector<HTMLElement>(cellSelector);
-      if (!viewport || !cell) {
-        throw new Error('Expected viewport and final-row cell to be rendered');
-      }
-      const viewportBox = viewport.getBoundingClientRect();
-      const cellBox = cell.getBoundingClientRect();
-      return {
-        viewportBottom: viewportBox.bottom,
-        cellBottom: cellBox.bottom,
-      };
-    }, {
-      viewportSelector: `${SELECTORS.mainViewport} .vertical-inner`,
-      cellSelector: `${SELECTORS.mainViewport} revogr-data[type="rgRow"] [data-rgrow="${lastRow}"] [data-rgcol="0"]`,
-    });
+    const boxes = await page.evaluate(
+      ({ viewportSelector, cellSelector }) => {
+        const viewport = document.querySelector<HTMLElement>(viewportSelector);
+        const cell = document.querySelector<HTMLElement>(cellSelector);
+        if (!viewport || !cell) {
+          throw new Error(
+            'Expected viewport and final-row cell to be rendered',
+          );
+        }
+        const viewportBox = viewport.getBoundingClientRect();
+        const cellBox = cell.getBoundingClientRect();
+        return {
+          viewportBottom: viewportBox.bottom,
+          cellBottom: cellBox.bottom,
+        };
+      },
+      {
+        viewportSelector: `${SELECTORS.mainViewport} .vertical-inner`,
+        cellSelector: `${SELECTORS.mainViewport} revogr-data[type="rgRow"] [data-rgrow="${lastRow}"] [data-rgcol="0"]`,
+      },
+    );
     expect(boxes.cellBottom).toBeLessThanOrEqual(boxes.viewportBottom + 1);
     const lastRowBox = await page
-      .locator(`${SELECTORS.mainViewport} revogr-data[type="rgRow"] .rgRow[data-rgrow="${lastRow}"]`)
+      .locator(
+        `${SELECTORS.mainViewport} revogr-data[type="rgRow"] .rgRow[data-rgrow="${lastRow}"]`,
+      )
       .boundingBox();
     expect(lastRowBox).not.toBeNull();
     expect(lastRowBox!.height).toBe(lastRowSize);
 
     await setCellsFocus(page, { x: 0, y: lastRow });
-    await expect.poll(() => getFocused(page)).toMatchObject({
-      cell: { x: 0, y: lastRow },
-    });
+    await expect
+      .poll(() => getFocused(page))
+      .toMatchObject({
+        cell: { x: 0, y: lastRow },
+      });
     const cellBox = await dataCell(page, lastRow, 0).boundingBox();
     const focusBox = await page.locator(SELECTORS.focusedCell).boundingBox();
     expect(cellBox).not.toBeNull();
     expect(focusBox).not.toBeNull();
     expect(Math.abs(cellBox!.x - focusBox!.x)).toBeLessThanOrEqual(2);
     expect(Math.abs(cellBox!.y - focusBox!.y)).toBeLessThanOrEqual(2);
-    expect(focusBox!.y + focusBox!.height).toBeLessThanOrEqual(boxes.viewportBottom + 1);
+    expect(focusBox!.y + focusBox!.height).toBeLessThanOrEqual(
+      boxes.viewportBottom + 1,
+    );
   });
 
-  test('keeps the final compressed-scroll column inside the viewport', async ({ page }) => {
+  test('keeps the final compressed-scroll column inside the viewport', async ({
+    page,
+  }) => {
     const colSize = 300;
     const colCount = 120_000;
     const lastColumn = colCount - 1;
@@ -335,26 +424,36 @@ test.describe('virtualization', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ colCount, colSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      const cellParser = (model: Record<string, string | number>, column: { prop: string }) =>
-        model[column.prop] ?? `Row ${model.row} ${column.prop}`;
-      grid.columns = Array.from({ length: colCount }, (_, index) => ({
-        prop: `c${index}`,
-        name: `C ${index}`,
-        size: colSize,
-        cellParser,
-      }));
-      grid.source = [{ row: 1, [`c${colCount - 1}`]: `Row 1 c${colCount - 1}` }];
-      grid.colSize = colSize;
-    }, { colCount, colSize });
+    await page.evaluate(
+      ({ colCount, colSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        const cellParser = (
+          model: Record<string, string | number>,
+          column: { prop: string },
+        ) => model[column.prop] ?? `Row ${model.row} ${column.prop}`;
+        grid.columns = Array.from({ length: colCount }, (_, index) => ({
+          prop: `c${index}`,
+          name: `C ${index}`,
+          size: colSize,
+          cellParser,
+        }));
+        grid.source = [
+          { row: 1, [`c${colCount - 1}`]: `Row 1 c${colCount - 1}` },
+        ];
+        grid.colSize = colSize;
+      },
+      { colCount, colSize },
+    );
     await page.waitForChanges();
     await expect.poll(() => mainDataRows(page).count()).toBeGreaterThan(0);
 
-    const logicalContentSize = await callGridMethod<{ x: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ x: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollWidth = await page
       .locator(SELECTORS.mainViewport)
       .evaluate((el: HTMLElement) => el.scrollWidth);
@@ -362,24 +461,31 @@ test.describe('virtualization', () => {
 
     await callGridMethod(page, 'scrollToColumnIndex', lastColumn);
     await page.waitForChanges();
-    await expect(dataCell(page, 0, lastColumn)).toHaveText(`Row 1 c${lastColumn}`);
+    await expect(dataCell(page, 0, lastColumn)).toHaveText(
+      `Row 1 c${lastColumn}`,
+    );
 
-    const boxes = await page.evaluate(({ viewportSelector, cellSelector }) => {
-      const viewport = document.querySelector<HTMLElement>(viewportSelector);
-      const cell = document.querySelector<HTMLElement>(cellSelector);
-      if (!viewport || !cell) {
-        throw new Error('Expected viewport and final-column cell to be rendered');
-      }
-      const viewportBox = viewport.getBoundingClientRect();
-      const cellBox = cell.getBoundingClientRect();
-      return {
-        viewportRight: viewportBox.right,
-        cellRight: cellBox.right,
-      };
-    }, {
-      viewportSelector: SELECTORS.mainViewport,
-      cellSelector: `${SELECTORS.mainViewport} revogr-data[type="rgRow"] [data-rgrow="0"] [data-rgcol="${lastColumn}"]`,
-    });
+    const boxes = await page.evaluate(
+      ({ viewportSelector, cellSelector }) => {
+        const viewport = document.querySelector<HTMLElement>(viewportSelector);
+        const cell = document.querySelector<HTMLElement>(cellSelector);
+        if (!viewport || !cell) {
+          throw new Error(
+            'Expected viewport and final-column cell to be rendered',
+          );
+        }
+        const viewportBox = viewport.getBoundingClientRect();
+        const cellBox = cell.getBoundingClientRect();
+        return {
+          viewportRight: viewportBox.right,
+          cellRight: cellBox.right,
+        };
+      },
+      {
+        viewportSelector: SELECTORS.mainViewport,
+        cellSelector: `${SELECTORS.mainViewport} revogr-data[type="rgRow"] [data-rgrow="0"] [data-rgcol="${lastColumn}"]`,
+      },
+    );
     expect(boxes.cellRight).toBeLessThanOrEqual(boxes.viewportRight + 1);
 
     const cell = dataCell(page, 0, lastColumn);
@@ -390,17 +496,23 @@ test.describe('virtualization', () => {
       cellBox!.y + cellBox!.height / 2,
     );
     await page.waitForChanges();
-    await expect.poll(() => getFocused(page)).toMatchObject({
-      cell: { x: lastColumn, y: 0 },
-    });
+    await expect
+      .poll(() => getFocused(page))
+      .toMatchObject({
+        cell: { x: lastColumn, y: 0 },
+      });
     const focusBox = await page.locator(SELECTORS.focusedCell).boundingBox();
     expect(focusBox).not.toBeNull();
     expect(Math.abs(cellBox!.x - focusBox!.x)).toBeLessThanOrEqual(2);
     expect(Math.abs(cellBox!.y - focusBox!.y)).toBeLessThanOrEqual(2);
-    expect(focusBox!.x + focusBox!.width).toBeLessThanOrEqual(boxes.viewportRight + 1);
+    expect(focusBox!.x + focusBox!.width).toBeLessThanOrEqual(
+      boxes.viewportRight + 1,
+    );
   });
 
-  test('maps native physical scroll and wheel deltas to logical vertical coordinates', async ({ page }) => {
+  test('maps native physical scroll and wheel deltas to logical vertical coordinates', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const rowCount = 1_200_000;
 
@@ -410,26 +522,34 @@ test.describe('virtualization', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ rowCount, rowSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      (window as any).__viewportScrolls = [];
-      grid.addEventListener('viewportscroll', ((event: CustomEvent) => {
-        (window as any).__viewportScrolls.push({
-          coordinate: event.detail.coordinate,
-          dimension: event.detail.dimension,
-        });
-      }) as EventListener);
-      grid.columns = [{ prop: 'id', name: 'ID', size: 120 }];
-      grid.source = Array.from({ length: rowCount }, (_, index) => ({ id: index + 1 }));
-      grid.rowSize = rowSize;
-    }, { rowCount, rowSize });
+    await page.evaluate(
+      ({ rowCount, rowSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        (window as any).__viewportScrolls = [];
+        grid.addEventListener('viewportscroll', ((event: CustomEvent) => {
+          (window as any).__viewportScrolls.push({
+            coordinate: event.detail.coordinate,
+            dimension: event.detail.dimension,
+          });
+        }) as EventListener);
+        grid.columns = [{ prop: 'id', name: 'ID', size: 120 }];
+        grid.source = Array.from({ length: rowCount }, (_, index) => ({
+          id: index + 1,
+        }));
+        grid.rowSize = rowSize;
+      },
+      { rowCount, rowSize },
+    );
     await page.waitForChanges();
     await expect.poll(() => mainDataRows(page).count()).toBeGreaterThan(0);
 
-    const logicalContentSize = await callGridMethod<{ y: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ y: number }>(
+      page,
+      'getContentSize',
+    );
     const nativeScroll = await page
       .locator(`${SELECTORS.mainViewport} .vertical-inner`)
       .evaluate((el: HTMLElement) => {
@@ -449,30 +569,37 @@ test.describe('virtualization', () => {
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const scrolls = ((window as any).__viewportScrolls || [])
-            .filter((event: { dimension: string }) => event.dimension === 'rgRow');
+          const scrolls = ((window as any).__viewportScrolls || []).filter(
+            (event: { dimension: string }) => event.dimension === 'rgRow',
+          );
           return scrolls.at(-1)?.coordinate ?? -1;
         }),
       )
       .toBeGreaterThan(nativeScroll.coordinate);
 
     const lastLogicalCoordinate = await page.evaluate(() => {
-      const scrolls = ((window as any).__viewportScrolls || [])
-        .filter((event: { dimension: string }) => event.dimension === 'rgRow');
+      const scrolls = ((window as any).__viewportScrolls || []).filter(
+        (event: { dimension: string }) => event.dimension === 'rgRow',
+      );
       return scrolls.at(-1)?.coordinate ?? 0;
     });
     const expectedLogicalCoordinate =
       (nativeScroll.coordinate / nativeScroll.physicalScrollSize) *
       (logicalContentSize.y - nativeScroll.clientSize);
-    expect(Math.abs(lastLogicalCoordinate - expectedLogicalCoordinate)).toBeLessThan(rowSize * 2);
+    expect(
+      Math.abs(lastLogicalCoordinate - expectedLogicalCoordinate),
+    ).toBeLessThan(rowSize * 2);
 
     const expectedRow = Math.floor(lastLogicalCoordinate / rowSize);
-    await expect(dataCell(page, expectedRow, 0)).toHaveText(String(expectedRow + 1));
+    await expect(dataCell(page, expectedRow, 0)).toHaveText(
+      String(expectedRow + 1),
+    );
 
-    const scrollCount = await page.evaluate(() =>
-      ((window as any).__viewportScrolls || [])
-        .filter((event: { dimension: string }) => event.dimension === 'rgRow')
-        .length,
+    const scrollCount = await page.evaluate(
+      () =>
+        ((window as any).__viewportScrolls || []).filter(
+          (event: { dimension: string }) => event.dimension === 'rgRow',
+        ).length,
     );
     await page
       .locator(`${SELECTORS.mainViewport} .vertical-inner`)
@@ -484,23 +611,28 @@ test.describe('virtualization', () => {
 
     await expect
       .poll(() =>
-        page.evaluate(() =>
-          ((window as any).__viewportScrolls || [])
-            .filter((event: { dimension: string }) => event.dimension === 'rgRow')
-            .length,
+        page.evaluate(
+          () =>
+            ((window as any).__viewportScrolls || []).filter(
+              (event: { dimension: string }) => event.dimension === 'rgRow',
+            ).length,
         ),
       )
       .toBeGreaterThan(scrollCount);
     const afterWheelCoordinate = await page.evaluate(() => {
-      const scrolls = ((window as any).__viewportScrolls || [])
-        .filter((event: { dimension: string }) => event.dimension === 'rgRow');
+      const scrolls = ((window as any).__viewportScrolls || []).filter(
+        (event: { dimension: string }) => event.dimension === 'rgRow',
+      );
       return scrolls.at(-1)?.coordinate ?? 0;
     });
-    const actualWheelLogicalDelta = afterWheelCoordinate - lastLogicalCoordinate;
+    const actualWheelLogicalDelta =
+      afterWheelCoordinate - lastLogicalCoordinate;
     expect(Math.abs(actualWheelLogicalDelta - 120)).toBeLessThan(rowSize * 2);
   });
 
-  test('keeps deep-scroll row interactions aligned after scroll-space compression', async ({ page }) => {
+  test('keeps deep-scroll row interactions aligned after scroll-space compression', async ({
+    page,
+  }) => {
     const rowSize = 30;
     const rowCount = 1_200_000;
     const targetRow = 1_100_000;
@@ -511,30 +643,35 @@ test.describe('virtualization', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ rowCount, rowSize }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      grid.columns = [
-        { prop: 'name', name: 'Name', size: 150, rowDrag: true },
-        { prop: 'role', name: 'Role', size: 150 },
-        { prop: 'city', name: 'City', size: 150 },
-      ];
-      grid.source = Array.from({ length: rowCount }, (_, index) => ({
-        name: `Name ${index + 1}`,
-        role: `Role ${index + 1}`,
-        city: `City ${index + 1}`,
-      }));
-      grid.rowSize = rowSize;
-      grid.range = true;
-    }, { rowCount, rowSize });
+    await page.evaluate(
+      ({ rowCount, rowSize }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
+        }
+        grid.columns = [
+          { prop: 'name', name: 'Name', size: 150, rowDrag: true },
+          { prop: 'role', name: 'Role', size: 150 },
+          { prop: 'city', name: 'City', size: 150 },
+        ];
+        grid.source = Array.from({ length: rowCount }, (_, index) => ({
+          name: `Name ${index + 1}`,
+          role: `Role ${index + 1}`,
+          city: `City ${index + 1}`,
+        }));
+        grid.rowSize = rowSize;
+        grid.range = true;
+      },
+      { rowCount, rowSize },
+    );
     await page.waitForChanges();
     await expect.poll(() => mainDataRows(page).count()).toBeGreaterThan(0);
 
     await callGridMethod(page, 'scrollToRow', targetRow);
     await page.waitForChanges();
-    await expect(dataCell(page, targetRow, 0)).toHaveText(`Name ${targetRow + 1}`);
+    await expect(dataCell(page, targetRow, 0)).toHaveText(
+      `Name ${targetRow + 1}`,
+    );
 
     const focusTarget = dataCell(page, targetRow, 1);
     const focusBoxTarget = await focusTarget.boundingBox();
@@ -544,9 +681,11 @@ test.describe('virtualization', () => {
       focusBoxTarget!.y + focusBoxTarget!.height / 2,
     );
     await page.waitForChanges();
-    await expect.poll(() => getFocused(page)).toMatchObject({
-      cell: { x: 1, y: targetRow },
-    });
+    await expect
+      .poll(() => getFocused(page))
+      .toMatchObject({
+        cell: { x: 1, y: targetRow },
+      });
 
     const focus = page.locator(SELECTORS.focusedCell);
     const focusedBox = await focus.boundingBox();
@@ -569,12 +708,14 @@ test.describe('virtualization', () => {
     );
     await page.mouse.up();
     await page.waitForChanges();
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: 1,
-      y: targetRow,
-      x1: 2,
-      y1: targetRow + 1,
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: 1,
+        y: targetRow,
+        x1: 2,
+        y1: targetRow + 1,
+      });
 
     const copiedText = await getCopiedText(page);
     expect(copiedText).toBe(
@@ -587,16 +728,23 @@ test.describe('virtualization', () => {
     await expect(dataCell(page, targetRow + 2, 2)).toHaveText('Lisbon');
 
     await editCellValue(page, targetRow + 3, 'name', 'Edited deep row');
-    await expect(dataCell(page, targetRow + 3, 0)).toHaveText('Edited deep row');
+    await expect(dataCell(page, targetRow + 3, 0)).toHaveText(
+      'Edited deep row',
+    );
 
     const beforeReorder = await visibleColumnValues(page, 0);
-    const dragHandle = dataCell(page, targetRow + 4, 0).locator('.revo-draggable');
+    const dragHandle = dataCell(page, targetRow + 4, 0).locator(
+      '.revo-draggable',
+    );
     const dropTarget = dataCell(page, targetRow + 6, 0);
     const dragBox = await dragHandle.boundingBox();
     const dropBox = await dropTarget.boundingBox();
     expect(dragBox).not.toBeNull();
     expect(dropBox).not.toBeNull();
-    await page.mouse.move(dragBox!.x + dragBox!.width / 2, dragBox!.y + dragBox!.height / 2);
+    await page.mouse.move(
+      dragBox!.x + dragBox!.width / 2,
+      dragBox!.y + dragBox!.height / 2,
+    );
     await page.mouse.down();
     await page.mouse.move(
       dropBox!.x + dropBox!.width / 2,
@@ -605,10 +753,14 @@ test.describe('virtualization', () => {
     );
     await page.mouse.up();
     await page.waitForChanges();
-    await expect.poll(() => visibleColumnValues(page, 0)).not.toEqual(beforeReorder);
+    await expect
+      .poll(() => visibleColumnValues(page, 0))
+      .not.toEqual(beforeReorder);
   });
 
-  test('keeps deep horizontal scroll interactions aligned after scroll-space compression', async ({ page }) => {
+  test('keeps deep horizontal scroll interactions aligned after scroll-space compression', async ({
+    page,
+  }) => {
     const colSize = 300;
     const colCount = 120_000;
     const targetColumn = 110_000;
@@ -620,42 +772,55 @@ test.describe('virtualization', () => {
       </div>
     `);
     await page.waitForSelector(SELECTORS.grid);
-    await page.evaluate(({ colCount, colSize, interactionColumn, targetColumn }) => {
-      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
-      if (!grid) {
-        throw new Error('Grid element was not created');
-      }
-      const cellParser = (model: Record<string, string | number>, column: { prop: string }) =>
-        model[column.prop] ?? `Row ${model.row} ${column.prop}`;
-      grid.addEventListener('columndragend', ((event: CustomEvent) => {
-        const columns = event.detail.columns as Array<{ prop: string }>;
-        (window as any).__columnDragEnd = {
-          type: event.detail.type,
-          changedNearTarget: columns[interactionColumn]?.prop !== `c${interactionColumn}`,
-          nextProp: columns[interactionColumn + 1]?.prop,
-        };
-      }) as EventListener);
-      grid.columns = Array.from({ length: colCount }, (_, index) => ({
-        prop: `c${index}`,
-        name: `C ${index}`,
-        size: colSize,
-        cellParser,
-      }));
-      grid.source = Array.from({ length: 3 }, (_, index) => {
-        const row: Record<string, string | number> = { row: index + 1 };
-        for (let column = interactionColumn; column <= interactionColumn + 2; column++) {
-          row[`c${column}`] = `Row ${index + 1} c${column}`;
+    await page.evaluate(
+      ({ colCount, colSize, interactionColumn, targetColumn }) => {
+        const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+        if (!grid) {
+          throw new Error('Grid element was not created');
         }
-        return row;
-      });
-      grid.range = true;
-      grid.canMoveColumns = true;
-      grid.colSize = colSize;
-    }, { colCount, colSize, interactionColumn, targetColumn });
+        const cellParser = (
+          model: Record<string, string | number>,
+          column: { prop: string },
+        ) => model[column.prop] ?? `Row ${model.row} ${column.prop}`;
+        grid.addEventListener('columndragend', ((event: CustomEvent) => {
+          const columns = event.detail.columns as Array<{ prop: string }>;
+          (window as any).__columnDragEnd = {
+            type: event.detail.type,
+            changedNearTarget:
+              columns[interactionColumn]?.prop !== `c${interactionColumn}`,
+            nextProp: columns[interactionColumn + 1]?.prop,
+          };
+        }) as EventListener);
+        grid.columns = Array.from({ length: colCount }, (_, index) => ({
+          prop: `c${index}`,
+          name: `C ${index}`,
+          size: colSize,
+          cellParser,
+        }));
+        grid.source = Array.from({ length: 3 }, (_, index) => {
+          const row: Record<string, string | number> = { row: index + 1 };
+          for (
+            let column = interactionColumn;
+            column <= interactionColumn + 2;
+            column++
+          ) {
+            row[`c${column}`] = `Row ${index + 1} c${column}`;
+          }
+          return row;
+        });
+        grid.range = true;
+        grid.canMoveColumns = true;
+        grid.colSize = colSize;
+      },
+      { colCount, colSize, interactionColumn, targetColumn },
+    );
     await page.waitForChanges();
     await expect.poll(() => mainDataRows(page).count()).toBeGreaterThan(0);
 
-    const logicalContentSize = await callGridMethod<{ x: number }>(page, 'getContentSize');
+    const logicalContentSize = await callGridMethod<{ x: number }>(
+      page,
+      'getContentSize',
+    );
     const physicalScrollWidth = await page
       .locator(SELECTORS.mainViewport)
       .evaluate((el: HTMLElement) => el.scrollWidth);
@@ -663,9 +828,13 @@ test.describe('virtualization', () => {
 
     await callGridMethod(page, 'scrollToColumnIndex', targetColumn);
     await page.waitForChanges();
-    await expect(dataCell(page, 0, targetColumn)).toHaveText(`Row 1 c${targetColumn}`);
+    await expect(dataCell(page, 0, targetColumn)).toHaveText(
+      `Row 1 c${targetColumn}`,
+    );
 
-    await callGridMethod(page, 'scrollToCoordinate', { x: interactionColumn * colSize });
+    await callGridMethod(page, 'scrollToCoordinate', {
+      x: interactionColumn * colSize,
+    });
     await page.waitForChanges();
 
     const header = page.locator(
@@ -682,9 +851,11 @@ test.describe('virtualization', () => {
       cellBox!.y + cellBox!.height / 2,
     );
     await page.waitForChanges();
-    await expect.poll(() => getFocused(page)).toMatchObject({
-      cell: { x: interactionColumn, y: 0 },
-    });
+    await expect
+      .poll(() => getFocused(page))
+      .toMatchObject({
+        cell: { x: interactionColumn, y: 0 },
+      });
 
     const focus = page.locator(SELECTORS.focusedCell);
     const focusBox = await focus.boundingBox();
@@ -707,12 +878,14 @@ test.describe('virtualization', () => {
     );
     await page.mouse.up();
     await page.waitForChanges();
-    await expect.poll(() => getSelectedRange(page)).toMatchObject({
-      x: interactionColumn,
-      y: 0,
-      x1: interactionColumn + 1,
-      y1: 1,
-    });
+    await expect
+      .poll(() => getSelectedRange(page))
+      .toMatchObject({
+        x: interactionColumn,
+        y: 0,
+        x1: interactionColumn + 1,
+        y1: 1,
+      });
 
     const copiedText = await getCopiedText(page);
     expect(copiedText).toBe(
@@ -724,7 +897,9 @@ test.describe('virtualization', () => {
 
     await setCellsFocus(page, { x: interactionColumn + 2, y: 2 });
     await dispatchClipboardEvent(page, 'paste', 'Horizontal Paste');
-    await expect(dataCell(page, 2, interactionColumn + 2)).toHaveText('Horizontal Paste');
+    await expect(dataCell(page, 2, interactionColumn + 2)).toHaveText(
+      'Horizontal Paste',
+    );
 
     await editCellValue(
       page,
@@ -732,7 +907,9 @@ test.describe('virtualization', () => {
       `c${interactionColumn + 2}`,
       'Edited horizontal cell',
     );
-    await expect(dataCell(page, 0, interactionColumn + 2)).toHaveText('Edited horizontal cell');
+    await expect(dataCell(page, 0, interactionColumn + 2)).toHaveText(
+      'Edited horizontal cell',
+    );
 
     const fromHeader = page.locator(
       `${SELECTORS.mainViewport} revogr-header .header-rgRow.actual-rgRow [data-rgcol="${interactionColumn + 1}"]`,
@@ -744,7 +921,10 @@ test.describe('virtualization', () => {
     const toBox = await toHeader.boundingBox();
     expect(fromBox).not.toBeNull();
     expect(toBox).not.toBeNull();
-    await page.mouse.move(fromBox!.x + fromBox!.width / 2, fromBox!.y + fromBox!.height / 2);
+    await page.mouse.move(
+      fromBox!.x + fromBox!.width / 2,
+      fromBox!.y + fromBox!.height / 2,
+    );
     await page.mouse.down();
     await page.mouse.move(toBox!.x + 4, toBox!.y + toBox!.height / 2, {
       steps: 12,

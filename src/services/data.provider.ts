@@ -6,7 +6,6 @@ import {
   DataStore,
   getSourceItem,
   getSourcePhysicalIndex,
-  gatherTrimmedItems,
   Groups,
   Trimmed,
 } from '@store';
@@ -20,6 +19,7 @@ import type {
   DataLookup,
   DimensionRows,
   DataType,
+  ViewSettingSizeProp,
   BeforeSaveDataDetails,
   BeforeRangeSaveDataDetails,
 } from '@type';
@@ -43,7 +43,7 @@ type EditTarget = {
 
 /**
  * Data source provider
- * 
+ *
  * @dependsOn DimensionProvider
  */
 
@@ -54,11 +54,20 @@ export class DataProvider {
     this.stores = reduce(
       rowTypes,
       (sources: Partial<RowDataSources>, k: DimensionRows) => {
-        sources[k] = new DataStore(k);
+        const rows = new DataStore<DataType, DimensionRows>(k);
+        rows.onProxyOrderChange((order, change) => {
+          if (change !== 'source') {
+            this.dimensionProvider.stores[k].commitRowOrder(order, change);
+          }
+        });
+        sources[k] = rows;
         return sources;
       },
       {},
     ) as RowDataSources;
+    this.dimensionProvider.connectVisibleRowOrder((type) =>
+      this.stores[type].store.get('items'),
+    );
   }
 
   /**
@@ -89,12 +98,21 @@ export class DataProvider {
     silent = false,
     preserveTrimmed = false,
   ): DataType[] {
-    // set rgRow data
-    this.stores[type].updateData([...data], grouping, silent, preserveTrimmed);
+    const rows = this.stores[type];
+    rows.updateData([...data], grouping, silent, preserveTrimmed);
+    this.dimensionProvider.resetRowOrder(
+      type,
+      rows.store.get('proxyItems'),
+      silent && preserveTrimmed ? rows.store.get('trimmed') : undefined,
+    );
 
     // for pinned row no need virtual data
     const noVirtual = type !== 'rgRow' || disableVirtualRows;
-    this.dimensionProvider.setData(data.length, type, noVirtual);
+    this.dimensionProvider.setData(
+      rows.store.get('items').length,
+      type,
+      noVirtual,
+    );
     return data;
   }
 
@@ -127,34 +145,24 @@ export class DataProvider {
    * Rebuild source-indexed row definitions in the untrimmed view order.
    * Dimension trimming then projects those sizes onto the visible rows.
    */
-  syncRowProjectionDimensions(type: DimensionRows = 'rgRow', noVirtual = this.projectionNoVirtual) {
+  syncRowProjectionDimensions(
+    type: DimensionRows = 'rgRow',
+    noVirtual = this.projectionNoVirtual,
+  ) {
     const store = this.stores[type].store;
-    const sizes: Record<number, number> = {};
-    const definitions = new Map(
-      this.dimensionProvider.getRowDefinitions()
-        .filter(definition => definition.type === type)
-        .map(definition => [definition.index, definition.size]),
-    );
-    if (definitions.size) {
-      store.get('proxyItems').forEach((physical, virtual) => {
-        const size = definitions.get(physical);
-        if (size !== undefined) sizes[virtual] = size;
-      });
+    const definitions: ViewSettingSizeProp = {};
+    for (const definition of this.dimensionProvider.getRowDefinitions()) {
+      if (definition.type === type) {
+        definitions[definition.index] = definition.size;
+      }
     }
-    this.dimensionProvider.setCustomSizes(type, sizes);
-    this.dimensionProvider.setTrimmed(this.getDimensionTrimmed(type), type);
-    this.dimensionProvider.setData(store.get('items').length, type, noVirtual || type !== 'rgRow');
-  }
-
-  /** Dimension trim keys are view positions; data trim keys are physical IDs. */
-  private getDimensionTrimmed(type: DimensionRows): Trimmed {
-    const store = this.stores[type].store;
-    const hidden = gatherTrimmedItems(store.get('trimmed'));
-    const positions: Record<number, boolean> = {};
-    store.get('proxyItems').forEach((physical, position) => {
-      if (hidden[physical]) positions[position] = true;
-    });
-    return { rows: positions };
+    this.dimensionProvider.setTrimmed(store.get('trimmed'), type);
+    this.dimensionProvider.stores[type].applyRowDefinitions(definitions, {});
+    this.dimensionProvider.setData(
+      store.get('items').length,
+      type,
+      noVirtual || type !== 'rgRow',
+    );
   }
 
   getModel(virtualIndex: number, type: DimensionRows = 'rgRow') {
@@ -162,7 +170,15 @@ export class DataProvider {
     return getSourceItem(store, virtualIndex);
   }
 
-  changeOrder({ rowType = 'rgRow', from, to }: { rowType: DimensionRows, from: number; to: number }) {
+  changeOrder({
+    rowType = 'rgRow',
+    from,
+    to,
+  }: {
+    rowType: DimensionRows;
+    from: number;
+    to: number;
+  }) {
     const storeService = this.stores[rowType];
 
     // take currently visible row indexes
@@ -172,18 +188,15 @@ export class DataProvider {
     // take out
     const toMove = newItemsOrder.splice(
       newItemsOrder.indexOf(prevItems[from]), // get index in proxy
-      1
+      1,
     );
     const targetItem = prevItems[from < to ? to + 1 : to];
-    const targetIndex = targetItem === undefined
-      ? newItemsOrder.length
-      : newItemsOrder.indexOf(targetItem);
+    const targetIndex =
+      targetItem === undefined
+        ? newItemsOrder.length
+        : newItemsOrder.indexOf(targetItem);
     // insert before
-    newItemsOrder.splice(
-      targetIndex,
-      0,
-      ...toMove
-    );
+    newItemsOrder.splice(targetIndex, 0, ...toMove);
     storeService.setData({
       proxyItems: newItemsOrder,
       ...(storeService.store.get('groupingOrder')
@@ -191,16 +204,10 @@ export class DataProvider {
         : {}),
     });
 
-    // take currently visible row indexes
-    const newItems = storeService.store.get('items');
     if (storeService.store.get('groupingOrder')) {
       this.syncRowProjectionDimensions(rowType);
     } else {
-      this.dimensionProvider.updateSizesPositionByNewDataIndexes(
-        rowType,
-        newItems,
-        prevItems,
-      );
+      this.dimensionProvider.setViewPortCoordinate({ type: rowType, force: true });
     }
   }
 
@@ -271,7 +278,12 @@ export class DataProvider {
   }
 
   setCellData(
-    { type, rowIndex, prop, val }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>, 
+    {
+      type,
+      rowIndex,
+      prop,
+      val,
+    }: Pick<BeforeSaveDataDetails, 'type' | 'rowIndex' | 'prop' | 'val'>,
     mutate = true,
   ) {
     const model = this.getEditableModel(rowIndex, type);
@@ -343,12 +355,9 @@ export class DataProvider {
       this.syncRowProjectionDimensions(type);
       return;
     }
-    this.dimensionProvider.setTrimmed(this.getDimensionTrimmed(type), type);
+    this.dimensionProvider.setTrimmed(store.store.get('trimmed'), type);
     if (type === 'rgRow') {
-      this.dimensionProvider.setData(
-        store.store.get('items').length,
-        type,
-      );
+      this.dimensionProvider.setData(store.store.get('items').length, type);
     }
   }
 

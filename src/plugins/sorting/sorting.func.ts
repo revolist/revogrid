@@ -1,4 +1,10 @@
-import type { CellCompareFunc, ColumnProp, ColumnRegular, DataType, Order } from '@type';
+import type {
+  CellCompareFunc,
+  ColumnProp,
+  ColumnRegular,
+  DataType,
+  Order,
+} from '@type';
 import type {
   SortingColumnMap,
   SortingColumnOrder,
@@ -40,7 +46,10 @@ function getActiveSortingProps(
 ) {
   const activeProps: ColumnProp[] = [];
   const add = (prop: ColumnProp) => {
-    if (sorting?.[prop] && !activeProps.some(active => isSameColumnProp(active, prop))) {
+    if (
+      sorting?.[prop] &&
+      !activeProps.some((active) => isSameColumnProp(active, prop))
+    ) {
       activeProps.push(prop);
     }
   };
@@ -64,7 +73,9 @@ export function getSortingIndex(
   if (activeProps.length <= 1) {
     return undefined;
   }
-  const index = activeProps.findIndex(active => isSameColumnProp(active, prop));
+  const index = activeProps.findIndex((active) =>
+    isSameColumnProp(active, prop),
+  );
   return index >= 0 ? index + 1 : undefined;
 }
 
@@ -80,7 +91,10 @@ function activeSortingEntries(
   const entries: [ColumnProp, CellCompareFunc][] = [];
   const add = (prop: ColumnProp) => {
     const cmp = sortingFunc[prop];
-    if (typeof cmp === 'function' && !entries.some(([active]) => isSameColumnProp(active, prop))) {
+    if (
+      typeof cmp === 'function' &&
+      !entries.some(([active]) => isSameColumnProp(active, prop))
+    ) {
       entries.push([prop, cmp]);
     }
   };
@@ -98,12 +112,19 @@ function getDefaultCompareValue(
   prop: ColumnProp,
   column?: Partial<ColumnRegular>,
 ) {
-  const aRaw = column ? getCellRaw(item, column as ColumnRegular) : item?.[prop];
+  const aRaw = column
+    ? getCellRaw(item, column as ColumnRegular)
+    : item?.[prop];
   return typeof aRaw === 'number' ? aRaw : aRaw?.toString().toLowerCase();
 }
 
 function isEmptyCompareValue(value: any) {
-  return value === '' || value === null || value === undefined || (typeof value === 'number' && Number.isNaN(value));
+  return (
+    value === '' ||
+    value === null ||
+    value === undefined ||
+    (typeof value === 'number' && Number.isNaN(value))
+  );
 }
 
 /**
@@ -144,11 +165,7 @@ function sortIndexByDefaultComparers(
     const values: any[] = [];
     const column = sortingColumns[prop];
     for (const index of indexes) {
-      values[index] = getDefaultCompareValue(
-        source[index],
-        prop,
-        column,
-      );
+      values[index] = getDefaultCompareValue(source[index], prop, column);
     }
     return {
       order: sorting[prop],
@@ -180,11 +197,16 @@ function canUseDefaultCompareFastPath(
   sorting?: SortingOrder,
   sortingColumns?: SortingColumnMap,
 ) {
-  return !indexes.some(index => isGrouping(source[index])) && !!sorting && !!sortingColumns && entries.every(([prop]) => {
-    const order = sorting[prop];
-    const column = sortingColumns[prop];
-    return !!order && !column?.cellCompare;
-  });
+  return (
+    !indexes.some((index) => isGrouping(source[index])) &&
+    !!sorting &&
+    !!sortingColumns &&
+    entries.every(([prop]) => {
+      const order = sorting[prop];
+      const column = sortingColumns[prop];
+      return !!order && !column?.cellCompare;
+    })
+  );
 }
 
 /**
@@ -196,10 +218,12 @@ function hasGroupingRowsForOtherSorting(
   indexes: number[],
   source: DataType[],
 ) {
-  return indexes.some(index => {
+  return indexes.some((index) => {
     const item = source[index];
-    return isGrouping(item) && !entries.some(([prop]) =>
-      isSameColumnProp(item[GROUP_COLUMN_PROP], prop));
+    return (
+      isGrouping(item) &&
+      !entries.some(([prop]) => isSameColumnProp(item[GROUP_COLUMN_PROP], prop))
+    );
   });
 }
 
@@ -232,7 +256,15 @@ export function sortIndexByItems(
   if (hasGroupingRowsForOtherSorting(sortingEntries, indexes, source)) {
     return indexes;
   }
-  if (canUseDefaultCompareFastPath(sortingEntries, indexes, source, sorting, sortingColumns)) {
+  if (
+    canUseDefaultCompareFastPath(
+      sortingEntries,
+      indexes,
+      source,
+      sorting,
+      sortingColumns,
+    )
+  ) {
     return sortIndexByDefaultComparers(
       indexes,
       source,
@@ -273,7 +305,12 @@ export function sortIndexByItems(
   });
 }
 
-export function defaultCellCompare(this: { column?: ColumnRegular }, prop: ColumnProp, a: DataType, b: DataType) {
+export function defaultCellCompare(
+  this: { column?: ColumnRegular },
+  prop: ColumnProp,
+  a: DataType,
+  b: DataType,
+) {
   const aRaw = this.column ? getCellRaw(a, this.column) : a?.[prop];
   const bRaw = this.column ? getCellRaw(b, this.column) : b?.[prop];
   const av = typeof aRaw === 'number' ? aRaw : aRaw?.toString().toLowerCase();
@@ -298,10 +335,13 @@ export function getNextOrder(currentOrder: Order): Order {
   }
 }
 
-
-export function getComparer(column: Partial<ColumnRegular> | undefined, order: Order): CellCompareFunc | undefined {
+export function getComparer(
+  column: Partial<ColumnRegular> | undefined,
+  order: Order,
+): CellCompareFunc | undefined {
   const cellCmp: CellCompareFunc =
-    column?.cellCompare?.bind({ order }) || defaultCellCompare?.bind({ column, order });
+    column?.cellCompare?.bind({ order }) ||
+    defaultCellCompare?.bind({ column, order });
   if (order == 'asc') {
     return cellCmp;
   }

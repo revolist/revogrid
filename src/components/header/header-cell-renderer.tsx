@@ -33,7 +33,7 @@ export const HeaderCellRenderer: FunctionalComponent<{
     ...cellProps,
     ...(accessible && {
       'data-rg-header-cell': '',
-      'role': cellRole.test(cellProps.role ?? '')
+      role: cellRole.test(cellProps.role ?? '')
         ? cellProps.role
         : 'columnheader',
     }),

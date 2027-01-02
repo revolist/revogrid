@@ -26,6 +26,26 @@ function readTextField(data: string, position: number, quotedField: RegExp) {
   return { value, position };
 }
 
+/** Leave native clipboard operations to focused editable controls, including shadow DOM. */
+function isNativeClipboardTarget(event: ClipboardEvent): boolean {
+  const path = event.composedPath?.() ?? [event.target];
+  for (const target of path) {
+    if (!(target instanceof HTMLElement)) {
+      continue;
+    }
+    if (target.matches('input, textarea, select')) {
+      return true;
+    }
+    if (target.contentEditable === 'false') {
+      return false;
+    }
+    if (target.isContentEditable) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * This Clipboard provides functionality for handling clipboard events in a web application.
  */
@@ -120,14 +140,15 @@ export class Clipboard {
 
   @Listen('paste', { target: 'document' }) onPaste(e: ClipboardEvent) {
     // if readonly do nothing
-    if (this.readonly) {
+    if (this.readonly || isNativeClipboardTarget(e)) {
       return;
     }
     const clipboardData = this.getData(e);
     const isHTML = !!clipboardData?.types?.includes('text/html');
-    const data = (isHTML
-      ? clipboardData?.getData('text/html')
-      : clipboardData?.getData('text')) || '';
+    const data =
+      (isHTML
+        ? clipboardData?.getData('text/html')
+        : clipboardData?.getData('text')) || '';
     const dataText = clipboardData?.getData('text') || '';
 
     const beforePaste = this.beforePaste.emit({
@@ -146,7 +167,7 @@ export class Clipboard {
     if (beforePaste.detail.isHTML) {
       const table = this.htmlParse(beforePaste.detail.raw);
       // fallback to text if not possible to parse as html
-      parsedData = table || this.textParse(dataText || '');
+      parsedData = table || this.textParse(beforePaste.detail.dataText || '');
     } else {
       parsedData = this.textParse(beforePaste.detail.raw);
     }
@@ -178,6 +199,9 @@ export class Clipboard {
    * Listen to copy event and emit copy region event
    */
   @Listen('copy', { target: 'document' }) copyStarted(e: ClipboardEvent) {
+    if (isNativeClipboardTarget(e)) {
+      return;
+    }
     const beforeCopy = this.beforeCopy.emit({
       event: e,
     });
@@ -198,6 +222,9 @@ export class Clipboard {
    * Listen to copy event and emit copy region event
    */
   @Listen('cut', { target: 'document' }) cutStarted(e: ClipboardEvent) {
+    if (isNativeClipboardTarget(e)) {
+      return;
+    }
     const beforeCut = this.beforeCut.emit({
       event: e,
     });
@@ -236,7 +263,7 @@ export class Clipboard {
     return data
       .map((rgRow, rowIndex) =>
         rgRow
-          .map(value => {
+          .map((value) => {
             const text = value == null ? '' : String(value);
             // A final one-cell blank row otherwise looks like a row terminator.
             if (
@@ -294,7 +321,7 @@ export class Clipboard {
       return null;
     }
     for (const rgRow of Array.from(table.rows)) {
-      result.push(Array.from(rgRow.cells).map(cell => cell.innerText));
+      result.push(Array.from(rgRow.cells).map((cell) => cell.innerText));
     }
     return result;
   }

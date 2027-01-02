@@ -38,7 +38,7 @@ test.describe('default theme', () => {
     await expect(header).toHaveCSS('text-align', 'center');
     const headerContent = header.locator('.header-content');
     await expect(headerContent).toHaveCSS('text-align', 'center');
-    const horizontalCenterOffset = await header.evaluate(element => {
+    const horizontalCenterOffset = await header.evaluate((element) => {
       const headerBox = element.getBoundingClientRect();
       const contentBox = element
         .querySelector('.header-content')!
@@ -81,16 +81,12 @@ test.describe('custom themes', () => {
     );
     await expect
       .poll(() =>
-        grid.evaluate(element => {
+        grid.evaluate((element) => {
           const style = getComputedStyle(element);
           return {
-            background: style
-              .getPropertyValue('--rg-theme-background')
-              .trim(),
+            background: style.getPropertyValue('--rg-theme-background').trim(),
             border: style.getPropertyValue('--rg-theme-border').trim(),
-            cellBorder: style
-              .getPropertyValue('--rg-theme-cell-border')
-              .trim(),
+            cellBorder: style.getPropertyValue('--rg-theme-cell-border').trim(),
             focused: style.getPropertyValue('--rg-theme-focused-bg').trim(),
           };
         }),
@@ -122,7 +118,7 @@ test.describe('custom themes', () => {
     });
 
     const cell = dataCell(page, 0, 0);
-    await cell.evaluate(element => {
+    await cell.evaluate((element) => {
       element.classList.add('legacy-theme-consumer');
     });
 
@@ -131,12 +127,10 @@ test.describe('custom themes', () => {
     await expect(cell).toHaveCSS('outline-color', 'rgb(66, 66, 66)');
     await expect
       .poll(() =>
-        cell.evaluate(element => {
+        cell.evaluate((element) => {
           const style = getComputedStyle(element);
           return {
-            background: style
-              .getPropertyValue('--revo-grid-background')
-              .trim(),
+            background: style.getPropertyValue('--revo-grid-background').trim(),
             border: style.getPropertyValue('--revo-grid-border').trim(),
             cellBorder: style
               .getPropertyValue('--revo-grid-cell-border')
@@ -171,24 +165,19 @@ test.describe('custom themes', () => {
         }
       `,
     });
-    await page.locator(SELECTORS.grid).evaluate(grid => {
+    await page.locator(SELECTORS.grid).evaluate((grid) => {
       grid.parentElement?.classList.add('dark-brand-shell');
     });
 
     const grid = page.locator(SELECTORS.grid);
     await expect(grid).toHaveCSS('background-color', 'rgb(10, 20, 30)');
-    await expect(dataCell(page, 0, 0)).toHaveCSS(
-      'color',
-      'rgb(210, 220, 230)',
-    );
+    await expect(dataCell(page, 0, 0)).toHaveCSS('color', 'rgb(210, 220, 230)');
     await expect
       .poll(() =>
-        grid.evaluate(element => {
+        grid.evaluate((element) => {
           const style = getComputedStyle(element);
           return {
-            cellBorder: style
-              .getPropertyValue('--rg-theme-cell-border')
-              .trim(),
+            cellBorder: style.getPropertyValue('--rg-theme-cell-border').trim(),
             focused: style.getPropertyValue('--rg-theme-focused-bg').trim(),
           };
         }),
@@ -213,7 +202,7 @@ test.describe('custom themes', () => {
         revo-grid[theme='brand-css'] { --revo-grid-background: rgb(240, 241, 242); }
       `,
     });
-    await page.locator(SELECTORS.grid).evaluate(grid => {
+    await page.locator(SELECTORS.grid).evaluate((grid) => {
       grid.parentElement?.classList.add('brand-shell');
     });
 
@@ -223,7 +212,7 @@ test.describe('custom themes', () => {
     await expect(grid).toHaveAttribute('data-rg-theme-scheme', 'light');
     await expect
       .poll(() =>
-        grid.evaluate(element => {
+        grid.evaluate((element) => {
           const style = getComputedStyle(element);
           return {
             background: style.getPropertyValue('--rg-theme-background').trim(),
@@ -329,14 +318,14 @@ test.describe('custom themes', () => {
       .poll(() =>
         page
           .locator(SELECTORS.focusedCell)
-          .evaluate(element => getComputedStyle(element).boxShadow),
+          .evaluate((element) => getComputedStyle(element).boxShadow),
       )
       .toContain('rgb(1, 2, 3)');
     await expect
       .poll(() =>
         page
           .locator(SELECTORS.selectedRange)
-          .evaluate(element => getComputedStyle(element).backgroundColor),
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
       )
       .toBe('rgba(1, 2, 3, 0.25)');
 
@@ -391,7 +380,7 @@ test.describe('custom themes', () => {
     );
     await expect
       .poll(() =>
-        grid.evaluate(element => {
+        grid.evaluate((element) => {
           const style = getComputedStyle(element);
           return [
             style.getPropertyValue('--rg-theme-background').trim(),
@@ -426,7 +415,7 @@ test.describe('custom themes', () => {
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid')!;
       const state = { events: [] as string[], rowDefinitionEvents: 0 };
-      grid.addEventListener('afterthemechanged', event => {
+      grid.addEventListener('afterthemechanged', (event) => {
         state.events.push(event.detail);
       });
       grid.addEventListener('beforerowdefinition', () => {
@@ -435,7 +424,7 @@ test.describe('custom themes', () => {
       (globalThis as any).__themeState = state;
     });
 
-    await page.locator(SELECTORS.grid).evaluate(grid => {
+    await page.locator(SELECTORS.grid).evaluate((grid) => {
       grid.theme = 'compact';
     });
     await page.waitForChanges();
@@ -448,7 +437,7 @@ test.describe('custom themes', () => {
     expect(
       await page
         .locator(SELECTORS.grid)
-        .evaluate(grid =>
+        .evaluate((grid) =>
           grid.style.getPropertyValue('--revo-grid-background'),
         ),
     ).toBe('');
@@ -457,7 +446,7 @@ test.describe('custom themes', () => {
     await page.waitForChanges();
     expect((await dataCell(page, 90, 0).boundingBox())?.height).toBe(61);
 
-    await page.locator(SELECTORS.grid).evaluate(grid => {
+    await page.locator(SELECTORS.grid).evaluate((grid) => {
       grid.theme = 'brand';
     });
     await page.waitForChanges();
@@ -489,7 +478,7 @@ test.describe('custom themes', () => {
       .poll(() =>
         page
           .locator(SELECTORS.grid)
-          .evaluate(grid =>
+          .evaluate((grid) =>
             getComputedStyle(grid)
               .getPropertyValue('--rg-theme-background')
               .trim(),
@@ -530,7 +519,7 @@ test.describe('custom themes', () => {
       .poll(() =>
         page
           .locator('#first')
-          .evaluate(grid =>
+          .evaluate((grid) =>
             getComputedStyle(grid)
               .getPropertyValue('--rg-theme-background')
               .trim(),
@@ -541,7 +530,7 @@ test.describe('custom themes', () => {
       .poll(() =>
         page
           .locator('#second')
-          .evaluate(grid =>
+          .evaluate((grid) =>
             getComputedStyle(grid)
               .getPropertyValue('--rg-theme-background')
               .trim(),
@@ -610,7 +599,7 @@ for (const theme of [
     const rowHeaderCell = rowHeaders.locator('.rgCell').first();
     const transparent = 'rgba(0, 0, 0, 0)';
     const inheritedColor = await grid.evaluate(
-      element => getComputedStyle(element).color,
+      (element) => getComputedStyle(element).color,
     );
 
     await expect(grid).toHaveCSS('background-color', transparent);
@@ -713,7 +702,7 @@ test('switches between the modern presets with complete visual metadata', async 
     );
     await expect
       .poll(() =>
-        grid.evaluate(element => {
+        grid.evaluate((element) => {
           const style = getComputedStyle(element);
           return [
             style.getPropertyValue('--rg-theme-background').trim(),
@@ -726,7 +715,7 @@ test('switches between the modern presets with complete visual metadata', async 
       .poll(() =>
         page
           .locator(SELECTORS.focusedCell)
-          .evaluate(element => getComputedStyle(element).boxShadow),
+          .evaluate((element) => getComputedStyle(element).boxShadow),
       )
       .toContain(selectionRgb);
     await expect(
@@ -760,7 +749,7 @@ test('renders vertical cell separators in both high contrast presets', async ({
     await page.waitForChanges();
 
     const shadow = await firstCell.evaluate(
-      element => getComputedStyle(element).boxShadow,
+      (element) => getComputedStyle(element).boxShadow,
     );
     expect(shadow).toBe(`${color} -1px 0px 0px 0px inset`);
   }

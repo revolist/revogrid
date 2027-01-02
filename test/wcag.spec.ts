@@ -99,7 +99,7 @@ describe('WCAGPlugin', () => {
 
     expect(plugin.treegridAttributes['aria-colcount']).toBe(2);
     expect(firstColumn.columnProperties()).toMatchObject({
-      'role': 'columnheader',
+      role: 'columnheader',
       'aria-colindex': '1',
     });
     expect(secondColumn.columnProperties()).toMatchObject({
@@ -109,7 +109,7 @@ describe('WCAGPlugin', () => {
     const firstCellProperties = firstColumn.cellProperties({ rowIndex: 0 });
 
     expect(firstCellProperties).toMatchObject({
-      'role': 'gridcell',
+      role: 'gridcell',
       'aria-colindex': '1',
       'aria-rowindex': '1',
     });
@@ -129,7 +129,7 @@ describe('WCAGPlugin', () => {
     );
 
     expect(node.$attrs$).toMatchObject({
-      'role': 'row',
+      role: 'row',
       'aria-rowindex': '5',
     });
   });

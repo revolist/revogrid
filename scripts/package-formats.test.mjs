@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 function selectArchive(packed) {
   const archive = Array.isArray(packed)
     ? packed[0]
-    : packed?.['@revolist/revogrid'] ?? packed;
+    : (packed?.['@revolist/revogrid'] ?? packed);
   assert.ok(
     archive?.filename,
     `npm pack returned no filename: ${JSON.stringify(packed)}`,
@@ -35,7 +35,7 @@ test('rejects npm pack output without a filename', () => {
   }
 });
 
-test('packed Core, loader and hydrate support CommonJS and ESM without browser globals', t => {
+test('packed Core, loader and hydrate support CommonJS and ESM without browser globals', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'revogrid-package-formats-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const packed = JSON.parse(
@@ -59,6 +59,26 @@ test('packed Core, loader and hydrate support CommonJS and ESM without browser g
     '-C',
     packageDirectory,
   ]);
+  writeFileSync(
+    join(directory, 'consumer.ts'),
+    "import { FilterPlugin } from '@revolist/revogrid';\nexport const plugins = [FilterPlugin];\n",
+  );
+  execFileSync(
+    process.execPath,
+    [
+      join(root, 'node_modules/typescript/bin/tsc'),
+      '--noEmit',
+      '--strict',
+      '--module',
+      'esnext',
+      '--moduleResolution',
+      'bundler',
+      '--target',
+      'esnext',
+      'consumer.ts',
+    ],
+    { cwd: directory, stdio: 'pipe' },
+  );
   const checks = `
     const assert = require('node:assert/strict');
     const grid = require('@revolist/revogrid');
@@ -101,7 +121,7 @@ test('packed Core, loader and hydrate support CommonJS and ESM without browser g
         "import * as hydrate from '@revolist/revogrid/hydrate';",
       ),
   );
-  const run = entry =>
+  const run = (entry) =>
     JSON.parse(
       execFileSync(process.execPath, [entry], {
         cwd: directory,

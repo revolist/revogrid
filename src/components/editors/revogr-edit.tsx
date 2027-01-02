@@ -11,8 +11,8 @@ import {
 } from '@stencil/core';
 import { EDIT_INPUT_WR } from '../../utils/consts';
 import { TextEditor } from './text-editor';
-import { ColumnDataSchemaModel } from '@type';
 import {
+  ColumnDataSchemaModel,
   EditCell,
   EditorCtr,
   SaveDataDetails,
@@ -150,12 +150,12 @@ export class RevoEdit {
             this.onSave(e, preventFocus);
           },
           // cancel callback
-          focusNext => {
+          (focusNext) => {
             this.preventSaveOnClose = true;
             this.closeEdit.emit(focusNext);
           },
         );
-      // if editor is function
+        // if editor is function
       } else {
         this.currentEditor = this.editor(
           this.column,
@@ -164,7 +164,7 @@ export class RevoEdit {
             this.onSave(e, preventFocus);
           },
           // cancel callback
-          focusNext => {
+          (focusNext) => {
             this.preventSaveOnClose = true;
             this.closeEdit.emit(focusNext);
           },
@@ -215,7 +215,12 @@ export class RevoEdit {
         this.currentEditor.prepareForEdit?.(this.requestEdit);
       }
       return (
-        <Host class={{ [EDIT_INPUT_WR]: true, 'editor-prepared': !!this.requestEdit }}>
+        <Host
+          class={{
+            [EDIT_INPUT_WR]: true,
+            'editor-prepared': !!this.requestEdit,
+          }}
+        >
           {this.currentEditor.render(h, this.additionalData)}
         </Host>
       );

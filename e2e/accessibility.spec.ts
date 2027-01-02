@@ -26,7 +26,9 @@ test.describe('accessibility', () => {
       filter: true,
     });
 
-    const nameHeader = page.getByRole('columnheader').filter({ hasText: 'Name' });
+    const nameHeader = page
+      .getByRole('columnheader')
+      .filter({ hasText: 'Name' });
     const nameFilter = nameHeader.getByRole('button', { name: 'Filter Name' });
     const cityFilter = page.getByRole('button', { name: 'Filter City' });
     await expect(nameHeader).toHaveAttribute('tabindex', '0');
@@ -76,7 +78,9 @@ test.describe('accessibility', () => {
   });
 
   for (const root of ['document', 'shadow root']) {
-    test(`keeps header keystrokes out of a selected data cell in the ${root}`, async ({ page }) => {
+    test(`keeps header keystrokes out of a selected data cell in the ${root}`, async ({
+      page,
+    }) => {
       await mountGrid(page, {
         columns: [
           { prop: 'name', name: 'Name', sortable: true },
@@ -94,7 +98,9 @@ test.describe('accessibility', () => {
           host.style.height = '100%';
           grid.after(host);
           const shadow = host.attachShadow({ mode: 'open' });
-          document.querySelectorAll('style').forEach(style => shadow.append(style.cloneNode(true)));
+          document
+            .querySelectorAll('style')
+            .forEach((style) => shadow.append(style.cloneNode(true)));
           shadow.append(grid);
         });
         await page.waitForChanges();
@@ -119,7 +125,7 @@ test.describe('accessibility', () => {
     page,
   }) => {
     const pageErrors: Error[] = [];
-    page.on('pageerror', error => pageErrors.push(error));
+    page.on('pageerror', (error) => pageErrors.push(error));
     await mountGrid(page, {
       columns: [{ prop: 'name', name: 'Name', sortable: true }],
       source: [{ name: 'Ada' }],
@@ -130,7 +136,7 @@ test.describe('accessibility', () => {
 
     await page.evaluate(() => {
       const grid = document.querySelector('revo-grid')!;
-      grid.addEventListener('beforeheaderrender', event => {
+      grid.addEventListener('beforeheaderrender', (event) => {
         const { detail } = event as CustomEvent<
           HTMLRevogrHeaderElementEventMap['beforeheaderrender']
         >;
@@ -156,13 +162,13 @@ test.describe('accessibility', () => {
       await header.dblclick();
     }
     await expect
-      .poll(() => columnClicks.events.map(event => event.detail.data))
+      .poll(() => columnClicks.events.map((event) => event.detail.data))
       .toEqual([null, null, undefined, undefined]);
     await expect
-      .poll(() => headerClicks.events.map(event => event.detail.column))
+      .poll(() => headerClicks.events.map((event) => event.detail.column))
       .toEqual([null, null, undefined, undefined]);
     await expect
-      .poll(() => headerDoubleClicks.events.map(event => event.detail.column))
+      .poll(() => headerDoubleClicks.events.map((event) => event.detail.column))
       .toEqual([null, undefined]);
     expect(dragStarts.length).toBe(0);
     expect(pageErrors).toEqual([]);
@@ -172,12 +178,15 @@ test.describe('accessibility', () => {
     page,
   }) => {
     await mountGrid(page, {
-      columns: [{ prop: 'blank', name: 'Blank' }, { prop: '0', name: 'Zero' }],
+      columns: [
+        { prop: 'blank', name: 'Blank' },
+        { prop: '0', name: 'Zero' },
+      ],
       source: [{ '0': 'value' }],
     });
     await page.evaluate(() => {
       const grid = document.querySelector('revo-grid')!;
-      grid.addEventListener('beforeheaderrender', event => {
+      grid.addEventListener('beforeheaderrender', (event) => {
         const { detail } = event as CustomEvent<
           HTMLRevogrHeaderElementEventMap['beforeheaderrender']
         >;
@@ -185,12 +194,22 @@ test.describe('accessibility', () => {
           detail.data = null;
         }
       });
-      grid.columns = [{ prop: 'blank', name: 'Blank' }, { prop: '0', name: 'Zero' }];
+      grid.columns = [
+        { prop: 'blank', name: 'Blank' },
+        { prop: '0', name: 'Zero' },
+      ];
     });
 
-    const header = page.getByRole('columnheader', { name: 'Zero', exact: true });
-    await expect(page.getByRole('columnheader', { name: '', exact: true })).toHaveCount(1);
-    await header.evaluate(element => element.setAttribute('data-original-header', 'true'));
+    const header = page.getByRole('columnheader', {
+      name: 'Zero',
+      exact: true,
+    });
+    await expect(
+      page.getByRole('columnheader', { name: '', exact: true }),
+    ).toHaveCount(1);
+    await header.evaluate((element) =>
+      element.setAttribute('data-original-header', 'true'),
+    );
     await page.evaluate(() => {
       document.querySelector('revo-grid')!.columns = [
         { prop: '0', name: 'Zero' },
@@ -234,11 +253,11 @@ test.describe('accessibility', () => {
       const owner = headerRows.and(page.locator(`[aria-rowindex="${index}"]`));
       await expect
         .poll(() =>
-          owner.evaluate(row =>
+          owner.evaluate((row) =>
             row
               .getAttribute('aria-owns')!
               .split(' ')
-              .map(id =>
+              .map((id) =>
                 row.ownerDocument.getElementById(id)?.textContent?.trim(),
               ),
           ),
@@ -254,21 +273,21 @@ test.describe('accessibility', () => {
     const session = await page.context().newCDPSession(page);
     const { nodes } = await session.send('Accessibility.getFullAXTree');
     await session.detach();
-    const byId = new Map(nodes.map(node => [node.nodeId, node]));
-    const tree = nodes.find(node => node.role?.value === 'treegrid')!;
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+    const tree = nodes.find((node) => node.role?.value === 'treegrid')!;
     const descendants = [tree];
     for (const node of descendants) {
-      descendants.push(...(node.childIds ?? []).map(id => byId.get(id)!));
+      descendants.push(...(node.childIds ?? []).map((id) => byId.get(id)!));
     }
     const ownedHeaderRows = descendants
-      .filter(node => !node.ignored && node.role?.value === 'row')
-      .map(row => (row.childIds ?? []).map(id => byId.get(id)))
-      .filter(children =>
-        children.some(child => child?.role?.value === 'columnheader'),
+      .filter((node) => !node.ignored && node.role?.value === 'row')
+      .map((row) => (row.childIds ?? []).map((id) => byId.get(id)))
+      .filter((children) =>
+        children.some((child) => child?.role?.value === 'columnheader'),
       );
     expect(
-      ownedHeaderRows.map(children =>
-        children.map(child => String(child?.name?.value).toLowerCase()),
+      ownedHeaderRows.map((children) =>
+        children.map((child) => String(child?.name?.value).toLowerCase()),
       ),
     ).toEqual([
       ['people', 'people'],
@@ -277,17 +296,18 @@ test.describe('accessibility', () => {
     ]);
     expect(
       descendants.some(
-        node => node.role?.value === 'gridcell' && node.name?.value === 'Alice',
+        (node) =>
+          node.role?.value === 'gridcell' && node.name?.value === 'Alice',
       ),
     ).toBe(true);
-    expect(descendants.some(node => node.role?.value === 'rowheader')).toBe(
+    expect(descendants.some((node) => node.role?.value === 'rowheader')).toBe(
       true,
     );
 
     await page.evaluate(() => {
       const ids = Array.from(
         document.querySelectorAll('[id^="revo-a11y-header-"]'),
-        header => Number(header.id.split('-').at(-1)),
+        (header) => Number(header.id.split('-').at(-1)),
       );
       const collision = document.createElement('div');
       collision.id = `revo-a11y-header-${Math.max(...ids) + 1}`;
@@ -309,7 +329,7 @@ test.describe('accessibility', () => {
     await expect
       .poll(() =>
         name.evaluate(
-          header =>
+          (header) =>
             header.ownerDocument.querySelectorAll(`#${CSS.escape(header.id)}`)
               .length,
         ),
@@ -351,9 +371,9 @@ test.describe('accessibility', () => {
     await expect
       .poll(() => header.getAttribute('id'))
       .toMatch(/^revo-a11y-header-/);
-    const originalHeader = await header.evaluateHandle(element => element);
+    const originalHeader = await header.evaluateHandle((element) => element);
     const previousId = (await header.getAttribute('id'))!;
-    await page.evaluate(id => {
+    await page.evaluate((id) => {
       const grid = document.querySelector('revo-grid')!;
       const collision = document.createElement('div');
       collision.id = id;
@@ -364,7 +384,7 @@ test.describe('accessibility', () => {
     const updatedId = (await header.getAttribute('id'))!;
     const owner = page.locator('[role="row"][aria-owns]');
     await expect(owner).toHaveAttribute('aria-owns', updatedId);
-    await page.evaluate(id => {
+    await page.evaluate((id) => {
       const grid = document.querySelector('revo-grid')!;
       const host = document.createElement('div');
       document.body.append(host);
@@ -374,7 +394,7 @@ test.describe('accessibility', () => {
       root.append(collision);
       document
         .querySelectorAll('style')
-        .forEach(style => root.append(style.cloneNode(true)));
+        .forEach((style) => root.append(style.cloneNode(true)));
       root.append(grid);
     }, updatedId);
     await expect(header).not.toHaveAttribute('id', updatedId);
@@ -404,7 +424,7 @@ test.describe('accessibility', () => {
     });
     await page.evaluate(() => {
       const grid = document.querySelector('revo-grid')!;
-      grid.addEventListener('beforeheaderrender', event => {
+      grid.addEventListener('beforeheaderrender', (event) => {
         const { detail } = event as CustomEvent<
           HTMLRevogrHeaderElementEventMap['beforeheaderrender']
         >;
@@ -425,11 +445,11 @@ test.describe('accessibility', () => {
     await expect(lastHeader).not.toHaveClass(/rgHeaderCell/);
     await expect
       .poll(() =>
-        owner.evaluate(row =>
+        owner.evaluate((row) =>
           row
             .getAttribute('aria-owns')!
             .split(' ')
-            .map(id =>
+            .map((id) =>
               row.ownerDocument.getElementById(id)?.textContent?.trim(),
             ),
         ),
@@ -440,11 +460,11 @@ test.describe('accessibility', () => {
     ).toHaveCount(0);
     await expect
       .poll(() =>
-        owner.evaluate(row =>
+        owner.evaluate((row) =>
           row
             .getAttribute('aria-owns')!
             .split(' ')
-            .every(id => !!row.ownerDocument.getElementById(id)),
+            .every((id) => !!row.ownerDocument.getElementById(id)),
         ),
       )
       .toBe(true);
@@ -459,7 +479,7 @@ test.describe('accessibility', () => {
     });
     await page.evaluate(() => {
       const grid = document.querySelector('revo-grid')!;
-      grid.addEventListener('beforeheaderrender', event => {
+      grid.addEventListener('beforeheaderrender', (event) => {
         const { detail } = event as CustomEvent<
           HTMLRevogrHeaderElementEventMap['beforeheaderrender']
         >;
@@ -484,9 +504,9 @@ test.describe('accessibility', () => {
     const owner = page.locator('[role="row"][aria-owns]');
     await expect
       .poll(() =>
-        owner.evaluate(row => {
+        owner.evaluate((row) => {
           const ids = row.getAttribute('aria-owns')!.split(' ');
-          return ids.map(id => {
+          return ids.map((id) => {
             const matches = row.ownerDocument.querySelectorAll(
               `#${CSS.escape(id)}`,
             );
@@ -510,7 +530,7 @@ test.describe('accessibility', () => {
           group.indexes = [];
         }
       });
-      grid.addEventListener('beforegroupheaderrender', event => {
+      grid.addEventListener('beforegroupheaderrender', (event) => {
         const { detail } = event as CustomEvent<
           HTMLRevogrHeaderElementEventMap['beforegroupheaderrender']
         >;
@@ -602,10 +622,10 @@ test.describe('accessibility', () => {
     await page.keyboard.press('Tab');
     await expect(attribution).toBeFocused();
     await expect(attribution).toHaveCSS('opacity', '1');
-    await attribution.evaluate(link => {
+    await attribution.evaluate((link) => {
       link.addEventListener(
         'click',
-        event => {
+        (event) => {
           event.preventDefault();
           link.dataset.activated = String(event.isTrusted);
         },
@@ -617,12 +637,12 @@ test.describe('accessibility', () => {
     await page.keyboard.press('Tab');
     await expect(treegrid).toBeFocused();
 
-    await grid.evaluate(element =>
+    await grid.evaluate((element) =>
       element.setAttribute('aria-label', 'People'),
     );
     await expect(treegrid).toHaveAccessibleName('People');
 
-    await grid.evaluate(element => {
+    await grid.evaluate((element) => {
       const label = document.createElement('span');
       label.id = 'grid-label';
       label.textContent = 'Team roster';
@@ -656,7 +676,7 @@ test.describe('accessibility', () => {
     await grid.getByRole('treegrid').focus();
     await page.keyboard.press('Tab');
     await expect(rowHeaderPane).toBeFocused();
-    const rowHeaderStart = await rowHeaderPane.evaluate(el => {
+    const rowHeaderStart = await rowHeaderPane.evaluate((el) => {
       el.addEventListener(
         'scrollend',
         () => {
@@ -668,19 +688,19 @@ test.describe('accessibility', () => {
     });
     await page.keyboard.press('PageDown');
     await expect
-      .poll(() => rowHeaderPane.evaluate(el => el.scrollTop))
+      .poll(() => rowHeaderPane.evaluate((el) => el.scrollTop))
       .toBeGreaterThan(rowHeaderStart);
     await expect(rowHeaderPane).toHaveAttribute('data-scroll-ended', 'true');
-    const synchronizedTop = await rowHeaderPane.evaluate(el => el.scrollTop);
+    const synchronizedTop = await rowHeaderPane.evaluate((el) => el.scrollTop);
     await expect
-      .poll(() => dataPane.evaluate(el => el.scrollTop))
+      .poll(() => dataPane.evaluate((el) => el.scrollTop))
       .toBe(synchronizedTop);
     await page.keyboard.press('Tab');
     await expect(dataPane).toBeFocused();
-    const dataStart = await dataPane.evaluate(el => el.scrollTop);
+    const dataStart = await dataPane.evaluate((el) => el.scrollTop);
     await page.keyboard.press('PageDown');
     await expect
-      .poll(() => dataPane.evaluate(el => el.scrollTop))
+      .poll(() => dataPane.evaluate((el) => el.scrollTop))
       .toBeGreaterThan(dataStart);
 
     await page.evaluate(() => {

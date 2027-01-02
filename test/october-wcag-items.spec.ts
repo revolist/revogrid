@@ -5,8 +5,14 @@ import ColumnDataProvider from '../src/services/column.data.provider';
 describe('represented ARIA row counts', () => {
   it('uses real data-store updates, trimming and disposal without reacting to cell edits', () => {
     const grid = document.createElement('div') as HTMLRevoGridElement;
-    const stores = { rowPinStart: new DataStore('rowPinStart'), rgRow: new DataStore('rgRow'), rowPinEnd: new DataStore('rowPinEnd') };
-    stores.rowPinStart.updateData([{}]); stores.rgRow.updateData([{}, {}, {}]); stores.rowPinEnd.updateData([{}]);
+    const stores = {
+      rowPinStart: new DataStore('rowPinStart'),
+      rgRow: new DataStore('rgRow'),
+      rowPinEnd: new DataStore('rowPinEnd'),
+    };
+    stores.rowPinStart.updateData([{}]);
+    stores.rgRow.updateData([{}, {}, {}]);
+    stores.rowPinEnd.updateData([{}]);
     const plugin = new WCAGPlugin(grid, {
       data: { stores },
       column: new ColumnDataProvider(),

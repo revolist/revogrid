@@ -38,7 +38,7 @@ describe('clipboard tabular text', () => {
 
   it.each(['\n', '\r', '\r\n'])(
     'parses spreadsheet quoted fields with %j row separators',
-    separator => {
+    (separator) => {
       expect(
         parse(`"a\tb"\t"say ""hi"""\t${separator}\t"line${separator}two"\t`),
       ).toEqual([
@@ -55,7 +55,7 @@ describe('clipboard tabular text', () => {
 
   it.each(['\n', '\r', '\r\n'])(
     'ignores one final row terminator %j without losing explicit empty fields',
-    separator => {
+    (separator) => {
       expect(parse(`pasted${separator}`)).toEqual([['pasted']]);
       expect(parse(`a\tb${separator}c\td${separator}`)).toEqual([
         ['a', 'b'],
@@ -69,7 +69,10 @@ describe('clipboard tabular text', () => {
 
   it('preserves ordinary text, literal unmatched quotes, and explicit empty rows', () => {
     expect(parse('')).toEqual([['']]);
-    expect(parse('a\t\tb\r\n\t\n')).toEqual([['a', '', 'b'], ['', '']]);
+    expect(parse('a\t\tb\r\n\t\n')).toEqual([
+      ['a', '', 'b'],
+      ['', ''],
+    ]);
     expect(parse('say "hi"\t"unclosed\n"closed" suffix')).toEqual([
       ['say "hi"', '"unclosed'],
       ['"closed" suffix'],
@@ -78,19 +81,49 @@ describe('clipboard tabular text', () => {
 });
 
 describe('clipboard paste events', () => {
+  it('uses the beforepaste text replacement when HTML has no table', () => {
+    const clipboard = new Clipboard();
+    clipboard['htmlParse'] = jest.fn(() => null);
+    const pasteRegion = jest.fn();
+    clipboard['beforePaste'] = {
+      emit: (detail) =>
+        new CustomEvent('beforepaste', {
+          detail: { ...detail, dataText: 'normalized' },
+        }),
+    };
+    clipboard['beforePasteApply'] = {
+      emit: (detail) => new CustomEvent('beforepasteapply', { detail }),
+    };
+    clipboard['pasteRegion'] = { emit: pasteRegion };
+    clipboard['afterPasteApply'] = {
+      emit: (detail) => new CustomEvent('afterpasteapply', { detail }),
+    };
+
+    clipboard.onPaste({
+      clipboardData: {
+        types: ['text/html', 'text/plain'],
+        getData: (type: string) =>
+          type === 'text/html' ? '<p>original</p>' : 'original',
+      },
+      preventDefault: jest.fn(),
+    } as unknown as ClipboardEvent);
+
+    expect(pasteRegion).toHaveBeenCalledWith([['normalized']]);
+  });
+
   it('emits afterpasteapply with the data replaced in beforepasteapply', () => {
     const clipboard = new Clipboard();
     const replaced = [['replaced']];
     const pasteRegion = jest.fn();
-    const afterPasteApply = jest.fn(payload => ({
+    const afterPasteApply = jest.fn((payload) => ({
       detail: payload,
       defaultPrevented: false,
     }));
     (clipboard as any).beforePaste = {
-      emit: jest.fn(p => ({ detail: p, defaultPrevented: false })),
+      emit: jest.fn((p) => ({ detail: p, defaultPrevented: false })),
     };
     (clipboard as any).beforePasteApply = {
-      emit: jest.fn(p => ({
+      emit: jest.fn((p) => ({
         detail: { ...p, parsed: replaced },
         defaultPrevented: false,
       })),
@@ -110,24 +143,56 @@ describe('clipboard paste events', () => {
     expect(afterPasteApply.mock.calls[0][0].parsed).toBe(replaced);
   });
 
-  it.each([
-    [['text/html', 'text/plain']],
-    [['text/plain', 'text/html']],
-  ])('reads text/html when types are %j', types => {
+  it.each([[['text/html', 'text/plain']], [['text/plain', 'text/html']]])(
+    'reads text/html when types are %j',
+    (types) => {
+      const clipboard = new Clipboard();
+      const beforePaste = jest.fn((p) => ({
+        detail: p,
+        defaultPrevented: true,
+      }));
+      (clipboard as any).beforePaste = { emit: beforePaste };
+
+      clipboard.onPaste({
+        clipboardData: {
+          types,
+          getData: (type: string) =>
+            type === 'text/html' ? '<table></table>' : 'plain',
+        },
+        preventDefault: jest.fn(),
+      } as unknown as ClipboardEvent);
+
+      expect(beforePaste.mock.calls[0][0].isHTML).toBe(true);
+      expect(beforePaste.mock.calls[0][0].raw).toBe('<table></table>');
+    },
+  );
+});
+
+describe('native clipboard in text controls', () => {
+  it.each(['input', 'textarea', 'select'])('leaves paste in a %s', (tag) => {
     const clipboard = new Clipboard();
-    const beforePaste = jest.fn(p => ({ detail: p, defaultPrevented: true }));
-    (clipboard as any).beforePaste = { emit: beforePaste };
+    const emit = jest.fn(() => ({ defaultPrevented: true }));
+    clipboard.beforePaste = { emit } as any;
+    const input = document.createElement(tag);
+    const event = {
+      target: input,
+      composedPath: () => [input],
+      clipboardData: { types: [], getData: () => 'text' },
+    } as unknown as ClipboardEvent;
+    clipboard.onPaste(event);
+    expect(emit).not.toHaveBeenCalled();
+  });
 
+  it('still sends grid paste through the normal event', () => {
+    const clipboard = new Clipboard();
+    const emit = jest.fn(() => ({ defaultPrevented: true }));
+    clipboard.beforePaste = { emit } as any;
+    const cell = document.createElement('div');
     clipboard.onPaste({
-      clipboardData: {
-        types,
-        getData: (type: string) =>
-          type === 'text/html' ? '<table></table>' : 'plain',
-      },
-      preventDefault: jest.fn(),
+      target: cell,
+      composedPath: () => [cell],
+      clipboardData: { types: [], getData: () => 'text' },
     } as unknown as ClipboardEvent);
-
-    expect(beforePaste.mock.calls[0][0].isHTML).toBe(true);
-    expect(beforePaste.mock.calls[0][0].raw).toBe('<table></table>');
+    expect(emit).toHaveBeenCalledTimes(1);
   });
 });

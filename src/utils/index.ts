@@ -6,7 +6,6 @@ export * from './key.utils';
 export * from './key.codes';
 export * from './row-header-utils';
 
-
 /* Generate range on size
  */
 export function range(size: number, startAt = 0): number[] {
@@ -19,7 +18,11 @@ export function range(size: number, startAt = 0): number[] {
 }
 
 /* Find index position in array */
-export function findPositionInArray<T>(this: T[], el: T, compareFn: (el: T, el2: T) => number): number {
+export function findPositionInArray<T>(
+  this: T[],
+  el: T,
+  compareFn: (el: T, el2: T) => number,
+): number {
   return (function (arr): number {
     let m = 0;
     let n = arr.length - 1;
@@ -44,7 +47,11 @@ export function findPositionInArray<T>(this: T[], el: T, compareFn: (el: T, el2:
 /**
  * Sorted push
  */
-export function pushSorted<T>(arr: T[], el: T, fn: (el: T, el2: T) => number): T[] {
+export function pushSorted<T>(
+  arr: T[],
+  el: T,
+  fn: (el: T, el2: T) => number,
+): T[] {
   const position = findPositionInArray.bind(arr)(el, fn);
   arr.splice(position < 0 ? -position - 1 : position, 0, el);
   return arr;
@@ -58,7 +65,11 @@ function simpleCompare<T>(el1: T, el2: T): boolean {
 /**
  * Merge sorted array helper function
  */
-export function mergeSortedArray<T>(arr1: T[], arr2: T[], compareFn: (el: T, el2: T) => boolean = simpleCompare): T[] {
+export function mergeSortedArray<T>(
+  arr1: T[],
+  arr2: T[],
+  compareFn: (el: T, el2: T) => boolean = simpleCompare,
+): T[] {
   const merged: T[] = [];
   let index1 = 0;
   let index2 = 0;
@@ -68,7 +79,10 @@ export function mergeSortedArray<T>(arr1: T[], arr2: T[], compareFn: (el: T, el2
     let isArr1Depleted = index1 >= arr1.length;
     let isArr2Depleted = index2 >= arr2.length;
 
-    if (!isArr1Depleted && (isArr2Depleted || compareFn(arr1[index1], arr2[index2]))) {
+    if (
+      !isArr1Depleted &&
+      (isArr2Depleted || compareFn(arr1[index1], arr2[index2]))
+    ) {
       merged[current] = arr1[index1];
       index1++;
     } else {
@@ -122,7 +136,11 @@ export function getScrollbarSize(document: Document): number {
  *
  * ~~ return value does the equivalent of Math.floor but faster.
  */
-export function scaleValue(value: number, from: [number, number], to: [number, number]): number {
+export function scaleValue(
+  value: number,
+  from: [number, number],
+  to: [number, number],
+): number {
   return ((to[1] - to[0]) * (value - from[0])) / (from[1] - from[0]) + to[0];
 }
 
@@ -139,9 +157,14 @@ export async function timeout(delay = 0): Promise<void> {
  * Type script mixins
  */
 export function applyMixins(derivedCtor: any, constructors: any[]) {
-  constructors.forEach(baseCtor => {
-    Object.getOwnPropertyNames(baseCtor.prototype).forEach(name => {
-      Object.defineProperty(derivedCtor.prototype, name, Object.getOwnPropertyDescriptor(baseCtor.prototype, name) || Object.create(null));
+  constructors.forEach((baseCtor) => {
+    Object.getOwnPropertyNames(baseCtor.prototype).forEach((name) => {
+      Object.defineProperty(
+        derivedCtor.prototype,
+        name,
+        Object.getOwnPropertyDescriptor(baseCtor.prototype, name) ||
+          Object.create(null),
+      );
     });
   });
 }

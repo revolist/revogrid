@@ -171,7 +171,9 @@ export function isBeforeFirst({ x, y }: Cell) {
 //   return null;
 // }
 
-export function styleByCellProps(styles: { [key: string]: number }): RangeAreaCss {
+export function styleByCellProps(styles: {
+  [key: string]: number;
+}): RangeAreaCss {
   return {
     left: `${styles.left}px`,
     top: `${styles.top}px`,
@@ -191,8 +193,10 @@ export function getCell(
     'indexToItem' | 'indexes' | 'originItemSize'
   >,
 ) {
-  const rowOffset = (dimensionRow as { renderOffset?: number }).renderOffset || 0;
-  const colOffset = (dimensionCol as { renderOffset?: number }).renderOffset || 0;
+  const rowOffset =
+    (dimensionRow as { renderOffset?: number }).renderOffset || 0;
+  const colOffset =
+    (dimensionCol as { renderOffset?: number }).renderOffset || 0;
   const top = getItemByIndex(dimensionRow, y).start - rowOffset;
   const left = getItemByIndex(dimensionCol, x).start - colOffset;
   const bottom = getItemByIndex(dimensionRow, y1).end - rowOffset;
