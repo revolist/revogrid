@@ -212,6 +212,20 @@ export interface ColumnType<
   ) => any;
 }
 export type Order = 'asc' | 'desc' | undefined;
+
+/**
+ * Structured filter configuration for an individual column.
+ */
+export interface ColumnFilterOption {
+  /** Filter family, or ordered filter families, available to the column. */
+  type: string | string[];
+  /**
+   * Preferred operator shown when the column has no filter conditions, or false
+   * to disable the draft.
+   */
+  default?: string | false;
+}
+
 /**
  * Interface for regular column definition.
  * Regular column can be any column that is not a grouping column.
@@ -244,7 +258,7 @@ export interface ColumnRegular<
   /**
    * Filter. Require filter plugin to be installed and activated through grid config filter.
    */
-  filter?: boolean | string | string[];
+  filter?: boolean | string | string[] | ColumnFilterOption;
   /** Partial column override for the grid-level blank filtering policy. */
   blankSemantics?: BlankSemantics;
   /**

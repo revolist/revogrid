@@ -576,7 +576,7 @@ test.describe('row resize plugin', () => {
 
     await clickFilterButton(page, 'row-resize-filter-status');
     const panel = page.locator(SELECTORS.filterPanel);
-    await panel.getByRole('combobox').selectOption({ label: 'Contains' });
+    await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
 
     await expect
@@ -627,7 +627,7 @@ test.describe('row resize plugin', () => {
 
     await clickFilterButton(page, 'filtered-row-definition-status');
     const panel = page.locator(SELECTORS.filterPanel);
-    await panel.getByRole('combobox').selectOption({ label: 'Contains' });
+    await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
     await expect
       .poll(() => visibleColumnValues(page, 0))
@@ -708,7 +708,7 @@ test.describe('row resize plugin', () => {
 
     await clickFilterButton(page, 'filtered-row-resize-status');
     const panel = page.locator(SELECTORS.filterPanel);
-    await panel.getByRole('combobox').selectOption({ label: 'Contains' });
+    await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
     await expect
       .poll(() => visibleColumnValues(page, 0))
@@ -831,7 +831,7 @@ test.describe('row resize plugin', () => {
 
     await clickFilterButton(page, 'colliding-row-size-filter-status');
     const panel = page.locator(SELECTORS.filterPanel);
-    await panel.getByRole('combobox').selectOption({ label: 'Contains' });
+    await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
     await expect
       .poll(() => visibleColumnValues(page, 0))
