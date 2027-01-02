@@ -260,7 +260,7 @@ export default class DimensionProvider {
 
   setViewPortCoordinate({
     type,
-    coordinate = this.viewports.stores[type].lastCoordinate,
+    coordinate,
     force = false,
   }: {
     coordinate?: number;
@@ -279,7 +279,7 @@ export default class DimensionProvider {
     // Render offset must use the true logical scroll coordinate
     // It is the logical scroll position that should be used for compressed-scroll offset math.
     const renderCoordinate = Math.min(
-      Math.max(0, coordinate), // prevents negative scroll positions
+      Math.max(0, coordinate ?? this.viewports.stores[type].logicalCoordinate),
       scrollDimension.logicalScrollSize,
     ); // prevents positions past the logical end
 

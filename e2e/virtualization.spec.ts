@@ -11,6 +11,8 @@ import {
   getSelectedRange,
   mainDataRows,
   mountGrid,
+  pinnedBottomCell,
+  pinnedTopCell,
   SELECTORS,
   scrollToCell,
   setCellsFocus,
@@ -938,5 +940,92 @@ test.describe('virtualization', () => {
         changedNearTarget: true,
         nextProp: `c${interactionColumn}`,
       });
+  });
+
+  const props = Array.from({ length: 80 }, (_, i) => `c${i}`);
+  const columns = props.map((prop) => ({ prop, size: 100 }));
+
+  test('applies the initial frame-size attribute to both axes', async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<revo-grid frame-size="20" style="display:block;width:400px;height:240px"></revo-grid>',
+    );
+    await page.locator(SELECTORS.grid).evaluate(
+      (grid, data) => {
+        Object.assign(grid, data);
+      },
+      { rowSize: 30, columns, source: buildRows(100, props) },
+    );
+    await page.waitForChanges();
+
+    await expect(dataCell(page, 18, 12)).toHaveText('R19C13');
+    await expect(dataCell(page, 99, 0)).toHaveCount(0);
+    await expect(dataCell(page, 0, 79)).toHaveCount(0);
+  });
+
+  test('updates frameSize at the current scroll position and restores it after toggling virtualization', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      width: 400,
+      height: 240,
+      rowSize: 30,
+      columns,
+      source: buildRows(200, props),
+      pinnedTopSource: [{ c30: 'Top' }],
+      pinnedBottomSource: [{ c30: 'Bottom' }],
+    });
+    const update = async (values: {
+      frameSize?: number;
+      disableVirtualY?: boolean;
+      disableVirtualX?: boolean;
+    }) => {
+      await page.locator(SELECTORS.grid).evaluate((grid, data) => {
+        Object.assign(grid, data);
+      }, values);
+      await page.waitForChanges();
+    };
+
+    await scrollToCell(page, 3000, 3000);
+    await expect(dataCell(page, 100, 30)).toHaveText('R101C31');
+    await setCellsFocus(page, { x: 31, y: 101 });
+    const rows = mainDataRows(page);
+    const initial = await rows.count();
+    await expect(dataCell(page, 90, 20)).toHaveCount(0);
+    await expect(dataCell(page, 99, 29)).toHaveCount(1);
+
+    await update({ frameSize: 20 });
+    await expect(dataCell(page, 90, 20)).toHaveText('R91C21');
+    await expect.poll(() => rows.count()).toBeGreaterThan(initial);
+    await expect(dataCell(page, 0, 30)).toHaveCount(0);
+    await expect(dataCell(page, 100, 0)).toHaveCount(0);
+
+    await update({ frameSize: 0 });
+    await expect.poll(() => rows.count()).toBeLessThan(initial);
+    await expect(dataCell(page, 100, 29)).toHaveCount(0);
+    await expect(dataCell(page, 99, 30)).toHaveCount(0);
+
+    await update({ disableVirtualY: true });
+    await expect(rows).toHaveCount(200);
+    await update({ disableVirtualY: false });
+    await expect.poll(() => rows.count()).toBeLessThan(initial);
+    await update({ disableVirtualX: true });
+    await expect(dataCell(page, 100, 0)).toHaveCount(1);
+    await update({ disableVirtualX: false });
+    await expect(dataCell(page, 100, 0)).toHaveCount(0);
+
+    await expect(dataCell(page, 100, 30)).toHaveText('R101C31');
+    await expect(pinnedTopCell(page, 0, 30)).toHaveText('Top');
+    await expect(pinnedBottomCell(page, 0, 30)).toHaveText('Bottom');
+    await expect
+      .poll(() => getFocused(page))
+      .toMatchObject({ cell: { x: 31, y: 101 } });
+    const viewport = page.locator(SELECTORS.mainViewport);
+    await expect(viewport).toHaveJSProperty('scrollLeft', 3000);
+    await expect(viewport.locator('.vertical-inner')).toHaveJSProperty(
+      'scrollTop',
+      3000,
+    );
   });
 });

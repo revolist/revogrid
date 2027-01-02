@@ -5,7 +5,6 @@ import {
   getLastItem,
   getUpdatedItemsByPosition,
   clampViewportCoordinate,
-  getViewportMaxCoordinate,
   isActiveRange,
   setItemSizes,
   updateMissingAndRange,
@@ -55,6 +54,8 @@ export class ViewportStore {
 
   // last coordinate for store position restore
   private lastKnownScroll = 0;
+  private scrollPosition = 0;
+  private frameOffset = 1;
 
   get lastCoordinate() {
     return this.lastKnownScroll;
@@ -66,13 +67,36 @@ export class ViewportStore {
     this.store = createStore(initialState());
   }
 
+  /** Logical scroll position, before the end-of-viewport adjustment. */
+  get logicalCoordinate() {
+    return this.scrollPosition;
+  }
+
+  setFrameSize(size: number, dimension: DimensionDataViewport, virtual = true) {
+    if (!virtual) {
+      this.frameOffset = 1;
+      return;
+    }
+    const next = Number.isFinite(size) ? Math.max(0, size) : 1;
+    // Disabling virtualization replaces the measured window with the full size.
+    // Re-enabling it need not trigger another resize event.
+    const clientSize = this.store.get('clientSize');
+    if (clientSize && clientSize !== this.store.get('virtualSize')) {
+      this.store.set('virtualSize', clientSize);
+    } else if (next === this.frameOffset) {
+      return;
+    }
+    this.frameOffset = next;
+    this.setViewPortCoordinate(this.scrollPosition, dimension, true);
+  }
+
   /**
    * Render viewport based on coordinate
    * It's the main method for draw
    * Use force if you want to re-render viewport
    */
   setViewPortCoordinate(
-    position: number,
+    position: number | undefined,
     dimension: DimensionDataViewport,
     force = false,
   ) {
@@ -82,31 +106,31 @@ export class ViewportStore {
       return;
     }
 
-    const frameOffset = 1;
-    const singleOffsetInPx = dimension.originItemSize * frameOffset;
-    // add offset to virtual size from both sides
-    const outsize = singleOffsetInPx * 2;
-    // math virtual size is based on visible area + 2 items outside of visible area
-    const virtualSize = viewportSize + outsize;
-
-    const maxCoordinate = getViewportMaxCoordinate(
+    // Preserve the actual scroll position even while rendering the entire axis.
+    this.scrollPosition = clampViewportCoordinate(
+      position ?? this.scrollPosition,
+      dimension,
+      this.store.get('clientSize') || viewportSize,
+      0,
+    );
+    // Resize and row-resize anchoring must not depend on the overscan budget.
+    this.lastCoordinate = clampViewportCoordinate(
+      position ?? this.lastCoordinate,
       dimension,
       viewportSize,
-      frameOffset,
-    );
-    let pos = clampViewportCoordinate(
-      position,
-      dimension,
-      viewportSize,
-      frameOffset,
     );
 
-    // store last coordinate for further restore on redraw
-    this.lastCoordinate = pos;
-
-    // actual position is less than first item start based on offset
-    pos -= singleOffsetInPx;
-    pos = pos < 0 ? 0 : pos < maxCoordinate ? pos : maxCoordinate;
+    const offset = dimension.originItemSize * this.frameOffset;
+    const virtualSize = viewportSize + 2 * offset;
+    const pos = Math.max(
+      0,
+      clampViewportCoordinate(
+        this.scrollPosition,
+        dimension,
+        viewportSize,
+        this.frameOffset,
+      ) - offset,
+    );
 
     let allItems: ItemsToUpdate;
     // if force clear all items and start from 0
