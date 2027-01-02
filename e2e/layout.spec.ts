@@ -40,7 +40,9 @@ test.describe('layout', () => {
     await expect(dataCell(page, 0, 0)).toHaveText('Northstar Labs');
   });
 
-  test('contains horizontal overscroll within the grid viewport', async ({ page }) => {
+  test('contains horizontal overscroll within the grid viewport', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: buildColumns(
         Array.from({ length: 10 }, (_, index) => ({
@@ -48,7 +50,10 @@ test.describe('layout', () => {
           size: 120,
         })),
       ),
-      source: buildRows(2, Array.from({ length: 10 }, (_, index) => `col${index}`)),
+      source: buildRows(
+        2,
+        Array.from({ length: 10 }, (_, index) => `col${index}`),
+      ),
       width: 420,
       height: 240,
       colSize: 120,
@@ -56,7 +61,7 @@ test.describe('layout', () => {
 
     const overscrollBehaviorX = await page
       .locator(SELECTORS.mainViewport)
-      .evaluate(element => getComputedStyle(element).overscrollBehaviorX);
+      .evaluate((element) => getComputedStyle(element).overscrollBehaviorX);
 
     expect(overscrollBehaviorX).toBe('contain');
   });
@@ -87,10 +92,16 @@ test.describe('layout', () => {
     await expect(page.locator(SELECTORS.grid)).toHaveAttribute('dir', 'rtl');
   });
 
-  test('does not render inactive header sort or resize affordances', async ({ page }) => {
+  test('does not render inactive header sort or resize affordances', async ({
+    page,
+  }) => {
     const columns = [
       { prop: 'id', name: 'ID', ...withHeaderTestId('inactive-header-id') },
-      { prop: 'name', name: 'Name', ...withHeaderTestId('inactive-header-name') },
+      {
+        prop: 'name',
+        name: 'Name',
+        ...withHeaderTestId('inactive-header-name'),
+      },
       {
         prop: 'role',
         name: 'Role',
@@ -137,10 +148,156 @@ test.describe('layout', () => {
     await expect(activeHeader.locator('.no-resize')).toHaveCount(0);
   });
 
-  test('resizes a column and keeps header and cell widths aligned', async ({ page }) => {
+  for (const theme of ['default', 'compact', 'material']) {
+    for (const rtl of [false, true]) {
+      test(`keeps sorting controls outside the label in ${theme} (${rtl ? 'rtl' : 'ltr'})`, async ({
+        page,
+      }) => {
+        await mountGrid(page, {
+          columns: [
+            {
+              prop: 'id',
+              name: '🎰 Ticker',
+              size: 100,
+              sortable: true,
+              order: 'asc',
+              ...withHeaderTestId('sorted-ticker'),
+            },
+            {
+              prop: 'name',
+              name: 'Company Name',
+              size: 180,
+              sortable: true,
+              order: 'asc',
+            },
+          ],
+          source: SAMPLE_ROWS.pair,
+          theme,
+          rtl,
+          resize: true,
+          filter: true,
+        });
+        // Register the opt-in filter plugin before testing its hidden/shown layout.
+        await page.evaluate(() => {
+          document.querySelector('revo-grid')!.filter = false;
+        });
+        await page.waitForChanges();
+        const header = page.getByTestId('sorted-ticker');
+        const assertSeparated = async () => {
+          await expect
+            .poll(() =>
+              header.evaluate((element) => {
+                const label = element
+                  .querySelector('.header-content')!
+                  .getBoundingClientRect();
+                const controls = element
+                  .querySelector('.header-controls')!
+                  .getBoundingClientRect();
+                return (
+                  Math.min(label.right, controls.right) -
+                  Math.max(label.left, controls.left)
+                );
+              }),
+            )
+            .toBeLessThanOrEqual(0);
+          await expect(header.locator('.sort-indicator i')).toBeVisible();
+        };
+        await assertSeparated();
+        await expect(header.locator('.sort-order-index')).toHaveText('1');
+        await page.evaluate(() => {
+          document.querySelector('revo-grid')!.filter = true;
+        });
+        await page.waitForChanges();
+        await header.hover();
+        await expect(header.locator('.rv-filter')).toHaveCSS('width', '24px');
+        await assertSeparated();
+        await header.locator('.header-content').click();
+        await expect(header.locator('.sort-indicator .desc')).toHaveCount(1);
+        await assertSeparated();
+      });
+    }
+  }
+
+  for (const theme of ['compact', 'material'] as const) {
+    test(`keeps the active sort control clear of header text in ${theme} without filtering`, async ({
+      page,
+    }) => {
+      await mountGrid(page, {
+        columns: [
+          {
+            prop: 'month',
+            name: 'Jun 2026',
+            sortable: true,
+            order: 'asc',
+            size: 120,
+            ...withHeaderTestId(`sorted-header-${theme}`),
+          },
+        ],
+        source: [{ month: 120 }],
+        filter: false,
+        theme,
+        width: 120,
+      });
+
+      const header = page.getByTestId(`sorted-header-${theme}`);
+      const boxes = await header.evaluate((element) => {
+        const content = element.querySelector('.header-content');
+        const controls = element.querySelector('.header-controls');
+        if (!content || !controls) {
+          throw new Error('Expected sorted header content and controls');
+        }
+        const contentBox = content.getBoundingClientRect();
+        const controlsBox = controls.getBoundingClientRect();
+        return {
+          contentRight: contentBox.right,
+          controlsLeft: controlsBox.left,
+        };
+      });
+
+      expect(boxes.contentRight).toBeLessThanOrEqual(boxes.controlsLeft);
+    });
+
+    test(`keeps RevoGrid filter header content in place when sorted in ${theme}`, async ({
+      page,
+    }) => {
+      await mountGrid(page, {
+        columns: [
+          {
+            prop: 'status',
+            name: 'All',
+            sortable: true,
+            order: 'asc',
+            filter: true,
+            size: 120,
+            ...withHeaderTestId(`filtered-header-${theme}`),
+          },
+        ],
+        source: [{ status: 'Active' }],
+        filter: true,
+        theme,
+        width: 120,
+      });
+
+      const header = page.getByTestId(`filtered-header-${theme}`);
+      await expect(header.locator(SELECTORS.filterButton)).toHaveCount(1);
+      await expect(header.locator('.header-content')).toHaveCSS(
+        'margin-right',
+        '0px',
+      );
+    });
+  }
+
+  test('resizes a column and keeps header and cell widths aligned', async ({
+    page,
+  }) => {
     const columns = [
       { prop: 'id', name: 'ID' },
-      { prop: 'name', name: 'Name', size: 120, ...withHeaderTestId('resize-name') },
+      {
+        prop: 'name',
+        name: 'Name',
+        size: 120,
+        ...withHeaderTestId('resize-name'),
+      },
       { prop: 'role', name: 'Role' },
     ];
 
@@ -178,10 +335,14 @@ test.describe('layout', () => {
     const afterCellBox = await dataCell(page, 0, 1).boundingBox();
 
     expect(afterHeaderBox!.width).toBeGreaterThan(beforeHeaderBox!.width + 20);
-    expect(Math.abs(afterHeaderBox!.width - afterCellBox!.width)).toBeLessThan(2);
+    expect(Math.abs(afterHeaderBox!.width - afterCellBox!.width)).toBeLessThan(
+      2,
+    );
   });
 
-  test('supports theme switching and rtl layout without breaking focus rendering', async ({ page }) => {
+  test('supports theme switching and rtl layout without breaking focus rendering', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: basicColumns(['id', 'name', 'role']),
       source: SAMPLE_ROWS.pair,
@@ -190,7 +351,10 @@ test.describe('layout', () => {
       range: true,
     });
 
-    await expect(page.locator(SELECTORS.grid)).toHaveAttribute('theme', 'compact');
+    await expect(page.locator(SELECTORS.grid)).toHaveAttribute(
+      'theme',
+      'compact',
+    );
     await expect(page.locator(SELECTORS.grid)).toHaveAttribute('dir', 'rtl');
 
     await setCellsFocus(page, { x: 1, y: 1 });

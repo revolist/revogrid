@@ -15,7 +15,12 @@ import {
 } from '@stencil/core';
 import debounce from 'lodash/debounce';
 
-import { AndOrButton, isFilterBtn, ReorderButton, TrashButton } from './filter.button';
+import {
+  AndOrButton,
+  isFilterBtn,
+  ReorderButton,
+  TrashButton,
+} from './filter.button';
 import '../../utils/closest.polifill';
 import {
   FilterCaptions,
@@ -227,7 +232,8 @@ export class FilterPanel {
                 <div
                   class={{
                     'multi-filter-list-row': true,
-                    'filter-row-drop-active': this.draggedFilterId !== undefined && !isDragging,
+                    'filter-row-drop-active':
+                      this.draggedFilterId !== undefined && !isDragging,
                     'filter-row-dragging': isDragging,
                     'filter-row-drag-over': isDragOver,
                   }}
@@ -238,21 +244,27 @@ export class FilterPanel {
                       class="filter-row-drop-target"
                       tabIndex={-1}
                       aria-label={`${capts.filterCondition} ${index + 1}`}
-                      onDragOver={e => this.onFilterDragOver(e, filter.id)}
+                      onDragOver={(e) => this.onFilterDragOver(e, filter.id)}
                       onDragLeave={() => this.onFilterDragLeave(filter.id)}
-                      onDrop={e => this.onFilterDrop(e, prop, filter.id)}
+                      onDrop={(e) => this.onFilterDrop(e, prop, filter.id)}
                     />
-                  ) : ''}
+                  ) : (
+                    ''
+                  )}
                   {canReorder ? (
                     <ReorderButton
                       ariaLabel={capts.reorderFilter}
                       dragging={isDragging}
                       dragOver={isDragOver}
-                      onDragStart={e => this.onFilterDragStart(e, filter.id)}
+                      onDragStart={(e) => this.onFilterDragStart(e, filter.id)}
                       onDragEnd={() => this.onFilterDragEnd()}
-                      onKeyDown={e => this.onFilterReorderKeyDown(e, prop, filter.id)}
+                      onKeyDown={(e) =>
+                        this.onFilterReorderKeyDown(e, prop, filter.id)
+                      }
                     />
-                  ) : ''}
+                  ) : (
+                    ''
+                  )}
                   <div class={{ 'select-input': true }}>
                     <select
                       class="select-css select-filter"
@@ -324,7 +336,10 @@ export class FilterPanel {
     const anchorTop = this.changes.anchorY ?? this.changes.y;
     const anchorBottom = this.changes.y;
     const spaceAbove = Math.max(0, anchorTop - VIEWPORT_PADDING);
-    const spaceBelow = Math.max(0, window.innerHeight - anchorBottom - VIEWPORT_PADDING);
+    const spaceBelow = Math.max(
+      0,
+      window.innerHeight - anchorBottom - VIEWPORT_PADDING,
+    );
     const openAbove = pos.height > spaceBelow && spaceAbove > spaceBelow;
     const availableHeight = Math.max(
       VIEWPORT_PADDING,
@@ -344,7 +359,10 @@ export class FilterPanel {
     );
     const left = Math.min(Math.max(VIEWPORT_PADDING, this.changes.x), maxLeft);
     const top = openAbove
-      ? Math.min(Math.max(VIEWPORT_PADDING, anchorTop - adjustedPos.height), maxTop)
+      ? Math.min(
+          Math.max(VIEWPORT_PADDING, anchorTop - adjustedPos.height),
+          maxTop,
+        )
       : Math.min(Math.max(VIEWPORT_PADDING, anchorBottom), maxTop);
 
     el.style.left = `${left}px`;
@@ -484,7 +502,7 @@ export class FilterPanel {
     const items = this.filterItems[prop ?? ''];
     if (!items) return;
 
-    const index = items.findIndex(d => d.id === id);
+    const index = items.findIndex((d) => d.id === id);
     if (index === -1) return;
     items.splice(index, 1);
     this.hasChanges = true;
@@ -550,7 +568,11 @@ export class FilterPanel {
     this.dragOverFilterId = undefined;
   }
 
-  private onFilterReorderKeyDown(e: KeyboardEvent, prop: ColumnProp, sourceId: number) {
+  private onFilterReorderKeyDown(
+    e: KeyboardEvent,
+    prop: ColumnProp,
+    sourceId: number,
+  ) {
     let direction = 0;
     if (e.key === 'ArrowUp') {
       direction = -1;
@@ -564,8 +586,8 @@ export class FilterPanel {
       return;
     }
 
-    const visibleItems = items.filter(item => !item.hidden);
-    const sourceIndex = visibleItems.findIndex(item => item.id === sourceId);
+    const visibleItems = items.filter((item) => !item.hidden);
+    const sourceIndex = visibleItems.findIndex((item) => item.id === sourceId);
     if (sourceIndex === -1) {
       return;
     }
@@ -596,7 +618,7 @@ export class FilterPanel {
     const items = this.filterItems[prop ?? ''];
     if (!items) return;
 
-    const index = items.findIndex(d => d.id === id);
+    const index = items.findIndex((d) => d.id === id);
     if (index === -1) return;
 
     items[index].relation = items[index].relation === 'and' ? 'or' : 'and';
@@ -629,13 +651,13 @@ export class FilterPanel {
         if (filter.hidden) {
           hidden.add(filter.type);
         }
-      })
+      });
     });
 
     const selectedTypes = new Set<string>(
       (this.filterItems[prop] ?? [])
-        .filter(filter => !filter.hidden)
-        .map(filter => filter.type),
+        .filter((filter) => !filter.hidden)
+        .map((filter) => filter.type),
     );
 
     if (!isDefaultTypeRemoved) {
@@ -657,16 +679,16 @@ export class FilterPanel {
     }
 
     for (let gIndex in this.changes.filterTypes) {
-      const group = this.changes.filterTypes[gIndex].filter(k =>
-        !hidden.has(k) && (
-          this.allowDuplicateOperators ||
-          !selectedTypes.has(k) ||
-          (isDefaultTypeRemoved && type === k)
-        ),
+      const group = this.changes.filterTypes[gIndex].filter(
+        (k) =>
+          !hidden.has(k) &&
+          (this.allowDuplicateOperators ||
+            !selectedTypes.has(k) ||
+            (isDefaultTypeRemoved && type === k)),
       );
       if (group.length) {
         options.push(
-          ...group.map(k => (
+          ...group.map((k) => (
             <option value={k} selected={type === k}>
               {this.filterNames[k]}
             </option>
@@ -726,7 +748,7 @@ export class FilterPanel {
         },
         onFocus: () => {
           focusNext();
-        }
+        },
       });
     }
     if (extra !== 'input' && extra !== 'datepicker') {
@@ -734,6 +756,7 @@ export class FilterPanel {
     }
     return (
       <input
+        class="filter-value-input"
         id={`filter-input-${currentFilter.id}`}
         placeholder={capts.placeholder}
         type={extra === 'datepicker' ? 'date' : 'text'}
@@ -743,7 +766,7 @@ export class FilterPanel {
             applyFilter(e.target.value);
           }
         }}
-        onKeyDown={e => {
+        onKeyDown={(e) => {
           if (e.key.toLowerCase() === 'enter') {
             const select = this.getAddFilterSelect();
             if (select) {
@@ -848,8 +871,8 @@ export class FilterPanel {
         <dialog
           class="filter-panel-dialog"
           style={style}
-          ref={el => (this.dialog = el)}
-          onCancel={e => {
+          ref={(el) => (this.dialog = el)}
+          onCancel={(e) => {
             e.preventDefault();
             this.onCancel();
           }}
@@ -860,12 +883,14 @@ export class FilterPanel {
 
             this.changes?.hideDefaultFilters !== true && [
               <label key="filter-title">{capts.title}</label>,
-              <div key="filter-holder" class="filter-holder">{this.getFilterItemsList()}</div>,
+              <div key="filter-holder" class="filter-holder">
+                {this.getFilterItemsList()}
+              </div>,
               <div key="add-filter" class="add-filter">
                 <select
                   id={FILTER_ID}
                   class="select-css"
-                  onChange={e => this.onAddNewFilter(e)}
+                  onChange={(e) => this.onAddNewFilter(e)}
                 >
                   {this.renderSelectOptions(this.currentFilterType)}
                 </select>
@@ -891,7 +916,7 @@ export class FilterPanel {
                   type="button"
                   id="revo-button-ok"
                   aria-label="ok"
-                  class="revo-button green"
+                  class="revo-button outline"
                   onClick={() => this.onCancel()}
                 >
                   {capts.cancel}

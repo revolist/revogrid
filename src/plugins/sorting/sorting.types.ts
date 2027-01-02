@@ -1,4 +1,10 @@
-import type { CellCompareFunc, ColumnProp, ColumnRegular, DimensionRows, Order } from '@type';
+import type {
+  CellCompareFunc,
+  ColumnProp,
+  ColumnRegular,
+  DimensionRows,
+  Order,
+} from '@type';
 
 /**
  * Current sorting order per column property.

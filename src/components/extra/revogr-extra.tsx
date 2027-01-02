@@ -28,10 +28,7 @@ export class RevoGridExtra {
   /**
    * Nodes to render
    */
-  @Prop() nodes: (
-    | VNode
-    | ((c: ExtraNodeFuncConfig) => VNode)
-  )[] = [];
+  @Prop() nodes: (VNode | ((c: ExtraNodeFuncConfig) => VNode))[] = [];
   /**
    * Force component to re-render
    */
@@ -46,7 +43,7 @@ export class RevoGridExtra {
   }
 
   render() {
-    return this.nodes?.map(node => {
+    return this.nodes?.map((node) => {
       // Check if node is a function or a stencil component
       // If function wrap it in a stencil component with the refresh function
       if (typeof node === 'function') {

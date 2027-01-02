@@ -73,6 +73,12 @@ describe('defaultCellCompare', () => {
     expect(cmp('name', { name: '' }, {})).toBe(0);
     expect(cmp('name', { name: null }, { name: '' })).toBe(0);
   });
+
+  it('treats NaN as an empty numeric value with a symmetric comparison', () => {
+    expect(cmp('age', { age: Number.NaN }, { age: Number.NaN })).toBe(0);
+    expect(cmp('age', { age: Number.NaN }, { age: 5 })).toBeLessThan(0);
+    expect(cmp('age', { age: 5 }, { age: Number.NaN })).toBeGreaterThan(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -83,7 +89,9 @@ describe('descCellCompare', () => {
   const descCmp = descCellCompare(ascCmp);
 
   it('"Alice" vs "Bob": asc returns negative → desc returns positive (order inverted)', () => {
-    expect(descCmp('name', { name: 'Alice' }, { name: 'Bob' })).toBeGreaterThan(0);
+    expect(descCmp('name', { name: 'Alice' }, { name: 'Bob' })).toBeGreaterThan(
+      0,
+    );
   });
 
   it('"Z" vs "A": asc returns positive → desc returns negative (order inverted)', () => {
@@ -101,8 +109,8 @@ describe('descCellCompare', () => {
 describe('sortIndexByItems', () => {
   const source = [
     { name: 'Charlie', age: 30 }, // physical index 0
-    { name: 'Alice',   age: 25 }, // physical index 1
-    { name: 'Bob',     age: 35 }, // physical index 2
+    { name: 'Alice', age: 25 }, // physical index 1
+    { name: 'Bob', age: 35 }, // physical index 2
   ];
   const strCmp = (prop: string, a: any, b: any): number => {
     const av = a[prop]?.toString().toLowerCase();
@@ -121,7 +129,9 @@ describe('sortIndexByItems', () => {
   });
 
   it('undefined comparator is treated as no active sorting', () => {
-    expect(sortIndexByItems([2, 0, 1], source, { name: undefined })).toEqual([2, 0, 1]);
+    expect(sortIndexByItems([2, 0, 1], source, { name: undefined })).toEqual([
+      2, 0, 1,
+    ]);
   });
 
   it('sort by name asc → [1,2,0] (Alice→1, Bob→2, Charlie→0)', () => {
@@ -140,6 +150,21 @@ describe('sortIndexByItems', () => {
     );
 
     expect(result).toEqual([1, 2, 0]);
+  });
+
+  it('sorts NaN consistently through the default comparer fast path', () => {
+    const numericSource = [{ age: Number.NaN }, { age: 9 }, { age: 2 }];
+    const cmp = getComparer({ prop: 'age' }, 'asc');
+
+    const result = sortIndexByItems(
+      [0, 1, 2],
+      numericSource,
+      { age: cmp },
+      { age: 'asc' },
+      { age: { prop: 'age' } },
+    );
+
+    expect(result).toEqual([0, 2, 1]);
   });
 
   it('precomputes default parsed values once per sorted row', () => {
@@ -374,11 +399,16 @@ describe('getSortingIndex', () => {
   });
 
   it('ignores inactive sorting entries when ranking additive sorting', () => {
-    expect(getSortingIndex({
-      team: 'asc',
-      priority: undefined,
-      name: 'desc',
-    }, 'name')).toBe(2);
+    expect(
+      getSortingIndex(
+        {
+          team: 'asc',
+          priority: undefined,
+          name: 'desc',
+        },
+        'name',
+      ),
+    ).toBe(2);
   });
 });
 
@@ -422,7 +452,9 @@ describe('SortingPlugin regressions', () => {
       const oldItems = new Set(state.items);
       Object.assign(state, input);
       if (input.proxyItems) {
-        state.items = input.proxyItems.filter((index: number) => oldItems.has(index));
+        state.items = input.proxyItems.filter((index: number) =>
+          oldItems.has(index),
+        );
       }
     });
     return {
@@ -448,7 +480,7 @@ describe('SortingPlugin regressions', () => {
         },
       },
       dimension: {
-        updateSizesPositionByNewDataIndexes: jest.fn(),
+        setViewPortCoordinate: jest.fn(),
       },
       column: {
         getColumns: () => [{ prop: 'name' }],
@@ -473,9 +505,11 @@ describe('SortingPlugin regressions', () => {
     const beforeSourceSorting = jest.fn();
     revogrid.addEventListener('beforesourcesortingapply', beforeSourceSorting);
 
-    revogrid.dispatchEvent(new CustomEvent('beforeanysource', {
-      detail: { type: 'rgRow', source: [] },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('beforeanysource', {
+        detail: { type: 'rgRow', source: [] },
+      }),
+    );
 
     expect(beforeSourceSorting).not.toHaveBeenCalled();
   });
@@ -490,9 +524,11 @@ describe('SortingPlugin regressions', () => {
     (plugin as any).sortingOrder = ['name'];
     revogrid.addEventListener('beforesourcesortingapply', beforeSourceSorting);
 
-    revogrid.dispatchEvent(new CustomEvent('beforeanysource', {
-      detail: { type: 'rgRow', source: [] },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('beforeanysource', {
+        detail: { type: 'rgRow', source: [] },
+      }),
+    );
 
     expect(beforeSourceSorting).toHaveBeenCalledTimes(1);
     expect(plugin.startSorting).toHaveBeenCalledWith(
@@ -507,14 +543,18 @@ describe('SortingPlugin regressions', () => {
     const { plugin, revogrid } = createPlugin();
     plugin.startSorting = jest.fn();
 
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: { columns: [{ prop: 'name', order: 'asc' }] },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: { columns: [{ prop: 'name', order: 'asc' }] },
+      }),
+    );
     expect(plugin.sorting).toEqual({ name: 'asc' });
 
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: { columns: [] },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: { columns: [] },
+      }),
+    );
 
     expect(plugin.sorting).toBeUndefined();
     expect(plugin.sortingFunc).toBeUndefined();
@@ -526,21 +566,25 @@ describe('SortingPlugin regressions', () => {
     const { plugin, revogrid } = createPlugin();
     plugin.startSorting = jest.fn();
 
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: {
-        additive: true,
-        columns: [
-          { prop: 'name', order: 'asc' },
-          { prop: 'age', order: 'desc' },
-        ],
-      },
-    }));
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: {
-        additive: true,
-        columns: [{ prop: 'age', order: undefined }],
-      },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: {
+          additive: true,
+          columns: [
+            { prop: 'name', order: 'asc' },
+            { prop: 'age', order: 'desc' },
+          ],
+        },
+      }),
+    );
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: {
+          additive: true,
+          columns: [{ prop: 'age', order: undefined }],
+        },
+      }),
+    );
 
     expect(plugin.sorting).toEqual({ name: 'asc' });
     expect(Object.keys(plugin.sortingFunc || {})).toEqual(['name']);
@@ -558,20 +602,24 @@ describe('SortingPlugin regressions', () => {
     const { plugin, revogrid, rowStore } = createPlugin(source);
     plugin.startSorting = jest.fn();
 
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: {
-        columns: [{ prop: 'team', order: 'asc' }],
-      },
-    }));
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: {
-        additive: true,
-        columns: [
-          { prop: 'priority', order: 'desc' },
-          { prop: 'name', order: 'asc' },
-        ],
-      },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: {
+          columns: [{ prop: 'team', order: 'asc' }],
+        },
+      }),
+    );
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: {
+          additive: true,
+          columns: [
+            { prop: 'priority', order: 'desc' },
+            { prop: 'name', order: 'asc' },
+          ],
+        },
+      }),
+    );
 
     expect(plugin.sorting).toEqual({
       team: 'asc',
@@ -653,18 +701,22 @@ describe('SortingPlugin regressions', () => {
     const { plugin, revogrid } = createPlugin();
     plugin.startSorting = jest.fn();
 
-    revogrid.dispatchEvent(new CustomEvent('beforeheaderclick', {
-      detail: {
-        column: { prop: 1, sortable: true },
-        originalEvent: { shiftKey: false },
-      },
-    }));
-    revogrid.dispatchEvent(new CustomEvent('beforeheaderclick', {
-      detail: {
-        column: { prop: 0, sortable: true },
-        originalEvent: { shiftKey: true },
-      },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('beforeheaderclick', {
+        detail: {
+          column: { prop: 1, sortable: true },
+          originalEvent: { shiftKey: false },
+        },
+      }),
+    );
+    revogrid.dispatchEvent(
+      new CustomEvent('beforeheaderclick', {
+        detail: {
+          column: { prop: 0, sortable: true },
+          originalEvent: { shiftKey: true },
+        },
+      }),
+    );
 
     expect(plugin.sorting).toEqual({
       0: 'asc',
@@ -677,17 +729,21 @@ describe('SortingPlugin regressions', () => {
     const { plugin, revogrid } = createPlugin();
     plugin.startSorting = jest.fn();
 
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: {
-        columns: [{ prop: 1, order: 'asc' }],
-      },
-    }));
-    revogrid.dispatchEvent(new CustomEvent('sortingconfigchanged', {
-      detail: {
-        additive: true,
-        columns: [{ prop: 0, order: 'asc' }],
-      },
-    }));
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: {
+          columns: [{ prop: 1, order: 'asc' }],
+        },
+      }),
+    );
+    revogrid.dispatchEvent(
+      new CustomEvent('sortingconfigchanged', {
+        detail: {
+          additive: true,
+          columns: [{ prop: 0, order: 'asc' }],
+        },
+      }),
+    );
 
     expect(plugin.sorting).toEqual({
       0: 'asc',
@@ -742,7 +798,9 @@ describe('SortingPlugin regressions', () => {
       ['rgRow'],
     );
 
-    expect(rowStore.setData).toHaveBeenCalledWith({ proxyItems: [3, 4, 0, 1, 2] });
+    expect(rowStore.setData).toHaveBeenCalledWith({
+      proxyItems: [3, 4, 0, 1, 2],
+    });
     expect(rowStore.state.source).toBe(source);
   });
 
@@ -804,11 +862,10 @@ describe('SortingPlugin regressions', () => {
     expect(rowStore.setData).toHaveBeenCalledWith({ proxyItems: [1, 2, 3, 0] });
     expect(rowStore.state.proxyItems).toEqual([1, 2, 3, 0]);
     expect(rowStore.state.items).toEqual([2, 0]);
-    expect(providers.dimension.updateSizesPositionByNewDataIndexes).toHaveBeenCalledWith(
-      'rgRow',
-      [2, 0],
-      [0, 2],
-    );
+    expect(providers.dimension.setViewPortCoordinate).toHaveBeenCalledWith({
+      type: 'rgRow',
+      force: true,
+    });
     expect(rowStore.state.source).toBe(source);
   });
 
@@ -819,18 +876,13 @@ describe('SortingPlugin regressions', () => {
       return b[prop].localeCompare(a[prop]);
     });
 
-    plugin.sort(
-      { name: 'asc' },
-      { name: customDesc },
-      ['rgRow'],
-      true,
-    );
+    plugin.sort({ name: 'asc' }, { name: customDesc }, ['rgRow'], true);
 
     expect(customDesc).toHaveBeenCalled();
     expect(rowStore.setData).toHaveBeenCalledWith({ proxyItems: [1, 0] });
     expect(providers.data.stores.rowPinStart.setData).not.toHaveBeenCalled();
     expect(providers.data.stores.rowPinEnd.setData).not.toHaveBeenCalled();
-    expect(providers.dimension.updateSizesPositionByNewDataIndexes).not.toHaveBeenCalled();
+    expect(providers.dimension.setViewPortCoordinate).not.toHaveBeenCalled();
   });
 });
 

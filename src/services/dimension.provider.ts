@@ -4,6 +4,7 @@ import { RESIZE_INTERVAL } from '../utils/consts';
 
 import {
   columnTypes,
+  isRowType,
   rowTypes,
   getItemByIndex,
   DimensionStore,
@@ -21,6 +22,7 @@ import type {
   ViewSettingSizeProp,
   ViewportState,
   RowDefinition,
+  DimensionRows,
 } from '@type';
 import { getColumnSizes } from '../utils/column.utils';
 import { getScrollDimension } from './scroll.dimension.helpers';
@@ -43,12 +45,13 @@ export function isVirtualXDimension(
 /**
  * Dimension provider
  * Stores dimension information and custom sizes
- * 
+ *
  * @dependsOn ViewportProvider
  */
 export default class DimensionProvider {
   readonly stores: DimensionStoreCollection;
   private rowDefinitions: RowDefinition[] = [];
+  private readVisibleRowOrder?: (type: DimensionRows) => number[];
   constructor(
     private viewports: ViewportProvider,
     private config: DimensionConfig,
@@ -100,8 +103,8 @@ export default class DimensionProvider {
   /**
    * Apply new custom sizes to dimension and view port
    * @param type - dimension type
-   * @param sizes - new custom sizes
-   * @param keepOld - keep old sizes merge new with old
+   * @param sizes - new custom sizes keyed by visible dimension index
+   * @param keepOld - merge with current visible sizes. Hidden row sizes are retained.
    */
   setCustomSizes(
     type: MultiDimensionType,
@@ -123,6 +126,31 @@ export default class DimensionProvider {
     });
   }
 
+  applyRowDefinitions(
+    type: DimensionRows,
+    definitions: ViewSettingSizeProp,
+    previousDefinitions: ViewSettingSizeProp,
+  ) {
+    this.stores[type].applyRowDefinitions(definitions, previousDefinitions);
+    this.setViewPortCoordinate({ type, force: true });
+  }
+
+  resetRowOrder(
+    type: DimensionRows,
+    order: readonly number[],
+    preservedTrim?: Trimmed,
+  ) {
+    this.stores[type].resetRowOrder(
+      order,
+      preservedTrim ? gatherTrimmedItems(preservedTrim) : null,
+      this.rowDefinitions,
+    );
+  }
+
+  connectVisibleRowOrder(readOrder: (type: DimensionRows) => number[]) {
+    this.readVisibleRowOrder = readOrder;
+  }
+
   setItemCount(realCount: number, type: MultiDimensionType) {
     this.viewports.stores[type].setViewport({ realCount });
     this.stores[type].setStore({ count: realCount });
@@ -134,9 +162,7 @@ export default class DimensionProvider {
    * @param type
    */
   setTrimmed(trimmed: Trimmed, type: MultiDimensionType) {
-    const allTrimmed = gatherTrimmedItems(trimmed);
-    const dimStoreType = this.stores[type];
-    dimStoreType.setStore({ trimmed: allTrimmed });
+    this.stores[type].setTrimmed(trimmed);
     this.setViewPortCoordinate({
       type,
       force: true,
@@ -257,11 +283,10 @@ export default class DimensionProvider {
       scrollDimension.logicalScrollSize,
     ); // prevents positions past the logical end
 
-
     /**
      * If viewport sizing is initialized (clientSize and viewportSize are truthy), calculate the offset needed for compressed scroll.
      * Otherwise keep renderOffset at 0, because there is not enough measurement data yet.
-     * 
+     *
      * In normal scrolling, logical and physical coordinates are the same, so offset is 0.
      */
     const renderOffset =
@@ -308,10 +333,13 @@ export default class DimensionProvider {
     prevItemsOrder: number[] = [],
   ) {
     // Move custom sizes to new order
-    this.stores[type].updateSizesPositionByIndexes(
-      newItemsOrder,
-      prevItemsOrder,
-    );
+    const dimension = this.stores[type];
+    const visibleOrder = isRowType(type) && this.readVisibleRowOrder?.(type);
+    if (visibleOrder) {
+      dimension.previewRowOrder(newItemsOrder, prevItemsOrder, visibleOrder);
+    } else {
+      dimension.updateSizesPositionByIndexes(newItemsOrder, prevItemsOrder);
+    }
     this.setViewPortCoordinate({
       type,
       force: true,

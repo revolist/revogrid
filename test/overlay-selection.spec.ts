@@ -55,8 +55,8 @@ describe('OverlaySelection clipboard range fill detection', () => {
     return getRangeFillClipboardData(data, { rangeFill: true });
   }
 
-  it('treats trailing row delimiters as a single clipboard cell', () => {
-    expect(normalize([['Alpha'], ['']])).toEqual([['Alpha']]);
+  it('keeps an explicitly empty trailing row out of range fill mode', () => {
+    expect(normalize([['Alpha'], ['']])).toBeNull();
   });
 
   it('preserves trailing empty cells as real clipboard data', () => {

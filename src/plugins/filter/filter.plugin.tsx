@@ -108,7 +108,7 @@ export class FilterPlugin extends BasePlugin {
     }
 
     const existingNodes = this.revogrid.registerVNode.filter(
-      n => typeof n === 'object' && n.$tag$ !== FILTE_PANEL,
+      (node) => typeof node === 'function' || node.$tag$ !== FILTE_PANEL,
     );
     this.revogrid.registerVNode = [
       ...existingNodes,
@@ -116,41 +116,17 @@ export class FilterPlugin extends BasePlugin {
         filterNames={this.filterNameIndexByType}
         filterEntities={this.filterFunctionsIndexedByType}
         filterCaptions={config?.localization?.captions}
-        onFilterChange={e => this.onFilterChange(e.detail)}
-        onResetChange={e => this.onFilterReset(e.detail)}
+        onFilterChange={(e) => this.onFilterChange(e.detail)}
+        onResetChange={(e) => this.onFilterReset(e.detail)}
         disableDynamicFiltering={config?.disableDynamicFiltering}
         closeOnOutsideClick={config?.closeFilterPanelOnOutsideClick}
         allowDuplicateOperators={this.allowDuplicateOperators}
-        ref={e => (this.pop = e)}
+        ref={(e) => (this.pop = e)}
       >
         {' '}
         {this.extraContent()}
       </revogr-filter-panel>,
     ];
-
-    const aftersourceset = () => {
-      const filterCollectionProps = Object.keys(this.filterCollection);
-      if (filterCollectionProps.length > 0) {
-        // handle old way of filtering by reworking FilterCollection to new MultiFilterItem
-        filterCollectionProps.forEach((prop, index) => {
-          if (!this.multiFilterItems[prop]) {
-            this.multiFilterItems[prop] = [
-              {
-                id: index,
-                type: this.filterCollection[prop].type,
-                value: this.filterCollection[prop].value,
-                relation: 'and',
-              },
-            ];
-          }
-        });
-      }
-      if (!this.hasActiveFilters()) {
-        this.cancelFiltering();
-        return;
-      }
-      void this.runFiltering(this.multiFilterItems);
-    };
 
     /**
      * This executes before the data store replaces its source.
@@ -168,12 +144,24 @@ export class FilterPlugin extends BasePlugin {
         this.deferFiltering();
       }
     });
-    this.addEventListener('headerclick', e => this.headerclick(e));
+    this.addEventListener('headerclick', (e) => {
+      void this.headerclick(e);
+    });
+    this.addEventListener('beforeheaderrender', ({ target, detail }) => {
+      const label = this.config?.localization?.captions?.filterButton;
+      if (
+        label &&
+        target instanceof Element &&
+        target.closest('revo-grid') === this.revogrid
+      ) {
+        detail.filterButtonLabel = label;
+      }
+    });
     this.addEventListener(
       FILTER_CONFIG_CHANGED_EVENT,
       ({ detail }: CustomEvent<ColumnFilterConfig | boolean>) => {
         if (!detail) {
-          this.clearFiltering();
+          void this.clearFiltering();
           return;
         }
         if (typeof detail === 'object') {
@@ -186,22 +174,42 @@ export class FilterPlugin extends BasePlugin {
               ? { ...detail, multiFilterItems: this.multiFilterItems }
               : detail,
           );
-          if (!detail.multiFilterItems || !Object.keys(detail.multiFilterItems).length) {
-            if (preserveCurrentFilters) {
-              aftersourceset();
-              return;
-            }
-            this.clearFiltering();
+          if (!preserveCurrentFilters && !this.hasActiveFilters()) {
+            void this.clearFiltering();
             return;
           }
         }
-        aftersourceset();
+        this.applySourceFilters();
       },
     );
-    this.addEventListener('aftersourceset', aftersourceset);
+    this.addEventListener('aftersourceset', () => this.applySourceFilters());
     this.addEventListener('filter', ({ detail }: CustomEvent) =>
       this.onFilterChange(detail),
     );
+  }
+
+  applySourceFilters() {
+    const filterCollectionProps = Object.keys(this.filterCollection);
+    if (filterCollectionProps.length > 0) {
+      // handle old way of filtering by reworking FilterCollection to new MultiFilterItem
+      filterCollectionProps.forEach((prop, index) => {
+        if (!this.multiFilterItems[prop]) {
+          this.multiFilterItems[prop] = [
+            {
+              id: index,
+              type: this.filterCollection[prop].type,
+              value: this.filterCollection[prop].value,
+              relation: 'and',
+            },
+          ];
+        }
+      });
+    }
+    if (!this.hasActiveFilters()) {
+      this.cancelFiltering();
+      return;
+    }
+    void this.runFiltering(this.multiFilterItems);
   }
 
   beforeshow(_: ShowData) {
@@ -223,20 +231,22 @@ export class FilterPlugin extends BasePlugin {
         config.closeFilterPanelOnOutsideClick ?? true;
       this.pop.filterCaptions = config.localization?.captions;
     }
-    if (config.multiFilterItems) {
-      this.multiFilterItems = { ...config.multiFilterItems };
-    } else {
-      this.multiFilterItems = {};
-    }
+    this.multiFilterItems = Object.fromEntries(
+      Object.entries(config.multiFilterItems ?? {}).filter(
+        ([, conditions]) => conditions.length > 0,
+      ),
+    );
     // Add custom filters
     if (config.customFilters) {
       for (let customFilterType in config.customFilters) {
         const cFilter = config.customFilters[customFilterType];
-        if (!this.filterByType[cFilter.columnFilterType]) {
-          this.filterByType[cFilter.columnFilterType] = [];
+        const operators = this.filterByType[cFilter.columnFilterType] ?? [];
+        if (!operators.includes(customFilterType)) {
+          this.filterByType[cFilter.columnFilterType] = [
+            ...operators,
+            customFilterType,
+          ];
         }
-        // add custom filter type
-        this.filterByType[cFilter.columnFilterType].push(customFilterType);
         // add custom filter function
         this.filterFunctionsIndexedByType[customFilterType] = cFilter.func;
         // add custom filter name
@@ -259,8 +269,8 @@ export class FilterPlugin extends BasePlugin {
 
       for (let t in this.filterByType) {
         // validate filters, if appropriate function present
-        const newTypes = this.filterByType[t].filter(
-          f => cfgInlcude.indexOf(f) > -1,
+        const newTypes = this.filterByType[t].filter((f) =>
+          cfgInlcude.includes(f),
         );
         if (newTypes.length) {
           filters[t] = newTypes;
@@ -290,7 +300,8 @@ export class FilterPlugin extends BasePlugin {
         const filterNames = config.localization.filterNames;
         Object.keys(filterNames).forEach((k) => {
           if (this.filterNameIndexByType[k] != void 0) {
-            this.filterNameIndexByType[k] = filterNames[k as keyof typeof filterNames];
+            this.filterNameIndexByType[k] =
+              filterNames[k as keyof typeof filterNames];
           }
         });
       }
@@ -335,7 +346,7 @@ export class FilterPlugin extends BasePlugin {
       extraBottomContent: this.extraBottomHyperContent,
     };
     this.beforeshow?.(data);
-    this.pop.show(data);
+    await this.pop.show(data);
   }
 
   getColumnFilter(
@@ -443,7 +454,7 @@ export class FilterPlugin extends BasePlugin {
      * Loop through the columns and update the columns that need to be updated with the `hasFilter` property.
      */
     const columnByProp: Record<string, ColumnRegular> = {};
-    columns.forEach(rgCol => {
+    columns.forEach((rgCol) => {
       const column = { ...rgCol };
       const hasFilter = filterItems[column.prop];
       columnByProp[column.prop] = column;
@@ -466,8 +477,10 @@ export class FilterPlugin extends BasePlugin {
       }
     });
     let itemsToTrim: TrimmedEntity | undefined;
-    const hasFilters = Object.keys(filterItems).length > 0 || this.hasActiveFilters();
-    const isLargeSource = hasFilters && source.length >= ASYNC_FILTER_ROW_THRESHOLD;
+    const hasFilters =
+      Object.keys(filterItems).length > 0 || this.hasActiveFilters();
+    const isLargeSource =
+      hasFilters && source.length >= ASYNC_FILTER_ROW_THRESHOLD;
     if (isLargeSource) {
       this.providers.data.setItemsPending(true);
       await timeout();
@@ -499,15 +512,19 @@ export class FilterPlugin extends BasePlugin {
       return;
     }
 
-    this.providers.data.setTrimmed({ [FILTER_TRIMMED_TYPE]: detail.itemsToFilter });
+    this.providers.data.setTrimmed({
+      [FILTER_TRIMMED_TYPE]: detail.itemsToFilter,
+    });
     this.releaseFiltering(runId);
 
     // applies the hasFilter to the columns to show filter icon
     this.providers.column.updateColumns(columnsToUpdate);
     this.emit('afterfilterapply', {
+      filterItems,
       multiFilterItems: filterItems,
       source,
       collection,
+      itemsToFilter: detail.itemsToFilter,
     });
   }
 
@@ -687,10 +704,8 @@ export class FilterPlugin extends BasePlugin {
     column?: ColumnRegular,
     model: DataType = {},
   ) {
-    // reset the count of satisfied filters
-    let propFilterSatisfiedCount = 0;
-    // reset the array of last filter results
-    let lastFilterResults: boolean[] = [];
+    let andGroupSatisfied = true;
+    let anyGroupSatisfied = false;
 
     // THE MAGIC OF FILTERING IS HERE
     // If there is no column but user wants to filter by a property
@@ -709,63 +724,24 @@ export class FilterPlugin extends BasePlugin {
       blankSemantics,
     };
 
-    // testing each filter for a prop
+    // Each relation joins this condition to the next one. Evaluate adjacent
+    // AND conditions together, then combine completed groups with OR.
     for (const [filterIndex, filterData] of propFilters.entries()) {
       // the filter LogicFunction based on the type
       const filterFunc = this.filterFunctionsIndexedByType[filterData.type];
-      // OR relation
-      if (filterData.relation === 'or') {
-        // reset the array of last filter results
-        lastFilterResults = [];
-        // if the filter is satisfied, continue to the next filter
-        if (filterFunc(parsedValue, filterData.value, context)) {
-          continue;
+      andGroupSatisfied =
+        andGroupSatisfied && filterFunc(parsedValue, filterData.value, context);
+
+      const isFinalAndGroup =
+        filterData.relation === 'or' || filterIndex === propFilters.length - 1;
+      if (isFinalAndGroup) {
+        anyGroupSatisfied = anyGroupSatisfied || andGroupSatisfied;
+        if (anyGroupSatisfied) {
+          return false;
         }
-        // if the filter is not satisfied, count it
-        propFilterSatisfiedCount++;
-
-        // AND relation
-      } else {
-        // 'and' relation will need to know the next filter
-        // so we save this current filter to include it in the next filter
-        lastFilterResults.push(!filterFunc(parsedValue, filterData.value, context));
-
-        if (isFinalAndFilter(filterIndex, propFilters)) {
-          // let's just continue since for sure propFilterSatisfiedCount cannot be satisfied
-          if (allAndConditionsSatisfied(lastFilterResults)) {
-            // reset the array of last filter results
-            lastFilterResults = [];
-            continue;
-          }
-
-          // we need to add all of the lastFilterResults since we need to satisfy all
-          propFilterSatisfiedCount += lastFilterResults.length;
-          // reset the array of last filter results
-          lastFilterResults = [];
-        }
+        andGroupSatisfied = true;
       }
     } // end of propFilters forEach
-    return propFilterSatisfiedCount === propFilters.length;
+    return !anyGroupSatisfied;
   }
-}
-/**
- * Checks if the current filter is the final one in an AND sequence.
- * @param index - Current filter index in the list.
- * @param filters - Array of filters for the property.
- * @returns True if this is the last AND condition; false otherwise.
- */
-function isFinalAndFilter(index: number, filters: MultiFilterItem[string]) {
-  const nextFilter = filters[index + 1]; // Get the next filter in the list.
-  // Return true if there's no next filter or if the next filter defined and is not part of the AND sequence.
-  return !nextFilter || (!!nextFilter.relation && nextFilter.relation !== 'and');
-}
-
-/**
- * Determines if all conditions in an AND sequence are satisfied.
- * @param pendingResults - An array of results from the AND conditions.
- * @returns True if all conditions are satisfied; false otherwise.
- */
-function allAndConditionsSatisfied(pendingResults: boolean[]) {
-  // Check if there are any failed conditions in the pending results.
-  return !pendingResults.includes(true);
 }

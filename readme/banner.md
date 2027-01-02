@@ -28,6 +28,7 @@ Used by some of the largest companies in Europe and the United States.
 
 <p align="center">
   <a href="https://rv-grid.com/demo/">Demo and API</a> •
+  <a href="#ai-agent-skills">AI Agent Skills</a> •
   <a href="#key-features">Key Features</a> •{{proFeaturesLink}}
   <a href="#basic-usage">How To Use</a> •
   <a href="#installation">Installation</a> •

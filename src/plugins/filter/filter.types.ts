@@ -18,15 +18,21 @@ export type DateEnum =
   | 'lastyear'
   | 'nextyear';
 
-export type ExtraField = 'input' | 'datepicker' | ((h: HyperFunc<VNode>, config: {
-  value: any;
-  filter: FilterItem;
-  prop: ColumnProp;
-  index: number;
-  placeholder: string;
-  onInput: (value: any) => void;
-  onFocus: () => void;
-}) => VNode | VNode[]);
+export type ExtraField =
+  | 'input'
+  | 'datepicker'
+  | ((
+      h: HyperFunc<VNode>,
+      config: {
+        value: any;
+        filter: FilterItem;
+        prop: ColumnProp;
+        index: number;
+        placeholder: string;
+        onInput: (value: any) => void;
+        onFocus: () => void;
+      },
+    ) => VNode | VNode[]);
 
 export type LogicFunctionParam = any;
 export type LogicFunctionExtraParam =
@@ -80,12 +86,18 @@ export interface BlankSemantics {
   ) => boolean;
 }
 
-export interface LogicFunction<T1 = LogicFunctionParam, T2 = LogicFunctionExtraParam> {
+export interface LogicFunction<
+  T1 = LogicFunctionParam,
+  T2 = LogicFunctionExtraParam,
+> {
   (value: T1, extra?: T2, context?: FilterEvaluationContext): boolean;
   extra?: ExtraField;
 }
 
-export interface CustomFilter<T1 = LogicFunctionParam, T2 = LogicFunctionExtraParam> {
+export interface CustomFilter<
+  T1 = LogicFunctionParam,
+  T2 = LogicFunctionExtraParam,
+> {
   /**
    * Property defined in column { filter: string/number/abstract/enum...etc }
    */
@@ -98,7 +110,7 @@ export interface CustomFilter<T1 = LogicFunctionParam, T2 = LogicFunctionExtraPa
    * Function to apply the filter
    */
   func: LogicFunction<T1, T2>;
-};
+}
 
 export interface FilterCaptions {
   title: string;
@@ -113,7 +125,9 @@ export interface FilterCaptions {
   filterCondition: string;
   removeFilter: string;
   reorderFilter: string;
-};
+  /** Accessible name for the header filter button. Use {column} for the column name. */
+  filterButton?: string;
+}
 
 export interface FilterLocalization {
   captions: Partial<FilterCaptions>;
@@ -176,7 +190,6 @@ export type FilterCollectionItem = {
   value?: any;
 };
 
-
 export interface FilterItem {
   // column id
   prop?: ColumnProp;
@@ -204,10 +217,66 @@ export interface FilterData {
    * Filter relation
    */
   relation?: 'and' | 'or';
-};
+}
 
 export interface MultiFilterItem {
   [prop: string]: FilterData[];
+}
+
+/**
+ * Payload emitted before Core applies filters. `collection` is a view
+ * containing only the first condition for each column; `filterItems` is the
+ * complete multi-condition model.
+ *
+ * @example
+ * grid.addEventListener('beforefilterapply', event => {
+ *   event.preventDefault();
+ *   const filters = event.detail.filterItems;
+ *   // Send filters to the application's server-side query endpoint.
+ * });
+ */
+export interface BeforeFilterApplyEventProps<
+  TModel extends DataType = DataType,
+  TColumn extends ColumnRegular = ColumnRegular,
+> {
+  /** First condition for each column. */
+  collection: Record<ColumnProp, FilterCollectionItem>;
+  /** Complete multi-condition filter model. */
+  filterItems: MultiFilterItem;
+  /** Source rows being filtered. */
+  source: TModel[];
+  /** Regular grid columns. */
+  columns: TColumn[];
+}
+
+/** Payload emitted before filter trim indexes are applied to the data source. */
+export interface BeforeFilterTrimmedEventProps<
+  TModel extends DataType = DataType,
+> {
+  /** First condition for each column. */
+  collection: Record<ColumnProp, FilterCollectionItem>;
+  /** Complete multi-condition filter model. */
+  filterItems: MultiFilterItem;
+  /** Source rows being filtered. */
+  source: TModel[];
+  /** Physical source indexes to trim. */
+  itemsToFilter: Record<number, boolean>;
+}
+
+/** Payload emitted after the current filters and filter trims have been applied. */
+export interface AfterFilterApplyEventProps<
+  TModel extends DataType = DataType,
+> {
+  /** First condition for each column. */
+  collection: Record<ColumnProp, FilterCollectionItem>;
+  /** Complete multi-condition filter model. */
+  filterItems: MultiFilterItem;
+  /** Alias for `filterItems`. */
+  multiFilterItems: MultiFilterItem;
+  /** Source rows that were filtered. */
+  source: TModel[];
+  /** Physical source indexes currently trimmed by the filter. */
+  itemsToFilter: Record<number, boolean>;
 }
 
 export interface ShowData extends FilterItem, Omit<ColumnRegular, 'filter'> {

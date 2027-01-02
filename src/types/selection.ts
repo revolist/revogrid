@@ -61,7 +61,8 @@ export type TempRange = {
 };
 export type OldNewRangeMapping = {
   [newRowIndex: number]: {
-    [T in ColumnProp]: { // new column prop
+    [T in ColumnProp]: {
+      // new column prop
       rowIndex: number; // Virtual index of original row
       colIndex: number; // Virtual index of original col
       colProp: ColumnProp; // original column prop
@@ -112,7 +113,7 @@ export type RangeAreaCss = {
 };
 
 export type SaveDataDetails = {
-  rgRow: RowIndex;  // Virtual index of row
+  rgRow: RowIndex; // Virtual index of row
   rgCol: ColIndex; // Virtual index of column
   type: DimensionRows;
   prop: ColumnProp;
@@ -178,8 +179,10 @@ export type Editors = {
 /**
  * Editor component
  */
-export type EditorCtr = EditorCtrCallable | EditorCtrConstructible;
-
+export type EditorCtr = (EditorCtrCallable | EditorCtrConstructible) & {
+  /** Mount the editor when its editable cell receives focus. */
+  prepareOnFocus?: boolean;
+};
 
 /**
  * Editor component callable function
@@ -190,7 +193,7 @@ export type EditorCtrCallable = {
     save: (value?: any, preventFocus?: boolean) => void,
     close: (focusNext?: boolean) => void,
   ): EditorBase;
-}
+};
 /**
  * Editor component constructible class
  */
@@ -208,6 +211,13 @@ export interface EditorCtrConstructible {
 export interface EditorBase {
   element?: Element | null;
   editCell?: EditCell;
+  /** Prepare for native input, or begin an active edit when no callback is supplied. */
+  prepareForEdit?(requestEdit?: () => boolean): void;
+  /**
+   * Consume printable input that reached the grid while the editor mounted.
+   * Return true when the editor handled the value.
+   */
+  appendPendingInput?(value: string): boolean;
   /**
    * Autosave usage when you want to return value for models.
    */

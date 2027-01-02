@@ -22,10 +22,7 @@ describe('ColumnService clipboard paste transform', () => {
         { name: 'Alice', role: 'Engineer' },
         { name: 'Ben', role: 'Designer' },
       ],
-      [
-        { prop: 'name' },
-        { prop: 'role' },
-      ],
+      [{ prop: 'name' }, { prop: 'role' }],
     );
 
     const result = service.getTransformedDataToApply({
@@ -47,10 +44,7 @@ describe('ColumnService clipboard paste transform', () => {
         { name: 'Alice', role: 'Engineer' },
         { name: 'Ben', role: 'Designer' },
       ],
-      [
-        { prop: 'name' },
-        { prop: 'role' },
-      ],
+      [{ prop: 'name' }, { prop: 'role' }],
     );
 
     const result = service.getTransformedDataToApply({
@@ -74,10 +68,7 @@ describe('ColumnService clipboard paste transform', () => {
         { name: 'Alice', role: 'Engineer' },
         { name: 'Ben', role: 'Designer' },
       ],
-      [
-        { prop: 'name' },
-        { prop: 'role', readonly: true },
-      ],
+      [{ prop: 'name' }, { prop: 'role', readonly: true }],
     );
 
     const result = service.getTransformedDataToApply({
@@ -111,5 +102,23 @@ describe('ColumnService clipboard paste transform', () => {
       changed: {},
       range: null,
     });
+  });
+});
+
+describe('ColumnService cell models', () => {
+  it('reads one column per cell instead of copying the column list', () => {
+    const service = createColumnService(
+      [{ name: 'Alice', role: 'Engineer' }],
+      [{ prop: 'name' }, { prop: 'role', readonly: true }],
+    );
+    const getter = jest.spyOn(service, 'columns', 'get');
+
+    const model = service.rowDataModel(0, 1);
+    const props = service.mergeProperties(0, 1, {}, model);
+
+    expect(model.prop).toBe('role');
+    expect(model.value).toBe('Engineer');
+    expect(props.class).toMatchObject({ disabled: true });
+    expect(getter).not.toHaveBeenCalled();
   });
 });

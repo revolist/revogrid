@@ -3,6 +3,7 @@ import { test, type E2EPage } from '@stencil/playwright';
 import {
   SELECTORS,
   buildColumns,
+  clickFilterButton,
   callGridMethod,
   dataCell,
   mainDataRows,
@@ -26,13 +27,13 @@ async function enableRowResize(
   page: E2EPage,
   config?: { minHeight?: number; maxHeight?: number; fullRow?: boolean },
 ) {
-  await page.evaluate(pluginConfig => {
+  await page.evaluate((pluginConfig) => {
     const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
     if (!grid) throw new Error('Grid was not found');
     grid.resizeRow = pluginConfig ?? true;
   }, config);
   await page.evaluate(async () => {
-    await new Promise<void>(resolve =>
+    await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
   });
@@ -59,13 +60,15 @@ async function dragHandle(
   deltaY: number,
   release = true,
 ) {
+  const initialBox = await handle.boundingBox();
+  expect(initialBox).not.toBeNull();
+  // Hover waits for a stable, unobstructed handle after pinned-row layout updates.
+  // Keep the pointer inside its owning row; the lower half overlaps the next row.
+  await handle.hover({ position: { x: initialBox!.width / 2, y: 1 } });
   const box = await handle.boundingBox();
   expect(box).not.toBeNull();
   const x = box!.x + box!.width / 2;
-  // Use the part of the boundary handle that remains inside its owning row.
-  // The lower half intentionally overlaps the next row to enlarge the hit area.
   const y = box!.y + 1;
-  await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + deltaY, { steps: 5 });
   if (release) {
@@ -88,7 +91,7 @@ async function captureEvents(page: E2EPage) {
       'afterrowresize',
       'rowresizecancel',
     ] as const) {
-      grid.addEventListener(name, event => {
+      grid.addEventListener(name, (event) => {
         const detail = event.detail;
         state.__rowResizeEvents!.push({
           name,
@@ -184,8 +187,8 @@ async function lastRenderedRowHeader(page: E2EPage) {
   return Math.max(
     ...(await page
       .locator(`${SELECTORS.rowHeaderViewport} ${SELECTORS.renderedRows}`)
-      .evaluateAll(rows =>
-        rows.map(row => Number(row.getAttribute('data-rgrow'))),
+      .evaluateAll((rows) =>
+        rows.map((row) => Number(row.getAttribute('data-rgrow'))),
       )),
   );
 }
@@ -210,14 +213,14 @@ test.describe('row resize plugin', () => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
       if (!grid) throw new Error('Grid was not found');
       const before = (await grid.getPlugins()).find(
-        plugin => plugin instanceof RowResizePlugin,
+        (plugin) => plugin instanceof RowResizePlugin,
       );
       grid.resizeRow = true;
-      await new Promise<void>(resolve =>
+      await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
       const after = (await grid.getPlugins()).filter(
-        plugin => plugin instanceof RowResizePlugin,
+        (plugin) => plugin instanceof RowResizePlugin,
       );
       return {
         registeredWhileDisabled: !!before,
@@ -295,7 +298,7 @@ test.describe('row resize plugin', () => {
     const live = await rowHeaderCell(page, 0).boundingBox();
     expect(live!.height).toBeGreaterThan(before!.height + 20);
     expect(
-      (await getEvents(page)).some(event => event.name === 'rowresize'),
+      (await getEvents(page)).some((event) => event.name === 'rowresize'),
     ).toBe(true);
 
     await page.mouse.up();
@@ -303,7 +306,7 @@ test.describe('row resize plugin', () => {
     const afterHeader = await rowHeaderCell(page, 0).boundingBox();
     const afterCell = await dataCell(page, 0, 0).boundingBox();
     expect(Math.abs(afterHeader!.height - afterCell!.height)).toBeLessThan(2);
-    expect((await getEvents(page)).map(event => event.name)).toEqual(
+    expect((await getEvents(page)).map((event) => event.name)).toEqual(
       expect.arrayContaining([
         'beforerowresize',
         'rowresize',
@@ -342,13 +345,14 @@ test.describe('row resize plugin', () => {
 
     const heights = await Promise.all(
       [1, 2, 3].map(
-        async index => (await rowHeaderCell(page, index).boundingBox())!.height,
+        async (index) =>
+          (await rowHeaderCell(page, index).boundingBox())!.height,
       ),
     );
     expect(new Set(heights.map(Math.round)).size).toBe(1);
     expect(heights[0]).toBeGreaterThan(55);
     expect(
-      (await getEvents(page)).find(event => event.name === 'afterrowresize'),
+      (await getEvents(page)).find((event) => event.name === 'afterrowresize'),
     ).toMatchObject({ rowType: 'rgRow', index: 2, indexes: [1, 2, 3] });
   });
 
@@ -389,7 +393,7 @@ test.describe('row resize plugin', () => {
       0,
     );
     expect(
-      (await getEvents(page)).find(event => event.name === 'rowresizecancel'),
+      (await getEvents(page)).find((event) => event.name === 'rowresizecancel'),
     ).toMatchObject({ reason: 'escape', indexes: [1] });
   });
 
@@ -404,7 +408,9 @@ test.describe('row resize plugin', () => {
     await page.evaluate(() => {
       document
         .querySelector<HTMLRevoGridElement>('revo-grid')
-        ?.addEventListener('beforerowresize', event => event.preventDefault());
+        ?.addEventListener('beforerowresize', (event) =>
+          event.preventDefault(),
+        );
     });
     const before = await rowHeaderCell(page, 0).boundingBox();
     await dragHandle(page, resizeHandle(page, 0), 30);
@@ -533,7 +539,9 @@ test.describe('row resize plugin', () => {
 
     await dragHandle(page, resizeHandle(page, 0), 24);
 
-    expect((await rowHeightsByText(page, 'Alice')).data).toBeCloseTo(60, 0);
+    await expect
+      .poll(async () => (await rowHeightsByText(page, 'Alice')).data)
+      .toBeCloseTo(60, 0);
     expect((await rowHeightsByText(page, 'Ben')).data).toBeCloseTo(81, 0);
     const pinned = await pinnedRow.boundingBox();
     expect(pinned?.height).toBeCloseTo(54, 0);
@@ -566,11 +574,7 @@ test.describe('row resize plugin', () => {
     await enableRowResize(page);
     await dragHandle(page, resizeHandle(page, 0), 24);
 
-    await page.getByTestId('row-resize-filter-status').hover();
-    await page
-      .getByTestId('row-resize-filter-status')
-      .locator(SELECTORS.filterButton)
-      .click();
+    await clickFilterButton(page, 'row-resize-filter-status');
     const panel = page.locator(SELECTORS.filterPanel);
     await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
@@ -621,11 +625,7 @@ test.describe('row resize plugin', () => {
     await enableRowResize(page);
     await dragHandle(page, resizeHandle(page, 0), 24);
 
-    await page.getByTestId('filtered-row-definition-status').hover();
-    await page
-      .getByTestId('filtered-row-definition-status')
-      .locator(SELECTORS.filterButton)
-      .click();
+    await clickFilterButton(page, 'filtered-row-definition-status');
     const panel = page.locator(SELECTORS.filterPanel);
     await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
@@ -652,8 +652,32 @@ test.describe('row resize plugin', () => {
     await expect
       .poll(() => visibleColumnValues(page, 0))
       .toEqual(['Alice', 'Ben', 'Cara', 'Dan']);
-    expect((await rowHeightsByText(page, 'Alice')).data).toBeCloseTo(81, 0);
+    expect((await rowHeightsByText(page, 'Alice')).data).toBeCloseTo(36, 0);
+    expect((await rowHeightsByText(page, 'Ben')).data).toBeCloseTo(81, 0);
     expect((await rowHeightsByText(page, 'Dan')).data).toBeCloseTo(72, 0);
+  });
+
+  test('resizes only the targeted row while an earlier row is hidden', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name', name: 'Name' }]),
+      source: ['Alice', 'Ben', 'Cara', 'Dan'].map((name) => ({ name })),
+      rowHeaders: true,
+      rowSize: 36,
+    });
+    await enableRowResize(page);
+    await page.evaluate(async () => {
+      await document
+        .querySelector('revo-grid')!
+        .addTrimmed({ 0: true }, 'custom');
+    });
+    await expect
+      .poll(() => visibleColumnValues(page, 0))
+      .toEqual(['Ben', 'Cara', 'Dan']);
+    await dragHandle(page, resizeHandle(page, 1), 34);
+    expect((await rowHeightsByText(page, 'Ben')).data).toBeCloseTo(36, 0);
+    expect((await rowHeightsByText(page, 'Cara')).data).toBeCloseTo(70, 0);
   });
 
   test('keeps a row resized while filtered attached to its physical row', async ({
@@ -682,11 +706,7 @@ test.describe('row resize plugin', () => {
     });
     await enableRowResize(page);
 
-    await page.getByTestId('filtered-row-resize-status').hover();
-    await page
-      .getByTestId('filtered-row-resize-status')
-      .locator(SELECTORS.filterButton)
-      .click();
+    await clickFilterButton(page, 'filtered-row-resize-status');
     const panel = page.locator(SELECTORS.filterPanel);
     await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
@@ -809,11 +829,7 @@ test.describe('row resize plugin', () => {
       providers?.dimension.setCustomSizes('rgRow', { 6: 81 }, true);
     });
 
-    await page.getByTestId('colliding-row-size-filter-status').hover();
-    await page
-      .getByTestId('colliding-row-size-filter-status')
-      .locator(SELECTORS.filterButton)
-      .click();
+    await clickFilterButton(page, 'colliding-row-size-filter-status');
     const panel = page.locator(SELECTORS.filterPanel);
     await panel.locator('.select-filter').selectOption({ label: 'Contains' });
     await page.locator(SELECTORS.filterInput).fill('keep');
@@ -823,7 +839,7 @@ test.describe('row resize plugin', () => {
 
     const heights = await Promise.all(
       ['Bob', 'Cara', 'Jane', 'Mike', 'Xena', 'Yuri', 'Zulu'].map(
-        async name =>
+        async (name) =>
           [name, (await rowHeightsByText(page, name)).data] as const,
       ),
     );
@@ -1055,7 +1071,7 @@ test.describe('row resize plugin', () => {
       grouping: {
         props: ['key', 'key2'],
         expandedAll: false,
-        prevExpanded: { 'a': true, 'a,c': true },
+        prevExpanded: { a: true, 'a,c': true },
       },
       rowHeaders: true,
       rowSize: 36,
@@ -1115,7 +1131,7 @@ test.describe('row resize plugin', () => {
       grouping: {
         props: ['key', 'key2'],
         expandedAll: false,
-        prevExpanded: { 'a': true, 'a,c': true },
+        prevExpanded: { a: true, 'a,c': true },
       },
       rowHeaders: true,
       rowSize: 36,
@@ -1193,8 +1209,8 @@ test.describe('row resize plugin', () => {
 
     const renderedHeaderIndexes = await page
       .locator(`${SELECTORS.rowHeaderViewport} ${SELECTORS.renderedRows}`)
-      .evaluateAll(rows =>
-        rows.map(row => Number(row.getAttribute('data-rgrow'))),
+      .evaluateAll((rows) =>
+        rows.map((row) => Number(row.getAttribute('data-rgrow'))),
       );
     expect(Math.max(...renderedHeaderIndexes)).toBe(52);
     const contentSizeAfter = await callGridMethod<{ y: number }>(
@@ -1235,7 +1251,7 @@ test.describe('row resize plugin', () => {
       grid.grouping = {
         props: ['key', 'key2'],
         expandedAll: false,
-        prevExpanded: { 'a': true, 'a,c': true },
+        prevExpanded: { a: true, 'a,c': true },
       };
     });
     await page.waitForChanges();
@@ -1285,7 +1301,9 @@ test.describe('row resize plugin', () => {
     expect(state.resizedSize).toBe(236);
 
     await expectMainViewportAtTail(page);
-    await expect.poll(() => lastRenderedRowHeader(page)).toBe(state.itemCount - 1);
+    await expect
+      .poll(() => lastRenderedRowHeader(page))
+      .toBe(state.itemCount - 1);
   });
 
   test('keeps resize and grouping state isolated between two grids', async ({
@@ -1298,7 +1316,8 @@ test.describe('row resize plugin', () => {
     await expect(page.locator('revo-grid')).toHaveCount(2);
     await page.evaluate(() => {
       const first = document.querySelector<HTMLRevoGridElement>('#resize-grid');
-      const second = document.querySelector<HTMLRevoGridElement>('#control-grid');
+      const second =
+        document.querySelector<HTMLRevoGridElement>('#control-grid');
       if (!first || !second) throw new Error('Both grids must be mounted');
 
       first.columns = [
@@ -1339,7 +1358,7 @@ test.describe('row resize plugin', () => {
       grid.grouping = {
         props: ['key', 'key2'],
         expandedAll: false,
-        prevExpanded: { 'a': true, 'a,c': true },
+        prevExpanded: { a: true, 'a,c': true },
       };
     });
     await second.evaluate(async (grid: HTMLRevoGridElement) => {
@@ -1364,10 +1383,14 @@ test.describe('row resize plugin', () => {
         },
       );
       const scrollTop = await second
-        .locator('revogr-viewport-scroll.rgCol:not([row-header]) .vertical-inner')
+        .locator(
+          'revogr-viewport-scroll.rgCol:not([row-header]) .vertical-inner',
+        )
         .evaluate((element: HTMLElement) => element.scrollTop);
       const visibleRows = await second
-        .locator('revogr-viewport-scroll.rgCol:not([row-header]) revogr-data[type="rgRow"] .rgRow')
+        .locator(
+          'revogr-viewport-scroll.rgCol:not([row-header]) revogr-data[type="rgRow"] .rgRow',
+        )
         .allTextContents();
       return { ...providerState, scrollTop, visibleRows };
     };
@@ -1393,7 +1416,10 @@ test.describe('row resize plugin', () => {
     );
     const handleBox = await handle.boundingBox();
     expect(handleBox).not.toBeNull();
-    await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + 1);
+    await page.mouse.move(
+      handleBox!.x + handleBox!.width / 2,
+      handleBox!.y + 1,
+    );
     await page.mouse.down();
     await page.mouse.move(
       handleBox!.x + handleBox!.width / 2,
@@ -1411,17 +1437,21 @@ test.describe('row resize plugin', () => {
       .click();
     await page.waitForChanges();
 
-    const firstState = await first.evaluate(async (grid: HTMLRevoGridElement) => {
-      const store = await grid.getSourceStore();
-      return { itemCount: store.get('items').length };
-    });
+    const firstState = await first.evaluate(
+      async (grid: HTMLRevoGridElement) => {
+        const store = await grid.getSourceStore();
+        return { itemCount: store.get('items').length };
+      },
+    );
     await expect
       .poll(async () =>
         Math.max(
           ...(await first
-            .locator('revogr-viewport-scroll[row-header] revogr-data[type="rgRow"] .rgRow')
-            .evaluateAll(rows =>
-              rows.map(row => Number(row.getAttribute('data-rgrow'))),
+            .locator(
+              'revogr-viewport-scroll[row-header] revogr-data[type="rgRow"] .rgRow',
+            )
+            .evaluateAll((rows) =>
+              rows.map((row) => Number(row.getAttribute('data-rgrow'))),
             )),
         ),
       )
@@ -1696,5 +1726,34 @@ test.describe('row resize plugin', () => {
     expect(alice.data).toBeCloseTo(60, 0);
     expect(alice.header).toBeCloseTo(alice.data, 0);
     expect(ben.data).toBeCloseTo(42, 0);
+  });
+
+  test('ignores non-finite row definition sizes and preserves zero-size rows', async ({
+    page,
+  }) => {
+    await mountGrid(page, {
+      columns: buildColumns([{ prop: 'name', name: 'Name' }]),
+      source: [{ name: 'Alice' }, { name: 'Ben' }],
+      rowHeaders: true,
+      rowSize: 30,
+    });
+
+    await page.evaluate(() => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+      if (!grid) throw new Error('Grid was not found');
+      grid.rowDefinitions = [
+        { type: 'rgRow', index: 0, size: Number.NaN },
+        { type: 'rgRow', index: 1, size: 0 },
+      ];
+    });
+    await page.waitForChanges();
+
+    const realRowSize = await page.evaluate(async () => {
+      const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
+      if (!grid) throw new Error('Grid was not found');
+      const providers = await grid.getProviders();
+      return providers?.dimension.stores.rgRow.store.get('realSize');
+    });
+    expect(realRowSize).toBe(30);
   });
 });

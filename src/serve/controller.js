@@ -1,5 +1,78 @@
 import { generateFakeDataObjectAsync } from './data.js';
 import { modernThemeDefinitions } from './build/index.esm.js';
+import { createFrameworkMount, uiComponents } from './revo-ui/revo-ui.js';
+
+const dataPresets = {
+  '1 × 1': { rows: 1, cols: 1 },
+  '20 × 2': { rows: 20, cols: 2 },
+  '100 × 100': { rows: 100, cols: 100 },
+  '1K × 1K': { rows: 1000, cols: 1000 },
+  '10K × 5K': { rows: 10000, cols: 5000 },
+  '1M × 2': { rows: 1000000, cols: 2 },
+};
+const initialDataPreset = '100 × 100';
+
+const themes = {
+  default: 'Excel',
+  material: 'Material',
+  darkMaterial: 'Material dark',
+  compact: 'Compact',
+  darkCompact: 'Compact dark',
+  ocean: 'Ocean',
+  midnight: 'Midnight',
+  aurora: 'Aurora',
+  highContrast: 'High contrast',
+  highContrastDark: 'High contrast dark',
+};
+
+const pinPositions = [
+  { value: 'topPinned', label: 'Top', index: 0 },
+  { value: 'bottomPinned', label: 'Bottom', index: 1 },
+  { value: 'colPinStart', label: 'Left', index: 0 },
+  { value: 'colPinEnd', label: 'Right', index: 1 },
+];
+
+function mountPicker(
+  id,
+  component,
+  source,
+  { value, onChange, placeholder, actionOnly = false },
+) {
+  const mount = createFrameworkMount(
+    document.getElementById(`${id}-picker`),
+    () => {},
+    { styles: false },
+  );
+  const render = () =>
+    mount.render(component, {
+      source,
+      value,
+      placeholder,
+      className: component === uiComponents.Dropdown ? 'rv-select' : undefined,
+      config: { ariaLabelledBy: `${id}-label`, topLayer: true },
+      onChange(nextValue) {
+        if (!actionOnly) {
+          value = nextValue;
+          render();
+        }
+        onChange(nextValue);
+      },
+    });
+  render();
+}
+
+function mountActionPicker(id, placeholder, actions) {
+  mountPicker(
+    id,
+    uiComponents.Dropdown,
+    Object.keys(actions).map((value) => ({ value, label: value })),
+    {
+      onChange: (value) => actions[value](),
+      placeholder,
+      actionOnly: true,
+    },
+  );
+}
 
 /**
  * Map of prevented events
@@ -20,7 +93,7 @@ globalThis.showRowHeaders = function (isShow) {
  * @param {boolean} isShow - Show column grouping if true, hide otherwise
  */
 globalThis.showColGrouping = function (isShow) {
-  globalThis.setData({
+  void globalThis.setData({
     groupedHeader: isShow,
   });
 };
@@ -84,10 +157,31 @@ globalThis.setGrouping = function (props = [], expandedAll = false) {
   grid.grouping = {
     props,
     expandedAll,
-    prevExpanded: { 'a': true, 'a,c': true },
-    groupLabelTemplate(createElement, { name, depth, expanded, providers }) {
-      if (providers.colType !== 'rgCol') return;
-      return createElement('span', null, `${expanded ? '-' : '+'} ${props[depth]}: ${name}`);
+    prevExpanded: { a: true, 'a,c': true },
+    groupCellTemplate(createElement, { column, group, value }) {
+      if (group.isLabelColumn) {
+        const { name } = group;
+        const label = `${group.prop}: ${name == null || name === '' ? '(empty)' : name}`;
+        if (!group.canExpand) {
+          return label;
+        }
+        const button = createElement(
+          'button',
+          {
+            type: 'button',
+            class: 'group-expand',
+            'aria-expanded': String(group.expanded),
+            'aria-label': `${group.expanded ? 'Collapse' : 'Expand'} ${label}`,
+            onClick: group.onExpand,
+          },
+          group.expanded ? '−' : '+',
+        );
+        return createElement('span', null, button, label);
+      }
+      if (column.prop === 1 && value === undefined) {
+        return createElement('span', { class: 'text-muted' }, 'Paste a note');
+      }
+      return value ?? null;
     },
   };
 };
@@ -110,14 +204,17 @@ globalThis.setTrimmed = function (rows = []) {
  */
 globalThis.exportGrid = function (filename = 'new file') {
   const grid = document.querySelector('revo-grid');
-  grid.getPlugins().then(plugins => {
-    plugins.forEach(p => {
-      if (p.exportFile) {
-        const exportPlugin = p;
-        exportPlugin.exportFile({ filename });
-      }
-    });
-  });
+  grid
+    .getPlugins()
+    .then((plugins) => {
+      plugins.forEach((p) => {
+        if (p.exportFile) {
+          const exportPlugin = p;
+          exportPlugin.exportFile({ filename });
+        }
+      });
+    })
+    .catch((error) => console.error('Grid export failed:', error));
 };
 
 let defaultData = {
@@ -158,11 +255,13 @@ globalThis.setData = async function (config = {}) {
   defaultData = { ...defaultData, ...config };
   const generationId = ++dataGenerationId;
   const totalCells = defaultData.rows * defaultData.cols;
-  setLoader(`Preparing ${formatNumber(defaultData.rows)} rows x ${formatNumber(defaultData.cols)} columns...`);
+  setLoader(
+    `Preparing ${formatNumber(defaultData.rows)} rows x ${formatNumber(defaultData.cols)} columns...`,
+  );
 
   try {
     // Let the loader paint before data generation starts.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const data = await generateFakeDataObjectAsync(defaultData, {
       isCanceled: () => generationId !== dataGenerationId,
       onProgress: ({ rows, totalRows }) => {
@@ -204,33 +303,16 @@ globalThis.setRtl = function (checked) {
   globalThis.document.dir = checked ? 'rtl' : 'ltr';
 };
 
-/**
- * Set pinned rows/columns
- * @param {string} type - Type of pinned rows/columns
- * @param {boolean} checked - True if rows/columns are pinned, false otherwise
- */
-globalThis.setPinned = function (type, checked) {
-  const val = [];
-  if (checked) {
-    switch (type) {
-      case 'colPinStart':
-        val.push(0);
-        break;
-      case 'colPinEnd':
-        val.push(1);
-        break;
-      case 'topPinned':
-        val.push(0);
-        break;
-      case 'bottomPinned':
-        val.push(1);
-        break;
-    }
-  }
-  globalThis.setData({
-    [type]: val,
-  });
-};
+function setPinned(positions) {
+  void globalThis.setData(
+    Object.fromEntries(
+      pinPositions.map(({ value, index }) => [
+        value,
+        positions.includes(value) ? [index] : [],
+      ]),
+    ),
+  );
+}
 
 /**
  * Prevent event debug
@@ -265,12 +347,12 @@ globalThis.toggleVisibility = function (checked) {
     const holder = document.querySelector('.grid-holder');
     const grid = document.createElement('revo-grid', { is: 'revo-grid' });
     // Recover attributes
-    Object.keys(attrs).forEach(key => {
+    Object.keys(attrs).forEach((key) => {
       grid.setAttribute(key, attrs[key]);
     });
     grid.setAttribute('key', keys++);
     holder.appendChild(grid);
-    globalThis.setData();
+    void globalThis.setData();
   }
 };
 
@@ -299,13 +381,12 @@ globalThis.theme = function (theme) {
   const grid = document.querySelector('revo-grid');
   const selectedTheme = theme || 'default';
   const definition = modernThemeDefinitions.find(
-    item => item.name === selectedTheme,
+    (item) => item.name === selectedTheme,
   );
-  if (definition?.colorScheme === 'dark' || selectedTheme.includes('dark')) {
-    document.documentElement.setAttribute('data-bs-theme', 'dark');
-  } else {
-    document.documentElement.removeAttribute('data-bs-theme');
-  }
+  const dark =
+    definition?.colorScheme === 'dark' ||
+    selectedTheme.toLowerCase().includes('dark');
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   grid.theme = selectedTheme;
 };
 
@@ -316,16 +397,20 @@ globalThis.clearFilter = () => {
   grid.filter = {};
 };
 
-globalThis.sortColumn = (columnProp= 0, additive = false) => {
+globalThis.sortColumn = (columnProp = 0, additive = false) => {
   const grid = document.querySelector('revo-grid');
-  grid.updateColumnSorting({
-    prop: columnProp,
-  }, 'asc', additive);
+  void grid.updateColumnSorting(
+    {
+      prop: columnProp,
+    },
+    'asc',
+    additive,
+  );
 };
 
 globalThis.clearSorting = () => {
   const grid = document.querySelector('revo-grid');
-  grid.clearSorting();
+  void grid.clearSorting();
 };
 
 globalThis.setFilter = () => {
@@ -355,7 +440,7 @@ globalThis.setFilter = () => {
     multiFilterItems: {
       0: [
         {
-          type: "contains",
+          type: 'contains',
           value: '9:0',
         },
       ],
@@ -416,8 +501,26 @@ globalThis.setColumnGroupOffsetBugDemo = () => {
   ];
 
   grid.source = [
-    { q1: 'left-1', q2: 'left-2', a1: 'a1', a2: 'a2', a3: 'a3', b1: 'b1', b2: 'b2', b3: 'b3' },
-    { q1: 'left-3', q2: 'left-4', a1: 'a4', a2: 'a5', a3: 'a6', b1: 'b4', b2: 'b5', b3: 'b6' },
+    {
+      q1: 'left-1',
+      q2: 'left-2',
+      a1: 'a1',
+      a2: 'a2',
+      a3: 'a3',
+      b1: 'b1',
+      b2: 'b2',
+      b3: 'b3',
+    },
+    {
+      q1: 'left-3',
+      q2: 'left-4',
+      a1: 'a4',
+      a2: 'a5',
+      a3: 'a6',
+      b1: 'b4',
+      b2: 'b5',
+      b3: 'b6',
+    },
   ];
 
   grid.pinnedTopSource = [];
@@ -437,19 +540,55 @@ function onLoad() {
   grid.useClipboard = { rangeFill: true };
   grid.resize = true;
   grid.resizeRow = { fullRow: true };
+  grid.filter = { disableDynamicFiltering: true };
 
   grid.exporting = true;
   grid.rowHeaders = true;
-  const initialTheme = new URLSearchParams(location.search).get('theme');
-  if (initialTheme) {
-    globalThis.theme(initialTheme);
-    const themeOption = Array.from(
-      document.querySelectorAll('input[name="theme"]'),
-    ).find(option => option.value === initialTheme);
-    if (themeOption) {
-      themeOption.checked = true;
-    }
-  }
+  const initialTheme =
+    new URLSearchParams(location.search).get('theme') || 'default';
+  globalThis.theme(initialTheme);
+  mountPicker(
+    'data',
+    uiComponents.Dropdown,
+    Object.keys(dataPresets).map((value) => ({ value, label: value })),
+    {
+      value: initialDataPreset,
+      onChange: (value) => void globalThis.setData(dataPresets[value]),
+    },
+  );
+  mountPicker(
+    'theme',
+    uiComponents.Dropdown,
+    Object.entries(themes).map(([value, label]) => ({ value, label })),
+    {
+      value: Object.hasOwn(themes, initialTheme) ? initialTheme : 'default',
+      onChange: globalThis.theme,
+    },
+  );
+  mountPicker('pin', uiComponents.MultiSelect, pinPositions, {
+    value: [],
+    onChange: setPinned,
+    placeholder: 'Select positions',
+  });
+  mountActionPicker('filter', 'Filter actions', {
+    'Set filter': globalThis.setFilter,
+    'Clear filter': globalThis.clearFilter,
+    'Trim 3rd row': () => globalThis.setTrimmed([2]),
+    'Clear trimmed': () => globalThis.setTrimmed([]),
+  });
+  mountActionPicker('sorting', 'Sorting actions', {
+    'Sort 2nd': () => globalThis.sortColumn(1),
+    'Clear sorting': globalThis.clearSorting,
+  });
+  mountActionPicker('row-grouping', 'Row grouping actions', {
+    'Group rows': () => globalThis.setGrouping(['key', 'key2']),
+    'Clear row grouping': globalThis.clearGrouping,
+  });
+  mountActionPicker('column-grouping', 'Column grouping actions', {
+    'Group columns': () => globalThis.showColGrouping(true),
+    'Clear column grouping': () => globalThis.showColGrouping(false),
+    'Column grouping demo': globalThis.setColumnGroupOffsetBugDemo,
+  });
   // grid.rowDefinitions = [{
   //   size: 200,
   //   type: 'rgRow',
@@ -461,13 +600,13 @@ function onLoad() {
     mode: 'autoSizeAll',
   };*/
   // default
-  setData({ rows: 100, cols: 100 });
+  void globalThis.setData(dataPresets[initialDataPreset]);
 
   // events testing
   // 'beforerange', 'setRange', 'beforefocuslost', 'beforecellfocus', 'afterfocus', 'beforeedit', 'aftercolumnresize'
   const events = ['aftercolumnresize'];
-  events.forEach(e => {
-    grid.addEventListener(e, $e => {
+  events.forEach((e) => {
+    grid.addEventListener(e, ($e) => {
       if (globalThis.eventsPrevented[e]) {
         $e.preventDefault();
       }

@@ -4,13 +4,17 @@ function isTouch(e: MouseEvent | TouchEvent): e is TouchEvent {
 
 export function verifyTouchTarget(touchEvent?: Touch, focusClass?: string) {
   if (focusClass && touchEvent) {
-    if (!(touchEvent.target instanceof Element && touchEvent.target.classList.contains(focusClass))) { 
+    if (
+      !(
+        touchEvent.target instanceof Element &&
+        touchEvent.target.classList.contains(focusClass)
+      )
+    ) {
       return false;
     }
   }
   return true;
 }
-
 
 /**
  * Function to get the value of a specific property from a MouseEvent or TouchEvent object.
@@ -18,7 +22,7 @@ export function verifyTouchTarget(touchEvent?: Touch, focusClass?: string) {
 export function getPropertyFromEvent(
   e: MouseEvent | TouchEvent,
   prop: keyof Pick<Touch, 'clientX' | 'clientY' | 'screenX' | 'screenY'>,
-  focusClass?: string // for touch events
+  focusClass?: string, // for touch events
 ): number | null {
   // Check if the event is a touch event
   if (isTouch(e)) {

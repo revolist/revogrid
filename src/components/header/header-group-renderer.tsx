@@ -17,11 +17,14 @@ export type HeaderGroupRendererProps = {
   onResize?(e: ResizeEvent): void;
 } & Partial<Pick<ResizeProps, 'active'>>;
 
-type KeyedGroupCellProps = CellProps & Partial<ResizeProps> & {
-  key: string;
-};
+type KeyedGroupCellProps = CellProps &
+  Partial<ResizeProps> & {
+    key: string;
+  };
 
-const HeaderGroupRenderer = (p: HeaderGroupRendererProps): ReturnType<typeof h> => {
+const HeaderGroupRenderer = (
+  p: HeaderGroupRendererProps & { accessible?: boolean },
+): ReturnType<typeof h> => {
   const groupProps: KeyedGroupCellProps = {
     key: `${p.group.name}-${p.group.indexes.join('-')}`,
     canResize: p.canResize,
@@ -40,6 +43,7 @@ const HeaderGroupRenderer = (p: HeaderGroupRendererProps): ReturnType<typeof h> 
   };
   return (
     <HeaderCellRenderer
+      accessible={p.accessible}
       data={{
         ...p.group,
         prop: '',

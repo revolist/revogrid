@@ -1,3 +1,15 @@
+## AI Agent Skills
+
+Use [RevoGrid Agent Skills](https://github.com/revolist/skills) with Claude Code, Codex, Cursor, GitHub Copilot, and other supported AI coding agents to inspect your project, build a grid, check plugin requirements, or plan an upgrade. Skills provide implementation workflows, examples, and verification guidance. The optional MCP server provides access to versioned API documentation and migration references.
+
+```sh
+npx skills add revolist/skills
+```
+
+**AI agent benchmark:** A reproducible study evaluated 48 submissions generated with Codex across three rounds on two RevoGrid Core 4.35.0 tasks: editing validation and CSV export. In the final round, Agent Skills, MCP, and the combined setup each passed 4/4 attempts, compared with 1/4 without additional resources. A pass required strict TypeScript, a production build, and browser behavior checks on the first attempt. Skill instructions were supplied explicitly and the tasks were close to existing Core skill examples. These results do not establish effectiveness across other agents, frameworks, or products.
+
+[Choose a skill](https://rv-grid.com/guide/ai-agents/) · [Connect MCP](https://rv-grid.com/guide/mcp) · [Benchmark and reproducible evidence](https://github.com/revolist/revogrid-docs/blob/main/blog/revogrid-ai-agent-benchmark.md) · [LLM documentation](https://rv-grid.com/guide/ai-agents/llms)
+
 ## Key Features
 
 - **High Performance**: Render 1M+ rows and millions of cells with no hard row limit in the grid. Virtualization keeps the DOM focused on the visible viewport.
@@ -112,7 +124,5 @@
   - [Cell properties](https://rv-grid.com/guide/cell/) (define custom properties for rendered cells).
   - [Cell template](https://rv-grid.com/guide/cell/renderer) (create your own cell views).
   - [Cell editor](https://rv-grid.com/guide/cell/editor) (use predefined or apply your own custom editors and cell types).
-
-- **[AI Agents and MCP](https://rv-grid.com/guide/mcp)**: Connect Codex, Cursor, Claude Code, and VS Code to version-aware RevoGrid docs, examples, migrations, feature availability, and typed API context.
 
 - **Rich API & Additional Improvements**: Explore hundreds of other small customizations and improvements in [RevoGrid](https://rv-grid.com/).
