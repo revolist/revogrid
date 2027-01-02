@@ -5,7 +5,7 @@
  * It contains typing information for all components that exist in this project.
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
-import { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
+import { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, CellUpdate, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
 import { RowResizeConfig } from "./plugins/row-resize";
 import { GridPlugin } from "./plugins/base.plugin";
 import { AutoSizeColumnConfig } from "./plugins/column.auto-size.plugin";
@@ -19,13 +19,15 @@ import { DataInput } from "./plugins/export/types";
 import { Observable } from "./utils";
 import { DimensionStore, DSourceState, Groups } from "./store/index";
 import { FunctionalPlugin } from "./plugins/define.plugin";
+import { RowDataStore } from "./store/dataSource/row.data.store";
+import { CellVNode } from "./components/data/cell-redraw";
 import { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 import { ResizeProps } from "./components/header/resizable.directive";
 import { HeaderRenderProps } from "./components/header/header-renderer";
 import { HeaderGroupRendererProps } from "./components/header/header-group-renderer";
 import { EventData } from "./components/overlay/selection.utils";
 import { TreegridOwnership } from "./plugins/wcag/treegrid-ownership";
-export { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
+export { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, CellUpdate, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
 export { RowResizeConfig } from "./plugins/row-resize";
 export { GridPlugin } from "./plugins/base.plugin";
 export { AutoSizeColumnConfig } from "./plugins/column.auto-size.plugin";
@@ -39,6 +41,8 @@ export { DataInput } from "./plugins/export/types";
 export { Observable } from "./utils";
 export { DimensionStore, DSourceState, Groups } from "./store/index";
 export { FunctionalPlugin } from "./plugins/define.plugin";
+export { RowDataStore } from "./store/dataSource/row.data.store";
+export { CellVNode } from "./components/data/cell-redraw";
 export { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 export { ResizeProps } from "./components/header/resizable.directive";
 export { HeaderRenderProps } from "./components/header/header-renderer";
@@ -262,10 +266,7 @@ export namespace Components {
           * Register new virtual node inside of grid. Used for additional items creation such as plugin elements. Should be set before grid render inside of plugins. Can return VNode result of h() function or a function that returns VNode. Function can be used for performance improvement and additional renders.
           * @default []
          */
-        "registerVNode": (
-    | VNode
-    | ((c: ExtraNodeFuncConfig) => VNode)
-  )[];
+        "registerVNode": (VNode | ((c: ExtraNodeFuncConfig) => VNode))[];
         /**
           * When true, columns are resizable.
           * @default false
@@ -328,7 +329,11 @@ export namespace Components {
           * Refreshes data at specified cell. Useful for performance optimization. No viewport update will be triggered.
           * @example const grid = document.querySelector('revo-grid'); grid.setDataAt({ row: 0, col: 0, val: 'test' }); // refresh
          */
-        "setDataAt": ({ row, col, colType, rowType, val, skipDataUpdate }: { row: number; col: number; val?: any; skipDataUpdate?: boolean; } & AllDimensionType) => Promise<void | undefined>;
+        "setDataAt": ({ row, col, colType, rowType, val, skipDataUpdate, }: { row: number; col: number; val?: any; skipDataUpdate?: boolean; } & AllDimensionType) => Promise<void | undefined>;
+        /**
+          * Update sparse cells using virtual row and column indexes. All values are written before visible cells are redrawn. Like setDataAt, this bypasses editing events, validation, sorting and filtering.
+         */
+        "setDataAtCells": (cells: readonly CellUpdate[]) => Promise<void>;
         /**
           * Alternative way to set sorting. `{columns: [{prop: 'name', order: 'asc'}]}` Use SortingPlugin to get current sorting state
          */
@@ -439,6 +444,7 @@ export namespace Components {
           * Selection, range, focus for row selection
          */
         "rowSelectionStore": Observable<SelectionStoreState>;
+        "rowStore"?: RowDataStore;
         /**
           * Row data type
          */
@@ -515,10 +521,7 @@ export namespace Components {
           * Nodes to render
           * @default []
          */
-        "nodes": (
-    | VNode
-    | ((c: ExtraNodeFuncConfig) => VNode)
-  )[];
+        "nodes": (VNode | ((c: ExtraNodeFuncConfig) => VNode))[];
         /**
           * Refreshes the extra component. Useful if you want to manually force the component to re-render.
          */
@@ -1384,7 +1387,7 @@ declare global {
         new (): HTMLRevogrViewportScrollElement;
     };
     interface HTMLVnodeHtmlElementEventMap {
-        "html": { html: string; vnodes: (VNode[]) | null };
+        "html": { html: string; vnodes: VNode[] | null };
     }
     interface HTMLVnodeHtmlElement extends Components.VnodeHtml, HTMLStencilElement {
         addEventListener<K extends keyof HTMLVnodeHtmlElementEventMap>(type: K, listener: (this: HTMLVnodeHtmlElement, ev: VnodeHtmlCustomEvent<HTMLVnodeHtmlElementEventMap[K]>) => any, options?: boolean | AddEventListenerOptions): void;
@@ -1773,10 +1776,7 @@ declare namespace LocalJSX {
           * Register new virtual node inside of grid. Used for additional items creation such as plugin elements. Should be set before grid render inside of plugins. Can return VNode result of h() function or a function that returns VNode. Function can be used for performance improvement and additional renders.
           * @default []
          */
-        "registerVNode"?: (
-    | VNode
-    | ((c: ExtraNodeFuncConfig) => VNode)
-  )[];
+        "registerVNode"?: (VNode | ((c: ExtraNodeFuncConfig) => VNode))[];
         /**
           * When true, columns are resizable.
           * @default false
@@ -1989,6 +1989,7 @@ declare namespace LocalJSX {
           * Selection, range, focus for row selection
          */
         "rowSelectionStore": Observable<SelectionStoreState>;
+        "rowStore"?: RowDataStore;
         /**
           * Row data type
          */
@@ -2061,10 +2062,7 @@ declare namespace LocalJSX {
           * Nodes to render
           * @default []
          */
-        "nodes"?: (
-    | VNode
-    | ((c: ExtraNodeFuncConfig) => VNode)
-  )[];
+        "nodes"?: (VNode | ((c: ExtraNodeFuncConfig) => VNode))[];
     }
     interface RevogrFilterPanel {
         /**
@@ -2607,7 +2605,7 @@ declare namespace LocalJSX {
         "rowHeader"?: boolean;
     }
     interface VnodeHtml {
-        "onHtml"?: (event: VnodeHtmlCustomEvent<{ html: string; vnodes: (VNode[]) | null }>) => void;
+        "onHtml"?: (event: VnodeHtmlCustomEvent<{ html: string; vnodes: VNode[] | null }>) => void;
         /**
           * @default null
          */
