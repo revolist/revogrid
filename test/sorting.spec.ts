@@ -500,6 +500,20 @@ describe('SortingPlugin regressions', () => {
     };
   }
 
+  it('removes only the completed sort job after coalescing requests', async () => {
+    const { plugin, revogrid } = createPlugin();
+    const otherJob = Promise.resolve();
+    revogrid.jobsBeforeRender.push(otherJob);
+    plugin.startSorting();
+    plugin.startSorting();
+    expect(revogrid.jobsBeforeRender).toHaveLength(2);
+    const sortJob = revogrid.jobsBeforeRender[1];
+    plugin.postponeSort.flush();
+    await sortJob;
+    expect(revogrid.jobsBeforeRender).toHaveLength(1);
+    expect(revogrid.jobsBeforeRender[0]).toBe(otherJob);
+  });
+
   it('does not emit source sorting apply when sorting is inactive', () => {
     const { revogrid } = createPlugin();
     const beforeSourceSorting = jest.fn();
