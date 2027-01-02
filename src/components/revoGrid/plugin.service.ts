@@ -20,6 +20,7 @@ export class PluginService implements PluginServiceBase {
   private readonly pluginsByName = new Map<string, PluginBaseComponent>();
   /** Instances created from user plugin definitions, keyed by definition */
   private readonly userPlugins = new Map<GridPlugin, PluginBaseComponent>();
+  private readonly retainedUserPlugins = new Set<GridPlugin>();
 
   /**
    * Get all plugins
@@ -32,6 +33,14 @@ export class PluginService implements PluginServiceBase {
    * Add plugin to collection
    */
   add(plugin: PluginBaseComponent) {
+    if (this.internalPlugins.includes(plugin)) {
+      for (const [definition, instance] of this.userPlugins) {
+        if (instance === plugin) {
+          this.retainedUserPlugins.add(definition);
+          return;
+        }
+      }
+    }
     const name = plugin.name?.toLowerCase();
     const existing = name !== undefined ? this.pluginsByName.get(name) : undefined;
     if (existing) {
@@ -78,6 +87,25 @@ export class PluginService implements PluginServiceBase {
       this.add(plugin);
       this.userPlugins.set(definition, plugin);
     });
+  }
+
+  /** Synchronize grid and theme definitions without removing core plugins. */
+  syncPlugins(
+    element: HTMLRevoGridElement,
+    plugins: GridPlugin[],
+    pluginData?: PluginProviders,
+  ) {
+    if (!pluginData) {
+      return;
+    }
+    this.addUserPluginsAndCreate(
+      element,
+      plugins,
+      [...this.userPlugins.keys()].filter(
+        (definition) => !this.retainedUserPlugins.has(definition),
+      ),
+      pluginData,
+    );
   }
 
   /**
@@ -150,6 +178,7 @@ export class PluginService implements PluginServiceBase {
       this.userPlugins.forEach((created, definition) => {
         if (created === plugin) {
           this.userPlugins.delete(definition);
+          this.retainedUserPlugins.delete(definition);
         }
       });
       plugin.destroy?.();
@@ -165,6 +194,7 @@ export class PluginService implements PluginServiceBase {
     this.internalPlugins = [];
     this.pluginsByName.clear();
     this.userPlugins.clear();
+    this.retainedUserPlugins.clear();
     let failed = false;
     let firstError: unknown;
     plugins.forEach((p) => {

@@ -1448,6 +1448,10 @@ export class RevoGridComponent {
     this.appliedThemeRowSize = rowSize;
     this.themeStyles = this.getThemeStyles();
 
+    if (reason !== 'rowSize') {
+      this.syncConfiguredPlugins();
+    }
+
     if (densityChanged) {
       this.dimensionProvider?.setSettings({ originItemSize: rowSize }, 'rgRow');
       if (!init && hadAppliedTheme) {
@@ -1686,17 +1690,8 @@ export class RevoGridComponent {
   /**
    * User can add plugins via plugins property
    */
-  @Watch('plugins') pluginsChanged(
-    plugins: GridPlugin[] = [],
-    prevPlugins?: GridPlugin[],
-  ) {
-    this.pluginService.addUserPluginsAndCreate(
-      this.element,
-      plugins,
-      prevPlugins,
-      this.getPluginData(),
-    );
-    this.syncRowResizeConfig();
+  @Watch('plugins') pluginsChanged(plugins: GridPlugin[] = []) {
+    this.syncConfiguredPlugins(plugins);
   }
   // #endregion
 
@@ -1712,8 +1707,21 @@ export class RevoGridComponent {
 
     // register system plugins
     this.setCorePlugins(pluginData);
-    // register user plugins
-    this.pluginsChanged(this.plugins);
+    // register grid-level and active theme plugins
+    this.syncConfiguredPlugins();
+  }
+
+  private syncConfiguredPlugins(gridPlugins = this.plugins) {
+    const plugins = [
+      ...(Array.isArray(gridPlugins) ? gridPlugins : []),
+      ...(this.themeService?.theme.plugins || []),
+    ];
+    this.pluginService.syncPlugins(
+      this.element,
+      [...new Set(plugins)],
+      this.getPluginData(),
+    );
+    this.syncRowResizeConfig();
   }
 
   private setCorePlugins(pluginData: PluginProviders) {
