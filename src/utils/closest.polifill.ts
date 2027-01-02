@@ -3,7 +3,7 @@
     Element.prototype.matches =
       (
         Element.prototype as unknown as {
-          msMatchesSelector: (selectors: string) => boolean;
+          msMatchesSelector: Element['matches'];
         }
       ).msMatchesSelector || Element.prototype.webkitMatchesSelector; // NOSONAR: Legacy browser fallback for this polyfill.
   }
