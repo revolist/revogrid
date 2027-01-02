@@ -302,12 +302,16 @@ export class SortingPlugin extends BasePlugin {
     const storeService = this.providers.data.stores[type];
     // row data
     const source = storeService.store.get('source');
-    const proxyItems = Array.from(
-      { length: source.length },
-      (_, index) => index,
-    );
-    storeService.setData({ proxyItems });
-    this.providers.dimension.setViewPortCoordinate({ type, force: true });
+    const groupingOrder = storeService.store.get('groupingOrder');
+    const newItemsOrder = groupingOrder
+      ? [...groupingOrder]
+      : Array.from({ length: source.length }, (_, i) => i);
+    storeService.setData({ proxyItems: newItemsOrder });
+    if (groupingOrder) {
+      this.providers.data.syncRowProjectionDimensions(type, this.revogrid.disableVirtualY);
+    } else {
+      this.providers.dimension.setViewPortCoordinate({ type, force: true });
+    }
   }
 
   private applySortingForStore(
@@ -323,7 +327,11 @@ export class SortingPlugin extends BasePlugin {
     const source = storeService.store.get('source');
     // row indexes
     const proxyItems = storeService.store.get('proxyItems');
-    const sortItems = getSortableRowIndexes(proxyItems, source);
+    const groupingOrder = storeService.store.get('groupingOrder');
+    const syntheticRows = storeService.store.get('syntheticRows');
+    const sortItems = groupingOrder
+      ? proxyItems.filter(index => index >= 0)
+      : getSortableRowIndexes(proxyItems, source);
 
     const sortedItems = sortIndexByItems(
       [...sortItems],
@@ -335,14 +343,18 @@ export class SortingPlugin extends BasePlugin {
     );
     const hasGroupingRows = sortedItems.length !== proxyItems.length;
     const newItemsOrder = hasGroupingRows
-      ? gatherGroupedRowIndexes(source, sortedItems) ?? proxyItems
+      ? gatherGroupedRowIndexes(source, sortedItems, groupingOrder, syntheticRows) ?? proxyItems
       : sortedItems;
 
     storeService.setData({
       proxyItems: newItemsOrder,
     });
     if (!ignoreViewportUpdate) {
-      this.providers.dimension.setViewPortCoordinate({ type, force: true });
+      if (groupingOrder) {
+        this.providers.data.syncRowProjectionDimensions(type, this.revogrid.disableVirtualY);
+      } else {
+        this.providers.dimension.setViewPortCoordinate({ type, force: true });
+      }
     }
   }
 
