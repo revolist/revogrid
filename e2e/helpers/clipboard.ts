@@ -12,7 +12,7 @@ async function runClipboardAction(
   page: E2EPage,
   action: ClipboardAction,
 ): Promise<string | void> {
-  return page.evaluate(async currentAction => {
+  return page.evaluate(async (currentAction) => {
     class DataTransferStub {
       data: Record<string, string> = {};
       types: string[] = [];
@@ -21,7 +21,7 @@ async function runClipboardAction(
       setData(type: string, value: string) {
         if (
           currentAction.requirePreventDefaultBeforeWrite &&
-          !this.event.defaultPrevented
+          (!this.event.defaultPrevented || this.event.eventPhase === Event.NONE)
         ) {
           throw new DOMException(
             'Modifications are not allowed for this document',
@@ -76,7 +76,9 @@ async function runClipboardAction(
 
     if (currentAction.waitForWrite) {
       await Promise.resolve();
-      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => resolve(undefined)),
+      );
       return clipboardData.getData('text/plain');
     }
   }, action);

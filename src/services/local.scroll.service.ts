@@ -1,5 +1,8 @@
 import type { DimensionType, ViewPortScrollEvent } from '@type';
-import { getScrollDimension, type ScrollDimension } from './scroll.dimension.helpers';
+import {
+  getScrollDimension,
+  type ScrollDimension,
+} from './scroll.dimension.helpers';
 
 interface Config {
   skipAnimationFrame?: boolean;
@@ -8,7 +11,8 @@ interface Config {
   // setScroll event called from scrollingService
   runScroll(e: ViewPortScrollEvent): void;
   // all operation finished, apply scroll values
-  applyScroll(e: ViewPortScrollEvent): void;
+  // Return the browser-applied physical coordinate when it rounds/clamps a write.
+  applyScroll(e: ViewPortScrollEvent): number | void;
 }
 
 type Params = {
@@ -29,6 +33,24 @@ const initialParams: Params = {
 };
 const NO_COORDINATE = -1;
 
+/** Apply a physical coordinate and return the browser's actual position. */
+export function applyScrollCoordinate(
+  element: HTMLElement,
+  property: 'scrollTop' | 'scrollLeft',
+  coordinate: number,
+): number {
+  const current = element[property];
+  // Reach zero exactly so the viewport can release upward wheel events.
+  if (
+    current === coordinate ||
+    (coordinate !== 0 && Math.abs(current - coordinate) < 1)
+  ) {
+    return current;
+  }
+  element[property] = coordinate;
+  return element[property];
+}
+
 /**
  * Based on content size, client size and virtual size
  * return full size
@@ -46,11 +68,12 @@ export function getContentSize(
 }
 
 export default class LocalScrollService {
-  private preventArtificialScroll: Record<DimensionType, (() => void) | null> = {
-    rgRow: null,
-    rgCol: null,
-  };
-  // to check if scroll changed
+  private preventArtificialScroll: Record<DimensionType, (() => void) | null> =
+    {
+      rgRow: null,
+      rgCol: null,
+    };
+  // Last browser-applied or observed physical position, never a proposed wheel position.
   private previousScroll: Record<DimensionType, number> = {
     rgRow: NO_COORDINATE,
     rgCol: NO_COORDINATE,
@@ -100,14 +123,23 @@ export default class LocalScrollService {
       await frameAnimation;
       const params = this.getParams(e.dimension);
       e.coordinate = Math.ceil(e.coordinate);
-      this.previousLogicalScroll[e.dimension] = this.wrapLogicalCoordinate(e.coordinate, params);
-      const physicalCoordinate = this.toPhysicalCoordinate(e.coordinate, params);
-      this.previousScroll[e.dimension] = this.wrapPhysicalCoordinate(physicalCoordinate, params);
+      this.previousLogicalScroll[e.dimension] = this.wrapLogicalCoordinate(
+        e.coordinate,
+        params,
+      );
+      const physicalCoordinate = this.toPhysicalCoordinate(
+        e.coordinate,
+        params,
+      );
       this.preventArtificialScroll[e.dimension] = null;
-      this.cfg.applyScroll({
+      const appliedCoordinate = this.cfg.applyScroll({
         ...e,
         coordinate: physicalCoordinate,
       });
+      this.previousScroll[e.dimension] = this.wrapPhysicalCoordinate(
+        appliedCoordinate ?? physicalCoordinate,
+        params,
+      );
     } catch (id) {
       window.cancelAnimationFrame(id);
     }
@@ -118,9 +150,10 @@ export default class LocalScrollService {
     currentPhysicalCoordinate: number,
   ): Promise<ViewPortScrollEvent> {
     const params = this.getParams(e.dimension);
-    const baseCoordinate = this.previousScroll[e.dimension] === NO_COORDINATE
-      ? this.toLogicalCoordinate(currentPhysicalCoordinate, params)
-      : this.previousLogicalScroll[e.dimension];
+    const baseCoordinate =
+      this.previousScroll[e.dimension] === NO_COORDINATE
+        ? this.toLogicalCoordinate(currentPhysicalCoordinate, params)
+        : this.previousLogicalScroll[e.dimension];
     const coordinate = this.wrapLogicalCoordinate(
       baseCoordinate + (e.delta ?? 0),
       params,
@@ -143,14 +176,17 @@ export default class LocalScrollService {
     delta?: number,
     outside = false,
   ) {
-    // cancel all previous scrolls for same dimension
-    this.cancelScroll(dimension);
-
-    // drop if no change
-    if (!force && this.previousScroll[dimension] === coordinate) {
-      this.previousScroll[dimension] = NO_COORDINATE;
+    const nativeScroll = typeof delta !== 'number';
+    // Native feedback must not cancel an unapplied newer scroll. Wheel events
+    // can share a DOM coordinate before the next frame and still carry input.
+    if (
+      !force &&
+      nativeScroll &&
+      this.previousScroll[dimension] === coordinate
+    ) {
       return;
     }
+    this.cancelScroll(dimension);
 
     const param = this.getParams(dimension);
     const logicalCoordinate = this.toLogicalScrollCoordinate(
@@ -167,6 +203,9 @@ export default class LocalScrollService {
       outside,
     });
     this.previousLogicalScroll[dimension] = logicalCoordinate;
+    if (nativeScroll) {
+      this.previousScroll[dimension] = coordinate;
+    }
   }
 
   private getParams(dimension: DimensionType): Params {
@@ -209,9 +248,10 @@ export default class LocalScrollService {
       return coordinate;
     }
     if (typeof delta === 'number' && scrollDimension.isCompressed) {
-      const base = this.previousScroll[dimension] === NO_COORDINATE
-        ? scrollDimension.toLogicalCoordinate(coordinate - delta)
-        : this.previousLogicalScroll[dimension];
+      const base =
+        this.previousScroll[dimension] === NO_COORDINATE
+          ? scrollDimension.toLogicalCoordinate(coordinate - delta)
+          : this.previousLogicalScroll[dimension];
       return scrollDimension.toLogicalCoordinate(
         scrollDimension.toPhysicalCoordinate(base + delta),
       );
@@ -220,7 +260,9 @@ export default class LocalScrollService {
   }
 
   private toPhysicalCoordinate(coordinate: number, param: Params): number {
-    return param.scrollDimension?.toPhysicalCoordinate(coordinate) ?? coordinate;
+    return (
+      param.scrollDimension?.toPhysicalCoordinate(coordinate) ?? coordinate
+    );
   }
 
   private toLogicalCoordinate(coordinate: number, param: Params): number {

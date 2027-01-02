@@ -25,6 +25,7 @@ export {
   pinnedEndCell,
   pinnedTopCell,
   pinnedBottomCell,
+  pinnedCornerCell,
   visibleColumnValues,
   visibleHeaderTexts,
 } from './helpers/locators';
@@ -37,6 +38,7 @@ export {
 export {
   editCellValue,
   cancelEditCellValue,
+  clickFilterButton,
   dragBetweenLocators,
 } from './helpers/interactions';
 export {

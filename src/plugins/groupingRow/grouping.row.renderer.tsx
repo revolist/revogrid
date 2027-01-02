@@ -66,7 +66,7 @@ export function renderGroupCells(
   const rowItem = { itemIndex, size, start, end };
   const onExpand = (event: MouseEvent) => expandEvent(event, model, itemIndex);
 
-  return columnItems.map(columnItem => {
+  return columnItems.map((columnItem) => {
     const column = getSourceItem(providers.columns, columnItem.itemIndex);
     if (!column) {
       return null;
@@ -153,7 +153,7 @@ export const GroupingRowRenderer = (props: RowGroupingProps) => {
   if (groupingCustomRenderer) {
     return (
       <RowRenderer {...props} {...groupRowAttrs}>
-        <div onClick={e => expandEvent(e, model, itemIndex)}>
+        <div onClick={(e) => expandEvent(e, model, itemIndex)}>
           {groupingCustomRenderer(h, {
             ...props,
             colType: props.providers.colType,
@@ -170,8 +170,9 @@ export const GroupingRowRenderer = (props: RowGroupingProps) => {
     <RowRenderer {...props} {...groupRowAttrs}>
       {hasExpand && [
         <button
+          type="button"
           class={{ [GROUP_EXPAND_BTN]: true }}
-          onClick={e => expandEvent(e, model, itemIndex)}
+          onClick={(e) => expandEvent(e, model, itemIndex)}
         >
           {expandSvgIconVNode(expanded)}
         </button>,

@@ -19,9 +19,9 @@ revo-grid:not([theme]) {
     uppercase
   );
   --rg-theme-header-text-align: var(--revo-grid-header-text-align, center);
-  --rg-theme-cell-text-align: var(--revo-grid-cell-text-align, center);
+  --rg-theme-cell-text-align: var(--revo-grid-cell-text-align, left);
   --rg-theme-header-padding: var(--revo-grid-header-padding, 0);
-  --rg-theme-cell-padding: var(--revo-grid-cell-padding, 0);
+  --rg-theme-cell-padding: var(--revo-grid-cell-padding, 0 4px);
 
   border: 1px solid var(--rg-theme-header-border);
   font-size: var(--rg-theme-font-size);
@@ -146,4 +146,15 @@ revo-grid:not([theme]) {
       box-shadow: $cell-shadow-bottom, $cell-shadow-right;
     }
   }
+}
+
+// Keep Default header separators inside cells so adjoining rows and columns
+// do not each paint an extra line across their shared boundary.
+revo-grid[theme='default'] revogr-header .group-rgRow .rgHeaderCell,
+revo-grid[theme='default'] revogr-header .rgHeaderCell,
+revo-grid:not([theme]) revogr-header .group-rgRow .rgHeaderCell,
+revo-grid:not([theme]) revogr-header .rgHeaderCell {
+  box-shadow:
+    -1px 0 0 0 var(--rg-theme-header-border) inset,
+    0 -1px 0 0 var(--rg-theme-header-border) inset;
 }

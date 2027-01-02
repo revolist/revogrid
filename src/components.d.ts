@@ -6,9 +6,10 @@
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
 import { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
+import { RowResizeConfig } from "./plugins/row-resize";
 import { GridPlugin } from "./plugins/base.plugin";
 import { AutoSizeColumnConfig } from "./plugins/column.auto-size.plugin";
-import { ColumnFilterConfig, FilterCaptions, FilterCollectionItem, LogicFunction, MultiFilterItem, ShowData } from "./plugins/filter/filter.types";
+import { AfterFilterApplyEventProps, BeforeFilterApplyEventProps, BeforeFilterTrimmedEventProps, ColumnFilterConfig, FilterCaptions, LogicFunction, MultiFilterItem, ShowData } from "./plugins/filter/filter.types";
 import { AfterSortingApplyEvent, SortingConfig, SortingOrder } from "./plugins";
 import { GroupingOptions } from "./plugins/groupingRow/grouping.row.types";
 import { VNode } from "@stencil/core";
@@ -16,15 +17,19 @@ import { FocusedData } from "./components/revoGrid/viewport.service";
 import { ColumnCollection } from "./utils/column.utils";
 import { DataInput } from "./plugins/export/types";
 import { Observable } from "./utils";
-import { DSourceState, Groups } from "./store/index";
+import { DimensionStore, DSourceState, Groups } from "./store/index";
+import { FunctionalPlugin } from "./plugins/define.plugin";
+import { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 import { ResizeProps } from "./components/header/resizable.directive";
 import { HeaderRenderProps } from "./components/header/header-renderer";
 import { HeaderGroupRendererProps } from "./components/header/header-group-renderer";
 import { EventData } from "./components/overlay/selection.utils";
+import { TreegridOwnership } from "./plugins/wcag/treegrid-ownership";
 export { AdditionalData, AfterEditEvent, AllDimensionType, ApplyFocusEvent, BeforeCellRenderEvent, BeforeEdit, BeforeRangeSaveDataDetails, BeforeRowRenderEvent, BeforeSaveDataDetails, Cell, CellTemplateProp, ChangedRange, ClipboardConfig, ColumnDataSchemaModel, ColumnGrouping, ColumnProp, ColumnRegular, ColumnType, DataFormat, DataType, DimensionCols, DimensionRows, DimensionSettingsState, DimensionType, DimensionTypeCol, DragStartEvent, EditCell, EditorCtr, Editors, ElementScroll, ExtraNodeFuncConfig, FocusAfterRenderEvent, FocusRenderEvent, FocusTemplateFunc, InitialHeaderClick, MultiDimensionType, Nullable, PluginBaseComponent, PluginProviders, PositionItem, ProvidersColumns, RangeArea, RangeClipboardCopyEventProps, RangeClipboardPasteEvent, RowDefinition, RowDragStartDetails, RowHeaders, SaveDataDetails, SelectionStoreState, TempRange, ThemeDefinition, ViewportData, ViewPortResizeEvent, ViewPortScrollEvent, ViewportState, ViewSettingSizeProp } from "./types/index";
+export { RowResizeConfig } from "./plugins/row-resize";
 export { GridPlugin } from "./plugins/base.plugin";
 export { AutoSizeColumnConfig } from "./plugins/column.auto-size.plugin";
-export { ColumnFilterConfig, FilterCaptions, FilterCollectionItem, LogicFunction, MultiFilterItem, ShowData } from "./plugins/filter/filter.types";
+export { AfterFilterApplyEventProps, BeforeFilterApplyEventProps, BeforeFilterTrimmedEventProps, ColumnFilterConfig, FilterCaptions, LogicFunction, MultiFilterItem, ShowData } from "./plugins/filter/filter.types";
 export { AfterSortingApplyEvent, SortingConfig, SortingOrder } from "./plugins";
 export { GroupingOptions } from "./plugins/groupingRow/grouping.row.types";
 export { VNode } from "@stencil/core";
@@ -32,11 +37,14 @@ export { FocusedData } from "./components/revoGrid/viewport.service";
 export { ColumnCollection } from "./utils/column.utils";
 export { DataInput } from "./plugins/export/types";
 export { Observable } from "./utils";
-export { DSourceState, Groups } from "./store/index";
+export { DimensionStore, DSourceState, Groups } from "./store/index";
+export { FunctionalPlugin } from "./plugins/define.plugin";
+export { HeaderRowIndices } from "./plugins/wcag/header-row-indices";
 export { ResizeProps } from "./components/header/resizable.directive";
 export { HeaderRenderProps } from "./components/header/header-renderer";
 export { HeaderGroupRendererProps } from "./components/header/header-group-renderer";
 export { EventData } from "./components/overlay/selection.utils";
+export { TreegridOwnership } from "./plugins/wcag/treegrid-ownership";
 export namespace Components {
     /**
      * Revogrid - High-performance, customizable grid library for managing large datasets.
@@ -134,7 +142,7 @@ export namespace Components {
          */
         "exporting": boolean;
         /**
-          * Enables filter plugin. Can be boolean. Or can be filter collection See `FilterCollection` for more info.
+          * Enables filter plugin. Disabled by default; set to `true` or a configuration object to enable. Can be boolean. Or can be filter collection See `FilterCollection` for more info.
           * @default false
          */
         "filter": boolean | ColumnFilterConfig;
@@ -164,6 +172,10 @@ export namespace Components {
           * Get the currently focused cell.
          */
         "getFocused": () => Promise<FocusedData | null>;
+        /**
+          * Get an active plugin by constructor or case-insensitive stable name. For a `definePlugin` definition, resolves to the API its setup returned.
+         */
+        "getPlugin": <T extends object = PluginBaseComponent>(plugin: string | (new (...args: any[]) => T) | FunctionalPlugin<T>) => Promise<T | undefined>;
         /**
           * Get all active plugins instances
          */
@@ -200,6 +212,10 @@ export namespace Components {
          */
         "hideAttribution": boolean;
         /**
+          * Whether this grid has completed its initial provider and plugin setup.
+         */
+        "isGridReady": () => Promise<boolean>;
+        /**
           * Prevent rendering until job is done. Can be used for initial rendering performance improvement. When several plugins require initial rendering this will prevent double initial rendering.
           * @default []
          */
@@ -220,7 +236,7 @@ export namespace Components {
          */
         "pinnedTopSource": DataType[];
         /**
-          * Custom grid plugins. Can be added or removed at runtime. Every plugin should be inherited from BasePlugin class.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
+          * Custom grid plugins. Can be added or removed at runtime. Each plugin is either a class extending BasePlugin or a definition created with `definePlugin`.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
           * @default []
          */
         "plugins": GridPlugin[];
@@ -255,6 +271,11 @@ export namespace Components {
           * @default false
          */
         "resize": boolean;
+        /**
+          * Enables row resizing. Pass a configuration object to customize the height limits or enable resize edges across the full row.
+          * @default false
+         */
+        "resizeRow": boolean | RowResizeConfig;
         /**
           * Row class property mapping. Map custom classes to rows from row object data. Define this property in rgRow object and this will be mapped as rgRow class.
           * @default ''
@@ -366,6 +387,7 @@ export namespace Components {
      */
     interface RevogrClipboard {
         "doCopy": (e: DataTransfer, data?: DataFormat[][]) => Promise<void>;
+        "getCopyData"?: () => DataFormat[][] | false | undefined;
         /**
           * If readonly mode - disabled Paste event
          */
@@ -464,6 +486,10 @@ export namespace Components {
           * Custom editors register
          */
         "editor": EditorCtr | null;
+        /**
+          * Prepare the editor to start editing through the selection owner.
+         */
+        "requestEdit"?: () => boolean;
         /**
           * Save on editor close. Defines if data should be saved on editor close.
           * @default false
@@ -567,6 +593,11 @@ export namespace Components {
     }
     interface RevogrHeader {
         /**
+          * Enable accessible header semantics.
+          * @default false
+         */
+        "accessible": boolean;
+        /**
           * Extra properties to pass into header renderer, such as vue or react components to handle parent
           * @default {}
          */
@@ -596,6 +627,10 @@ export namespace Components {
           * Column groups
          */
         "groups": Groups;
+        /**
+          * Logical ARIA row indices shared by the column panes.
+         */
+        "headerRowIndices"?: HeaderRowIndices;
         /**
           * Readonly mode
          */
@@ -710,6 +745,11 @@ export namespace Components {
      */
     interface RevogrRowHeaders {
         /**
+          * Enable accessible row header semantics.
+          * @default false
+         */
+        "accessible": boolean;
+        /**
           * Additional data to pass to renderer
          */
         "additionalData": any;
@@ -742,6 +782,10 @@ export namespace Components {
           * Row header column
          */
         "rowHeaderColumn": RowHeaders;
+        /**
+          * Accessibility ownership of the row-header data panes.
+         */
+        "treegridOwnership"?: TreegridOwnership;
     }
     /**
      * Virtual scroll component
@@ -761,7 +805,12 @@ export namespace Components {
          */
         "dimension": DimensionType;
         /**
-          * Dimensions
+          * Grid-owned size source, updated before component rendering.
+         */
+        "dimensionStore"?: DimensionStore['store'];
+        /**
+          * Content size for scrollbars without a dimension store.
+          * @default 0
          */
         "realSize": number;
         "setScroll": (e: ViewPortScrollEvent) => Promise<void>;
@@ -791,6 +840,11 @@ export namespace Components {
      * Viewport scroll component for RevoGrid
      */
     interface RevogrViewportScroll {
+        /**
+          * Enable keyboard access to overflowing vertical viewports.
+          * @default false
+         */
+        "accessible": boolean;
         /**
           * Extra layer for scroll event monitoring, where MouseWheel event is not passing We need to trigger scroll event in case there is no mousewheel event
          */
@@ -934,11 +988,9 @@ declare global {
     columns: ColumnCollection;
     order: SortingOrder;
   };
-        "beforefilterapply": { collection: Record<ColumnProp, FilterCollectionItem> };
-        "beforefiltertrimmed": {
-    collection: Record<ColumnProp, FilterCollectionItem>;
-    itemsToFilter: Record<number, boolean>;
-  };
+        "beforefilterapply": BeforeFilterApplyEventProps;
+        "beforefiltertrimmed": BeforeFilterTrimmedEventProps;
+        "afterfilterapply": AfterFilterApplyEventProps;
         "beforetrimmed": {
     trimmed: Record<number, boolean>;
     trimmedType: string;
@@ -1454,7 +1506,7 @@ declare namespace LocalJSX {
          */
         "exporting"?: boolean;
         /**
-          * Enables filter plugin. Can be boolean. Or can be filter collection See `FilterCollection` for more info.
+          * Enables filter plugin. Disabled by default; set to `true` or a configuration object to enable. Can be boolean. Or can be filter collection See `FilterCollection` for more info.
           * @default false
          */
         "filter"?: boolean | ColumnFilterConfig;
@@ -1514,6 +1566,10 @@ declare namespace LocalJSX {
           * After data applied or range changed.
          */
         "onAfteredit"?: (event: RevoGridCustomEvent<AfterEditEvent>) => void;
+        /**
+          * Emitted after the filter trim has been applied. `collection` contains the first condition for each column; `filterItems` contains the complete model, and `multiFilterItems` is an alias for `filterItems`.
+         */
+        "onAfterfilterapply"?: (event: RevoGridCustomEvent<AfterFilterApplyEventProps>) => void;
         /**
           * After focus render finished. Can be used to access a focus element through `event.target`. This is just a duplicate of `afterfocus` from `revogr-focus.tsx`.
          */
@@ -1587,16 +1643,13 @@ declare namespace LocalJSX {
          */
         "onBeforeexport"?: (event: RevoGridCustomEvent<DataInput>) => void;
         /**
-          * Emitted before applying a filter to the data source. Use e.preventDefault() to prevent cell focus change. Modify if you need to change filters.
+          * Emitted before applying a filter to the data source. Use `event.preventDefault()` to handle filtering outside Core. `collection` contains the first condition for each column; `filterItems` contains the complete multi-condition model.
          */
-        "onBeforefilterapply"?: (event: RevoGridCustomEvent<{ collection: Record<ColumnProp, FilterCollectionItem> }>) => void;
+        "onBeforefilterapply"?: (event: RevoGridCustomEvent<BeforeFilterApplyEventProps>) => void;
         /**
-          * Emitted before applying a filter to the data source. Use e.preventDefault() to prevent the default behavior of trimming values and applying the filter. Modify the `collection` property if you want to change the filters. Modify the `itemsToFilter` property if you want to filter the indexes for trimming.
+          * Emitted before applying filter trim indexes. Use `event.preventDefault()` to cancel. `collection` contains the first condition for each column; `filterItems` contains the complete model.
          */
-        "onBeforefiltertrimmed"?: (event: RevoGridCustomEvent<{
-    collection: Record<ColumnProp, FilterCollectionItem>;
-    itemsToFilter: Record<number, boolean>;
-  }>) => void;
+        "onBeforefiltertrimmed"?: (event: RevoGridCustomEvent<BeforeFilterTrimmedEventProps>) => void;
         /**
           * Before the grid focus is lost. To prevent the default behavior of changing the cell focus, you can call `e.preventDefault()`.
          */
@@ -1702,7 +1755,7 @@ declare namespace LocalJSX {
          */
         "pinnedTopSource"?: DataType[];
         /**
-          * Custom grid plugins. Can be added or removed at runtime. Every plugin should be inherited from BasePlugin class.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
+          * Custom grid plugins. Can be added or removed at runtime. Each plugin is either a class extending BasePlugin or a definition created with `definePlugin`.  For more details check [Plugin guide](https://rv-grid.com/guide/plugin/)
           * @default []
          */
         "plugins"?: GridPlugin[];
@@ -1729,6 +1782,11 @@ declare namespace LocalJSX {
           * @default false
          */
         "resize"?: boolean;
+        /**
+          * Enables row resizing. Pass a configuration object to customize the height limits or enable resize edges across the full row.
+          * @default false
+         */
+        "resizeRow"?: boolean | RowResizeConfig;
         /**
           * Row class property mapping. Map custom classes to rows from row object data. Define this property in rgRow object and this will be mapped as rgRow class.
           * @default ''
@@ -1799,6 +1857,7 @@ declare namespace LocalJSX {
      * This Clipboard provides functionality for handling clipboard events in a web application.
      */
     interface RevogrClipboard {
+        "getCopyData"?: () => DataFormat[][] | false | undefined;
         /**
           * Paste 4. Fired after paste applied to the grid defaultPrevented - if true, paste will be canceled
          */
@@ -1850,7 +1909,7 @@ declare namespace LocalJSX {
          */
         "onClearregion"?: (event: RevogrClipboardCustomEvent<DataTransfer>) => void;
         /**
-          * Copy 2. Fired when region copied defaultPrevented - if true, copy will be canceled
+          * Copy 2. Fired when region copied Call preventDefault() to skip the default clipboard write. Use beforecut to cancel a cut before the source cells are cleared.
          */
         "onCopyregion"?: (event: RevogrClipboardCustomEvent<DataTransfer>) => void;
         /**
@@ -1974,6 +2033,10 @@ declare namespace LocalJSX {
          */
         "onCloseedit"?: (event: RevogrEditCustomEvent<boolean | undefined>) => void;
         /**
+          * Prepare the editor to start editing through the selection owner.
+         */
+        "requestEdit"?: () => boolean;
+        /**
           * Save on editor close. Defines if data should be saved on editor close.
           * @default false
          */
@@ -2084,6 +2147,11 @@ declare namespace LocalJSX {
     }
     interface RevogrHeader {
         /**
+          * Enable accessible header semantics.
+          * @default false
+         */
+        "accessible"?: boolean;
+        /**
           * Extra properties to pass into header renderer, such as vue or react components to handle parent
           * @default {}
          */
@@ -2113,6 +2181,10 @@ declare namespace LocalJSX {
           * Column groups
          */
         "groups"?: Groups;
+        /**
+          * Logical ARIA row indices shared by the column panes.
+         */
+        "headerRowIndices"?: HeaderRowIndices;
         /**
           * After all header cells rendered. Finalizes cell rendering.
          */
@@ -2388,6 +2460,11 @@ declare namespace LocalJSX {
      */
     interface RevogrRowHeaders {
         /**
+          * Enable accessible row header semantics.
+          * @default false
+         */
+        "accessible"?: boolean;
+        /**
           * Additional data to pass to renderer
          */
         "additionalData"?: any;
@@ -2428,6 +2505,10 @@ declare namespace LocalJSX {
           * Row header column
          */
         "rowHeaderColumn"?: RowHeaders;
+        /**
+          * Accessibility ownership of the row-header data panes.
+         */
+        "treegridOwnership"?: TreegridOwnership;
     }
     /**
      * Virtual scroll component
@@ -2443,13 +2524,18 @@ declare namespace LocalJSX {
          */
         "dimension"?: DimensionType;
         /**
+          * Grid-owned size source, updated before component rendering.
+         */
+        "dimensionStore"?: DimensionStore['store'];
+        /**
           * Scroll event
          */
         "onScrollvirtual"?: (event: RevogrScrollVirtualCustomEvent<ViewPortScrollEvent>) => void;
         /**
-          * Dimensions
+          * Content size for scrollbars without a dimension store.
+          * @default 0
          */
-        "realSize": number;
+        "realSize"?: number;
         /**
           * Virtual size
          */
@@ -2476,6 +2562,11 @@ declare namespace LocalJSX {
      * Viewport scroll component for RevoGrid
      */
     interface RevogrViewportScroll {
+        /**
+          * Enable keyboard access to overflowing vertical viewports.
+          * @default false
+         */
+        "accessible"?: boolean;
         "colType": DimensionCols | 'rowHeaders';
         /**
           * Height of inner content
@@ -2531,6 +2622,7 @@ declare namespace LocalJSX {
         "range": boolean;
         "readonly": boolean;
         "resize": boolean;
+        "resizeRow": boolean | RowResizeConfig;
         "noHorizontalScrollTransfer": boolean;
         "canFocus": boolean;
         "useClipboard": boolean | ClipboardConfig;
@@ -2575,6 +2667,7 @@ declare namespace LocalJSX {
     }
     interface RevogrHeaderAttributes {
         "groupingDepth": number;
+        "accessible": boolean;
         "readonly": boolean;
         "canResize": boolean;
         "columnFilter": boolean;
@@ -2597,6 +2690,7 @@ declare namespace LocalJSX {
         "height": number;
         "rowClass": string;
         "resize": boolean;
+        "accessible": boolean;
         "additionalData": string;
     }
     interface RevogrScrollVirtualAttributes {
@@ -2611,6 +2705,7 @@ declare namespace LocalJSX {
         "contentHeight": number;
         "colType": DimensionCols | 'rowHeaders';
         "noHorizontalScrollTransfer": boolean;
+        "accessible": boolean;
     }
 
     interface IntrinsicElements {
@@ -2626,7 +2721,7 @@ declare namespace LocalJSX {
         "revogr-order-editor": Omit<RevogrOrderEditor, keyof RevogrOrderEditorAttributes> & { [K in keyof RevogrOrderEditor & keyof RevogrOrderEditorAttributes]?: RevogrOrderEditor[K] } & { [K in keyof RevogrOrderEditor & keyof RevogrOrderEditorAttributes as `attr:${K}`]?: RevogrOrderEditorAttributes[K] } & { [K in keyof RevogrOrderEditor & keyof RevogrOrderEditorAttributes as `prop:${K}`]?: RevogrOrderEditor[K] };
         "revogr-overlay-selection": Omit<RevogrOverlaySelection, keyof RevogrOverlaySelectionAttributes> & { [K in keyof RevogrOverlaySelection & keyof RevogrOverlaySelectionAttributes]?: RevogrOverlaySelection[K] } & { [K in keyof RevogrOverlaySelection & keyof RevogrOverlaySelectionAttributes as `attr:${K}`]?: RevogrOverlaySelectionAttributes[K] } & { [K in keyof RevogrOverlaySelection & keyof RevogrOverlaySelectionAttributes as `prop:${K}`]?: RevogrOverlaySelection[K] };
         "revogr-row-headers": Omit<RevogrRowHeaders, keyof RevogrRowHeadersAttributes> & { [K in keyof RevogrRowHeaders & keyof RevogrRowHeadersAttributes]?: RevogrRowHeaders[K] } & { [K in keyof RevogrRowHeaders & keyof RevogrRowHeadersAttributes as `attr:${K}`]?: RevogrRowHeadersAttributes[K] } & { [K in keyof RevogrRowHeaders & keyof RevogrRowHeadersAttributes as `prop:${K}`]?: RevogrRowHeaders[K] };
-        "revogr-scroll-virtual": Omit<RevogrScrollVirtual, keyof RevogrScrollVirtualAttributes> & { [K in keyof RevogrScrollVirtual & keyof RevogrScrollVirtualAttributes]?: RevogrScrollVirtual[K] } & { [K in keyof RevogrScrollVirtual & keyof RevogrScrollVirtualAttributes as `attr:${K}`]?: RevogrScrollVirtualAttributes[K] } & { [K in keyof RevogrScrollVirtual & keyof RevogrScrollVirtualAttributes as `prop:${K}`]?: RevogrScrollVirtual[K] } & OneOf<"realSize", RevogrScrollVirtual["realSize"], RevogrScrollVirtualAttributes["realSize"]> & OneOf<"virtualSize", RevogrScrollVirtual["virtualSize"], RevogrScrollVirtualAttributes["virtualSize"]> & OneOf<"clientSize", RevogrScrollVirtual["clientSize"], RevogrScrollVirtualAttributes["clientSize"]>;
+        "revogr-scroll-virtual": Omit<RevogrScrollVirtual, keyof RevogrScrollVirtualAttributes> & { [K in keyof RevogrScrollVirtual & keyof RevogrScrollVirtualAttributes]?: RevogrScrollVirtual[K] } & { [K in keyof RevogrScrollVirtual & keyof RevogrScrollVirtualAttributes as `attr:${K}`]?: RevogrScrollVirtualAttributes[K] } & { [K in keyof RevogrScrollVirtual & keyof RevogrScrollVirtualAttributes as `prop:${K}`]?: RevogrScrollVirtual[K] } & OneOf<"virtualSize", RevogrScrollVirtual["virtualSize"], RevogrScrollVirtualAttributes["virtualSize"]> & OneOf<"clientSize", RevogrScrollVirtual["clientSize"], RevogrScrollVirtualAttributes["clientSize"]>;
         "revogr-temp-range": RevogrTempRange;
         "revogr-viewport-scroll": Omit<RevogrViewportScroll, keyof RevogrViewportScrollAttributes> & { [K in keyof RevogrViewportScroll & keyof RevogrViewportScrollAttributes]?: RevogrViewportScroll[K] } & { [K in keyof RevogrViewportScroll & keyof RevogrViewportScrollAttributes as `attr:${K}`]?: RevogrViewportScrollAttributes[K] } & { [K in keyof RevogrViewportScroll & keyof RevogrViewportScrollAttributes as `prop:${K}`]?: RevogrViewportScroll[K] } & OneOf<"colType", RevogrViewportScroll["colType"], RevogrViewportScrollAttributes["colType"]>;
         "vnode-html": VnodeHtml;

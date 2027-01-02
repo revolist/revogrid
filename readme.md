@@ -28,6 +28,7 @@ Used by some of the largest companies in Europe and the United States.
 
 <p align="center">
   <a href="https://rv-grid.com/demo/">Demo and API</a> •
+  <a href="#ai-agent-skills">AI Agent Skills</a> •
   <a href="#key-features">Key Features</a> •
   <a href="#revogrid-pro-features">Pro Features</a> •
   <a href="#basic-usage">How To Use</a> •
@@ -41,11 +42,23 @@ Used by some of the largest companies in Europe and the United States.
 <br>
 
 
+## AI Agent Skills
+
+Use [RevoGrid Agent Skills](https://github.com/revolist/skills) with Claude Code, Codex, Cursor, GitHub Copilot, and other supported AI coding agents to inspect your project, build a grid, check plugin requirements, or plan an upgrade. Skills provide implementation workflows, examples, and verification guidance. The optional MCP server provides access to versioned API documentation and migration references.
+
+```sh
+npx skills add revolist/skills
+```
+
+**AI agent benchmark:** A reproducible study evaluated 48 submissions generated with Codex across three rounds on two RevoGrid Core 4.35.0 tasks: editing validation and CSV export. In the final round, Agent Skills, MCP, and the combined setup each passed 4/4 attempts, compared with 1/4 without additional resources. A pass required strict TypeScript, a production build, and browser behavior checks on the first attempt. Skill instructions were supplied explicitly and the tasks were close to existing Core skill examples. These results do not establish effectiveness across other agents, frameworks, or products.
+
+[Choose a skill](https://rv-grid.com/guide/ai-agents/) · [Connect MCP](https://rv-grid.com/guide/mcp) · [Benchmark and reproducible evidence](https://github.com/revolist/revogrid-docs/blob/main/blog/revogrid-ai-agent-benchmark.md) · [LLM documentation](https://rv-grid.com/guide/ai-agents/llms)
+
 ## Key Features
 
 - **High Performance**: Render 1M+ rows and millions of cells with no hard row limit in the grid. Virtualization keeps the DOM focused on the visible viewport.
 
-- **[Accessibility](https://rv-grid.com/guide/wcag)**: Follows WAI-ARIA best practices.
+- **[Accessibility](ACCESSIBILITY.md)**: Keyboard navigation, screen-reader-oriented grid semantics and high-contrast themes. See the [integration guide](https://rv-grid.com/guide/wcag).
 
 - **[RTL Support](https://rv-grid.com/guide/rtl)**: Comprehensive Right-to-Left language support for Arabic, Hebrew, Persian, and other RTL languages. Features automatic column reordering, proper text alignment, and layout adjustments for RTL interfaces.
 
@@ -74,6 +87,40 @@ Used by some of the largest companies in Europe and the United States.
   - Header filtering.
   - Custom filters to extend system filters with your own set.
 
+  Blank filters preserve source-value identity and own-property presence. By default,
+  `null`, owned `undefined`, exactly `""`, and missing own properties are blank;
+  whitespace-only strings, `false`, `0`, `NaN`, arrays, and objects are not. The
+  policy can be configured at grid level and overridden field-by-field per column
+  with `blankSemantics`. Existing saved `empty` and `notEmpty` operator IDs remain
+  compatible and are labeled “Is blank” and “Is not blank.”
+
+  ```ts
+  const filter = {
+    blankSemantics: {
+      whitespaceOnlyString: true,
+      emptyArray: true,
+      isBlank(value, context, fallbackResult) {
+        return value === 'N/A' || fallbackResult;
+      },
+    },
+  };
+
+  const columns = [{
+    prop: 'tags',
+    filter: 'array',
+    // Partial column policy; other fields inherit the grid policy.
+    blankSemantics: { emptyArray: false },
+  }];
+  ```
+
+  An inherited property counts as missing. A `cellParser` supplies the value for
+  ordinary comparisons but does not replace the raw value used for blank checks.
+  The callback receives the source value, row model, column, property, parsed
+  value, own-property status, effective policy, and fallback result. “Is not
+  blank” is the exact inverse of the resolved blank predicate. Typed operators
+  remain strict; blank configuration never normalizes `false`, `0`, or arrays
+  into another source value.
+
 - **[Export](https://rv-grid.com/guide/export.plugin)**:
   - **[CSV](https://rv-grid.com/guide/export.plugin)**: Built-in file export for core RevoGrid data workflows.
   - **[PDF](https://rv-grid.com/guide/pdf-export)**: Browser-side PDF export with the lightweight [`@revolist/revogrid-pdf-export`](https://www.npmjs.com/package/@revolist/revogrid-pdf-export) plugin.
@@ -82,6 +129,7 @@ Used by some of the largest companies in Europe and the United States.
 - **Custom Sizes**: Define custom sizes for [columns](https://rv-grid.com/guide/column/#Column-Size) and [rows](https://rv-grid.com/guide/row/height). Automatic sizing based on content.
 
 - **[Column Resizing](https://rv-grid.com/guide/column/resize)**: Adjust column widths.
+- **[Row Resizing](https://rv-grid.com/guide/row/resize)**: Resize from row-header edges or enable full-row resize edges with optional height limits.
 - **Auto Size Columns**: Intelligent column width adjustment that automatically adapts to content, ensuring optimal readability and layout efficiency.
 
 - **Pinned/Sticky/Freezed Elements**:
@@ -120,8 +168,6 @@ Used by some of the largest companies in Europe and the United States.
   - [Cell properties](https://rv-grid.com/guide/cell/) (define custom properties for rendered cells).
   - [Cell template](https://rv-grid.com/guide/cell/renderer) (create your own cell views).
   - [Cell editor](https://rv-grid.com/guide/cell/editor) (use predefined or apply your own custom editors and cell types).
-
-- **[AI Agents and MCP](https://rv-grid.com/guide/mcp)**: Connect Codex, Cursor, Claude Code, and VS Code to version-aware RevoGrid docs, examples, migrations, feature availability, and typed API context.
 
 - **Rich API & Additional Improvements**: Explore hundreds of other small customizations and improvements in [RevoGrid](https://rv-grid.com/).
 
@@ -241,7 +287,6 @@ RevoGrid Pro extends the core grid with production plugins for advanced data ent
 
 - **Advanced Support**:
   - **AI Agent Support**: Use Pro AI tooling to generate plugins, renderers, templates, and grid configurations.
-  - **RevoGrid MCP - AI-Native Grid Intelligence**: Connect AI coding tools to version-aware docs, examples, migrations, feature resolution, and typed API context.
   - **Support via GitHub**: Get engineering support through GitHub-based workflows.
   - **Support via Email**: Get direct support for Pro and enterprise implementation questions.
 
@@ -289,13 +334,13 @@ yarn add @revolist/revogrid;
 In `<revo-grid />` we have developed a sophisticated Continuous Delivery (CD) system powered by GitHub Actions. This advanced system automatically builds and delivers grid versions across multiple frameworks, including React, Angular, Svelte, Vue 2, Vue 3, and Plotly Dash for Python, with full type support. This ensures continuous version delivery, providing the latest grid enhancements and upgrades across all supported frameworks ✨. In the future (version 5), we are planning to switch to monorepo-based development.
 
 
-
 - [![VueJs](./assets/vuejs.svg) Vue 3](https://rv-grid.com/guide/vue3/) and [Vue 2](https://rv-grid.com/guide/vue2/)
 - [![React](./assets/react.svg) React](https://rv-grid.com/guide/react/)
 - [![Angular](./assets/angular.svg) Angular](https://rv-grid.com/guide/angular/)
 - [![Svelte](./assets/svelte.svg) Svelte](https://rv-grid.com/guide/svelte/)
 - [![Python](./assets/python.svg) Dash / Python](https://rv-grid.com/guide/dash/)
 - [![JavaScript](./assets/js.svg) JavaScript](https://rv-grid.com/guide/)
+
 
 ## Basic Usage
 
@@ -352,6 +397,7 @@ grid.source = [{ name: 'New Item' }];
 - [![Svelte](./assets/svelte.svg) Svelte](https://rv-grid.com/guide/svelte/)
 - [![Python](./assets/python.svg) Dash / Python](https://rv-grid.com/guide/dash/)
 - [![JavaScript](./assets/js.svg) JavaScript](https://rv-grid.com/guide/)
+
 
 ## Versions
 
@@ -450,13 +496,9 @@ If Playwright fails before any tests run with a Stencil dev-server startup error
 
 ## Contributing
 
-By getting involved, you'll have the opportunity to enhance your skills, gain valuable experience, and make a significant impact on an innovative project. Your contribution, no matter how big or small, is valuable.
+Bug reports, documentation, tests, and code contributions are welcome. See the [contributing guide](https://github.com/revolist/revogrid/blob/main/CONTRIBUTING.md) for local setup, testing, and pull request guidance.
 
-### Why Contribute?
-
-- **Expand Your Knowledge**: Working on complex libraries allows you to dive deep into modern web technologies, improve your coding skills, and learn best practices in performance optimization, data handling, and component-based architecture.
-- **Experience**: Contributing to an open-source project like provides you with practical experience that can be a great addition to your portfolio. It demonstrates your ability to work collaboratively, solve complex problems, and contribute to a project's success.
-- **Professional Growth**: By contributing, you become part of a network of talented developers. This can lead to mentorship opportunities, collaborations, and professional connections that can benefit your career. 
+Please follow our [Code of Conduct](https://github.com/revolist/revogrid/blob/main/CODE_OF_CONDUCT.md). Report security vulnerabilities privately using the [security policy](https://github.com/revolist/revogrid/blob/main/SECURITY.md).
 
 
 ## License
@@ -464,3 +506,4 @@ By getting involved, you'll have the opportunity to enhance your skills, gain va
 MIT
 
 ---
+

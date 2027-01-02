@@ -1,19 +1,25 @@
 import type { DataType } from '../src';
 import {
+  GROUP_EXPAND_EVENT,
   GROUP_DEPTH,
   GROUP_EXPANDED,
   PSEUDO_GROUP_ITEM_ID,
   PSEUDO_GROUP_ITEM,
   PSEUDO_GROUP_ITEM_VALUE,
 } from '../src/plugins/groupingRow/grouping.const';
-import { doCollapse, doExpand } from '../src/plugins/groupingRow/grouping.row.expand.service';
+import {
+  doCollapse,
+  doExpand,
+} from '../src/plugins/groupingRow/grouping.row.expand.service';
 import { GroupingRowPlugin } from '../src/plugins/groupingRow/grouping.row.plugin';
+import { FILTER_TRIMMED_TYPE } from '../src/plugins/filter/filter.plugin';
 import {
   gatherGrouping,
   getSource,
   isGrouping,
   measureEqualDepth,
 } from '../src/plugins/groupingRow/grouping.service';
+import { gatherGroupedRowIndexes } from '../src/plugins/groupingRow/grouping.sorting.service';
 import {
   filterOutEmptyGroupRows,
   filterOutEmptyGroups,
@@ -21,7 +27,12 @@ import {
   TRIMMED_GROUPING,
 } from '../src/plugins/groupingRow/grouping.trimmed.service';
 
-function groupRow(name: string, depth: number, expanded = false, path: string[] = [name]): DataType {
+function groupRow(
+  name: string,
+  depth: number,
+  expanded = false,
+  path: string[] = [name],
+): DataType {
   return {
     [PSEUDO_GROUP_ITEM]: name,
     [GROUP_DEPTH]: depth,
@@ -42,6 +53,11 @@ describe('row grouping', () => {
       groups: {},
       groupingCustomRenderer: undefined,
       groupingCellRenderer: undefined,
+      rowDefinitions: [] as Array<{
+        type: 'rgRow';
+        index: number;
+        size: number;
+      }>,
     };
     const store = {
       get: (key: keyof typeof state) => state[key],
@@ -60,8 +76,8 @@ describe('row grouping', () => {
           ...state.trimmed,
           [type]: trimmed,
         };
-        state.items = state.proxyItems.filter(index => {
-          return !Object.values(state.trimmed).some(trim => trim?.[index]);
+        state.items = state.proxyItems.filter((index) => {
+          return !Object.values(state.trimmed).some((trim) => trim?.[index]);
         });
       }),
       clearFocus: jest.fn(),
@@ -76,19 +92,21 @@ describe('row grouping', () => {
           state.proxyItems = nextSource.map((_, index) => index);
           state.items = [...state.proxyItems];
         }),
-        setGrouping: jest.fn(({
-          depth,
-          customRenderer,
-          cellRenderer,
-        }: {
-          depth: number;
-          customRenderer?: (...args: any[]) => any;
-          cellRenderer?: (...args: any[]) => any;
-        }) => {
-          state.groupingDepth = depth;
-          state.groupingCustomRenderer = customRenderer;
-          state.groupingCellRenderer = cellRenderer;
-        }),
+        setGrouping: jest.fn(
+          ({
+            depth,
+            customRenderer,
+            cellRenderer,
+          }: {
+            depth: number;
+            customRenderer?: (...args: any[]) => any;
+            cellRenderer?: (...args: any[]) => any;
+          }) => {
+            state.groupingDepth = depth;
+            state.groupingCustomRenderer = customRenderer;
+            state.groupingCellRenderer = cellRenderer;
+          },
+        ),
       },
       column: {
         getColumns: jest.fn(() => [{ prop: 'name' }, { prop: 'team' }]),
@@ -96,6 +114,12 @@ describe('row grouping', () => {
       },
       plugins: {
         getByClass: jest.fn(() => undefined),
+      },
+      dimension: {
+        getRowDefinitions: jest.fn(() => state.rowDefinitions),
+        setRowDefinitions: jest.fn((definitions) => {
+          state.rowDefinitions = definitions;
+        }),
       },
     };
 
@@ -106,6 +130,136 @@ describe('row grouping', () => {
       state,
     };
   }
+
+  describe('large groups and bulk expansion', () => {
+    const count = 220000;
+    it('flattens a large leaf without exceeding the argument limit', () => {
+      const rows = Array.from({ length: count }, (_, id) => ({
+        id,
+        team: 'North',
+      }));
+      const result = gatherGrouping(rows, ['team'], { expandedAll: false });
+      expect(result.sourceWithGroups).toHaveLength(count + 1);
+      expect(result.sourceWithGroups[count].id).toBe(count - 1);
+      expect(result.oldNewIndexMap[count - 1]).toBe(count);
+      expect(result.trimmed[count]).toBe(true);
+      expect(rows[0]).toEqual({ id: 0, team: 'North' });
+    });
+    it('flattens a large nested subtree and preserves its index mapping', () => {
+      const rows = Array.from({ length: count }, (_, id) => ({
+        id,
+        team: 'North',
+        bucket: id % 10,
+      }));
+      const result = gatherGrouping(rows, ['team', 'bucket'], {
+        expandedAll: true,
+      });
+      expect(result.sourceWithGroups).toHaveLength(count + 11);
+      expect(result.sourceWithGroups[result.oldNewIndexMap[count - 1]].id).toBe(
+        count - 1,
+      );
+      expect(result.trimmed).toEqual({});
+    });
+    it('expands a large group and restores sorted data indexes without argument spreading', () => {
+      const source = [
+        groupRow('North', 0),
+        ...Array.from({ length: count }, (_, id) => ({ id })),
+      ];
+      const items = Array.from({ length: count + 1 }, (_, index) => index);
+      expect(doExpand(0, source, [0]).items).toEqual(items);
+      const sorted = gatherGroupedRowIndexes(source, items.slice(1).reverse());
+      expect(sorted).toHaveLength(count + 1);
+      expect(sorted?.slice(0, 3)).toEqual([0, count, count - 1]);
+    });
+    it('toggles all groups without rebuilding source, proxy order or row definitions', () => {
+      const { plugin, providers, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North', role: 'Dev' },
+        { name: 'Ben', team: 'North', role: 'QA' },
+        { name: 'Cara', team: 'South', role: 'Dev' },
+      ]);
+      plugin.setGrouping({ props: ['team', 'role'], expandedAll: true });
+      const source = state.source;
+      state.proxyItems = [5, 6, 7, 0, 3, 4, 1, 2];
+      const proxy = state.proxyItems;
+      state.trimmed.filter = { 2: true };
+      state.trimmed.custom = { 4: true };
+      state.rowDefinitions = [{ type: 'rgRow', index: 1, size: 48 }];
+      const definitions = state.rowDefinitions;
+      providers.data.setData.mockClear();
+      providers.dimension.setRowDefinitions.mockClear();
+      plugin.setAllGroupsExpanded(false);
+      expect(state.source).toBe(source);
+      expect(state.proxyItems).toBe(proxy);
+      expect(state.items).toEqual([5, 0]);
+      expect(
+        state.source.filter(isGrouping).every((row) => !row[GROUP_EXPANDED]),
+      ).toBe(true);
+      plugin.setAllGroupsExpanded(true);
+      expect(state.items).toEqual(
+        proxy.filter((index) => index !== 2 && index !== 4),
+      );
+      expect(
+        state.source.filter(isGrouping).every((row) => row[GROUP_EXPANDED]),
+      ).toBe(true);
+      expect(state.rowDefinitions).toBe(definitions);
+      expect(providers.data.setData).not.toHaveBeenCalled();
+      expect(providers.dimension.setRowDefinitions).not.toHaveBeenCalled();
+      expect(revogrid.clearFocus).toHaveBeenCalledTimes(1);
+      plugin.setAllGroupsExpanded(false);
+      const detail = {
+        type: 'rgRow',
+        source: [{ name: 'New', team: 'West', role: 'Dev' }],
+      };
+      revogrid.dispatchEvent(new CustomEvent('beforesourceset', { detail }));
+      expect(
+        detail.source.filter(isGrouping).every((row) => !row[GROUP_EXPANDED]),
+      ).toBe(true);
+      expect(state.trimmed.grouping[1]).toBe(true);
+      expect(state.trimmed.grouping[2]).toBe(true);
+    });
+    it('ignores bulk expansion on an ungrouped source', () => {
+      const { plugin, providers, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice' },
+      ]);
+      const source = state.source;
+      plugin.setAllGroupsExpanded(false);
+      expect(state.source).toBe(source);
+      expect(revogrid.addTrimmed).not.toHaveBeenCalled();
+      expect(providers.data.setData).not.toHaveBeenCalled();
+    });
+
+    it('toggles a nested group after bulk collapse without mutating earlier trim snapshots', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North', role: 'Dev' },
+        { name: 'Ben', team: 'North', role: 'QA' },
+        { name: 'Cara', team: 'South', role: 'Dev' },
+      ]);
+      plugin.setGrouping({ props: ['team', 'role'], expandedAll: true });
+      plugin.setAllGroupsExpanded(false);
+      state.trimmed.filter = { 2: true };
+      const collapsed = Object.freeze(state.trimmed.grouping);
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 0 } }),
+      );
+      expect(state.items).toEqual([0, 1, 3, 5]);
+      expect(collapsed[1]).toBe(true);
+      expect(collapsed[3]).toBe(true);
+      const expanded = Object.freeze(state.trimmed.grouping);
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 1 } }),
+      );
+      expect(state.items).toEqual([0, 1, 3, 5]);
+      expect(state.trimmed.filter).toEqual({ 2: true });
+      expect(expanded[2]).toBe(true);
+      expect(state.trimmed.grouping[2]).toBe(false);
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, { detail: { virtualIndex: 0 } }),
+      );
+      expect(state.items).toEqual([0, 5]);
+      expect(expanded[1]).toBe(false);
+      expect(state.trimmed.grouping[1]).toBe(true);
+    });
+  });
 
   describe('gatherGrouping', () => {
     it('keeps defined falsy group keys and renders nullish keys as empty labels', () => {
@@ -121,12 +275,12 @@ describe('row grouping', () => {
       );
       const groupRows = sourceWithGroups.filter(isGrouping);
 
-      expect(groupRows.map(row => row[PSEUDO_GROUP_ITEM])).toEqual([
+      expect(groupRows.map((row) => row[PSEUDO_GROUP_ITEM])).toEqual([
         '',
         0,
         false,
       ]);
-      expect(groupRows.map(row => row.key)).toEqual(['', 0, false]);
+      expect(groupRows.map((row) => row.key)).toEqual(['', 0, false]);
     });
 
     it('uses the configured empty group value for nullish keys', () => {
@@ -145,28 +299,26 @@ describe('row grouping', () => {
       );
       const groupRows = sourceWithGroups.filter(isGrouping);
 
-      expect(groupRows.map(row => row[PSEUDO_GROUP_ITEM])).toEqual([
+      expect(groupRows.map((row) => row[PSEUDO_GROUP_ITEM])).toEqual([
         '(empty)',
         0,
         false,
       ]);
-      expect(groupRows.map(row => row.key)).toEqual(['(empty)', 0, false]);
+      expect(groupRows.map((row) => row.key)).toEqual(['(empty)', 0, false]);
     });
 
     it('keeps custom group value resolution ahead of the empty value fallback', () => {
-      const { sourceWithGroups } = gatherGrouping(
-        [{ id: 1 }],
-        ['key'],
-        {
-          expandedAll: true,
-          emptyGroupValue: '(empty)',
-          getGroupValue: () => 'custom',
-        },
-      );
+      const { sourceWithGroups } = gatherGrouping([{ id: 1 }], ['key'], {
+        expandedAll: true,
+        emptyGroupValue: '(empty)',
+        getGroupValue: () => 'custom',
+      });
       const groupRows = sourceWithGroups.filter(isGrouping);
 
-      expect(groupRows.map(row => row[PSEUDO_GROUP_ITEM])).toEqual(['custom']);
-      expect(groupRows.map(row => row.key)).toEqual(['custom']);
+      expect(groupRows.map((row) => row[PSEUDO_GROUP_ITEM])).toEqual([
+        'custom',
+      ]);
+      expect(groupRows.map((row) => row.key)).toEqual(['custom']);
     });
 
     it('creates collapsed groups and trims child data rows', () => {
@@ -181,13 +333,9 @@ describe('row grouping', () => {
       );
 
       expect(depth).toBe(1);
-      expect(sourceWithGroups.map(row => row[PSEUDO_GROUP_ITEM] ?? row.name)).toEqual([
-        'North',
-        'Alice',
-        'Ben',
-        'South',
-        'Cara',
-      ]);
+      expect(
+        sourceWithGroups.map((row) => row[PSEUDO_GROUP_ITEM] ?? row.name),
+      ).toEqual(['North', 'Alice', 'Ben', 'South', 'Cara']);
       expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
       expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(false);
       expect(trimmed).toEqual({
@@ -198,19 +346,22 @@ describe('row grouping', () => {
     });
 
     it('creates nested expanded groups with original-to-grouped row indexes', () => {
-      const { sourceWithGroups, trimmed, oldNewIndexMap, depth } = gatherGrouping(
-        [
-          { name: 'Alice', region: 'Europe', team: 'North' },
-          { name: 'Ben', region: 'Europe', team: 'North' },
-          { name: 'Cara', region: 'Europe', team: 'South' },
-          { name: 'Dan', region: 'Asia', team: 'East' },
-        ],
-        ['region', 'team'],
-        { expandedAll: true },
-      );
+      const { sourceWithGroups, trimmed, oldNewIndexMap, depth } =
+        gatherGrouping(
+          [
+            { name: 'Alice', region: 'Europe', team: 'North' },
+            { name: 'Ben', region: 'Europe', team: 'North' },
+            { name: 'Cara', region: 'Europe', team: 'South' },
+            { name: 'Dan', region: 'Asia', team: 'East' },
+          ],
+          ['region', 'team'],
+          { expandedAll: true },
+        );
 
       expect(depth).toBe(2);
-      expect(sourceWithGroups.map(row => row[PSEUDO_GROUP_ITEM] ?? row.name)).toEqual([
+      expect(
+        sourceWithGroups.map((row) => row[PSEUDO_GROUP_ITEM] ?? row.name),
+      ).toEqual([
         'Europe',
         'North',
         'Alice',
@@ -221,15 +372,15 @@ describe('row grouping', () => {
         'East',
         'Dan',
       ]);
-      expect(sourceWithGroups.map(row => row[GROUP_DEPTH]).filter(depth => typeof depth === 'number')).toEqual([
-        0,
-        1,
-        1,
-        0,
-        1,
-      ]);
+      expect(
+        sourceWithGroups
+          .map((row) => row[GROUP_DEPTH])
+          .filter((depth) => typeof depth === 'number'),
+      ).toEqual([0, 1, 1, 0, 1]);
       expect(sourceWithGroups[1][PSEUDO_GROUP_ITEM_VALUE]).toBe('Europe,North');
-      expect(sourceWithGroups[7][PSEUDO_GROUP_ITEM_ID]).toBe(JSON.stringify(['Asia', 'East']));
+      expect(sourceWithGroups[7][PSEUDO_GROUP_ITEM_ID]).toBe(
+        JSON.stringify(['Asia', 'East']),
+      );
       expect(trimmed).toEqual({});
       expect(oldNewIndexMap).toEqual({
         0: 2,
@@ -256,7 +407,9 @@ describe('row grouping', () => {
         },
       );
 
-      expect(sourceWithGroups.map(row => row[PSEUDO_GROUP_ITEM] ?? row.name)).toEqual([
+      expect(
+        sourceWithGroups.map((row) => row[PSEUDO_GROUP_ITEM] ?? row.name),
+      ).toEqual([
         'Europe',
         'North',
         'Alice',
@@ -290,12 +443,9 @@ describe('row grouping', () => {
       );
 
       expect(depth).toBe(1);
-      expect(sourceWithGroups.map(row => row[PSEUDO_GROUP_ITEM] ?? row.name)).toEqual([
-        'North',
-        'Alice',
-        'South',
-        'Ben',
-      ]);
+      expect(
+        sourceWithGroups.map((row) => row[PSEUDO_GROUP_ITEM] ?? row.name),
+      ).toEqual(['North', 'Alice', 'South', 'Ben']);
       expect(oldNewIndexMap).toEqual({
         0: 1,
         2: 3,
@@ -339,10 +489,7 @@ describe('row grouping', () => {
 
       const result = getSource(source, [2, 0], false);
 
-      expect(result.source).toEqual([
-        { name: 'Ben' },
-        source[0],
-      ]);
+      expect(result.source).toEqual([{ name: 'Ben' }, source[0]]);
       expect(result.prevExpanded).toEqual({});
       expect(result.oldNewIndexes).toEqual({});
     });
@@ -358,10 +505,7 @@ describe('row grouping', () => {
 
       const result = getSource(source, [0, 1, 2, 3, 4], true);
 
-      expect(result.source).toEqual([
-        { name: 'Alice' },
-        { name: 'Ben' },
-      ]);
+      expect(result.source).toEqual([{ name: 'Alice' }, { name: 'Ben' }]);
       expect(result.prevExpanded).toEqual({
         North: true,
       });
@@ -369,6 +513,45 @@ describe('row grouping', () => {
         1: 0,
         3: 1,
       });
+    });
+  });
+
+  describe('gatherGroupedRowIndexes', () => {
+    it('places sorted rows under their existing group headers', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Charlie', team: 'North' },
+          { name: 'Alice', team: 'North' },
+          { name: 'Dan', team: 'South' },
+          { name: 'Ben', team: 'South' },
+        ],
+        ['team'],
+        { expandedAll: true },
+      );
+
+      expect(gatherGroupedRowIndexes(sourceWithGroups, [2, 5, 1, 4])).toEqual([
+        0, 2, 1, 3, 5, 4,
+      ]);
+      expect(gatherGroupedRowIndexes(sourceWithGroups, [4, 1, 5, 2])).toEqual([
+        3, 4, 5, 0, 1, 2,
+      ]);
+    });
+
+    it('keeps nested group headers attached to sorted descendants', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', region: 'Europe', team: 'North' },
+          { name: 'Ben', region: 'Europe', team: 'North' },
+          { name: 'Cara', region: 'Europe', team: 'South' },
+          { name: 'Dan', region: 'Asia', team: 'East' },
+        ],
+        ['region', 'team'],
+        { expandedAll: true },
+      );
+
+      expect(gatherGroupedRowIndexes(sourceWithGroups, [8, 5, 3, 2])).toEqual([
+        6, 7, 8, 0, 4, 5, 1, 3, 2,
+      ]);
     });
   });
 
@@ -641,6 +824,90 @@ describe('row grouping', () => {
       expect(sourceWithGroups[6][GROUP_EXPANDED]).toBe(true);
     });
 
+    it('does not collapse a following sibling group whose value starts with a comma-separated prefix', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', company: 'Acme', team: 'North' },
+          { name: 'Ben', company: 'Acme, Inc.', team: 'South' },
+        ],
+        ['company', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: company='Acme'
+      // 1: team='North'
+      // 2: Alice
+      // 3: company='Acme, Inc.'
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
+    });
+
+    it('collapses descendants when the parent group key is an object', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', company: { name: 'Acme' }, team: 'North' },
+          { name: 'Ben', company: { name: 'Beta' }, team: 'South' },
+        ],
+        ['company', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: company={ name: 'Acme' }
+      // 1: team='North'
+      // 2: Alice
+      // 3: company={ name: 'Beta' }
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
+    });
+
+    it('does not collapse a following sibling group when keys are Infinity and -Infinity', () => {
+      const { sourceWithGroups } = gatherGrouping(
+        [
+          { name: 'Alice', score: Infinity, team: 'North' },
+          { name: 'Ben', score: -Infinity, team: 'South' },
+        ],
+        ['score', 'team'],
+        { expandedAll: true },
+      );
+
+      // 0: score=Infinity
+      // 1: team='North'
+      // 2: Alice
+      // 3: score=-Infinity
+      // 4: team='South'
+      // 5: Ben
+      const { trimmed } = doCollapse(0, sourceWithGroups);
+
+      expect(trimmed).toEqual({
+        1: true,
+        2: true,
+      });
+      expect(sourceWithGroups[0][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[1][GROUP_EXPANDED]).toBe(false);
+      expect(sourceWithGroups[3][GROUP_EXPANDED]).toBe(true);
+      expect(sourceWithGroups[4][GROUP_EXPANDED]).toBe(true);
+    });
+
     it('expands a collapsed nested branch and inserts visible row indexes after the group', () => {
       const { sourceWithGroups } = gatherGrouping(
         [
@@ -669,7 +936,142 @@ describe('row grouping', () => {
   });
 
   describe('sorting integration', () => {
-    it('does not reopen collapsed groups after sorting reapplies grouping', () => {
+    it('remaps group-header and child row definitions by their identities', () => {
+      const { plugin, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'North' },
+        { name: 'Cara', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      state.rowDefinitions = [
+        { type: 'rgRow', index: 0, size: 48 },
+        { type: 'rgRow', index: 1, size: 60 },
+      ];
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(state.rowDefinitions).toEqual([
+        { type: 'rgRow', index: 0, size: 48 },
+        { type: 'rgRow', index: 1, size: 60 },
+      ]);
+    });
+    it('builds grouping from physical order when the current proxy is sorted', () => {
+      const { plugin, providers, state } = createGroupingPlugin([
+        { name: 'Charlie', team: 'North' },
+        { name: 'Alice', team: 'North' },
+        { name: 'Dan', team: 'South' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      state.proxyItems = [2, 0, 3, 1];
+      providers.plugins.getByClass.mockReturnValue({
+        sorting: { name: 'asc' },
+        sortingPromise: null,
+        reapplySorting: jest.fn(),
+      });
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(
+        state.source.filter((row) => !isGrouping(row)).map((row) => row.name),
+      ).toEqual(['Charlie', 'Alice', 'Dan', 'Ben']);
+    });
+
+    it('reapplies active sorting after rebuilding the grouped source', () => {
+      const { plugin, providers, state } = createGroupingPlugin([
+        { name: 'Charlie', team: 'North' },
+        { name: 'Alice', team: 'North' },
+      ]);
+      state.proxyItems = [1, 0];
+      const sortingPlugin = {
+        sorting: { name: 'asc' },
+        sortingPromise: null,
+        reapplySorting: jest.fn(),
+      };
+      providers.plugins.getByClass.mockReturnValue(sortingPlugin);
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(sortingPlugin.reapplySorting).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses physical order while clearing sorting is still pending', () => {
+      const { plugin, providers, state } = createGroupingPlugin([
+        { name: 'Charlie', team: 'North' },
+        { name: 'Alice', team: 'North' },
+      ]);
+      state.proxyItems = [1, 0];
+      providers.plugins.getByClass.mockReturnValue({
+        sorting: undefined,
+        sortingPromise: jest.fn(),
+      });
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(
+        state.source.filter((row) => !isGrouping(row)).map((row) => row.name),
+      ).toEqual(['Charlie', 'Alice']);
+    });
+
+    it('builds grouping from drag-adjusted proxy order when sorting is inactive', () => {
+      const { plugin, state } = createGroupingPlugin([
+        { name: 'Alice', team: 'North' },
+        { name: 'Ben', team: 'North' },
+        { name: 'Cara', team: 'South' },
+      ]);
+      state.proxyItems = [1, 0, 2];
+
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+
+      expect(
+        state.source.filter((row) => !isGrouping(row)).map((row) => row.name),
+      ).toEqual(['Ben', 'Alice', 'Cara']);
+    });
+
+    it('does not rebuild the physical grouped source after sorting', () => {
+      const { plugin, providers, revogrid, state } = createGroupingPlugin([
+        { name: 'Charlie', team: 'North' },
+        { name: 'Alice', team: 'North' },
+        { name: 'Dan', team: 'South' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const groupedSource = state.source;
+
+      state.proxyItems = [0, 4, 1, 3, 5, 2];
+      revogrid.dispatchEvent(new CustomEvent('aftersortingapply'));
+
+      expect(state.source).toBe(groupedSource);
+      expect(state.proxyItems).toEqual([0, 4, 1, 3, 5, 2]);
+      expect(providers.data.setData).toHaveBeenCalledTimes(1);
+    });
+
+    it('expands a group in sorted proxy order without moving the physical source', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([
+        { name: 'Charlie', team: 'North' },
+        { name: 'Alice', team: 'North' },
+        { name: 'Dan', team: 'South' },
+        { name: 'Ben', team: 'South' },
+      ]);
+      plugin.setGrouping({ props: ['team'], expandedAll: true });
+      const groupedSource = state.source;
+      const { trimmed } = doCollapse(0, state.source);
+      state.trimmed = { [TRIMMED_GROUPING]: trimmed };
+      state.proxyItems = [3, 5, 4, 0, 2, 1];
+      state.items = state.proxyItems.filter((index) => !trimmed[index]);
+
+      revogrid.dispatchEvent(
+        new CustomEvent(GROUP_EXPAND_EVENT, {
+          detail: { virtualIndex: 3 },
+        }),
+      );
+
+      expect(state.source).toBe(groupedSource);
+      expect(
+        state.items.map((index) => state.source[index].name).filter(Boolean),
+      ).toEqual(['Ben', 'Dan', 'Alice', 'Charlie']);
+    });
+
+    it('keeps collapsed groups closed while the proxy order changes', () => {
       const { plugin, revogrid, state } = createGroupingPlugin([
         { name: 'Charlie', team: 'North' },
         { name: 'Alice', team: 'North' },
@@ -689,22 +1091,57 @@ describe('row grouping', () => {
       state.trimmed = {
         [TRIMMED_GROUPING]: trimmed,
       };
-      state.items = state.proxyItems.filter(index => !trimmed[index]);
+      state.proxyItems = [0, 2, 1, 3, 5, 4];
+      state.items = state.proxyItems.filter((index) => !trimmed[index]);
 
       revogrid.dispatchEvent(new CustomEvent('aftersortingapply'));
 
-      const northGroup = state.source.find(row => row[PSEUDO_GROUP_ITEM] === 'North');
-      const southGroup = state.source.find(row => row[PSEUDO_GROUP_ITEM] === 'South');
+      const northGroup = state.source.find(
+        (row) => row[PSEUDO_GROUP_ITEM] === 'North',
+      );
+      const southGroup = state.source.find(
+        (row) => row[PSEUDO_GROUP_ITEM] === 'South',
+      );
       expect(northGroup?.[GROUP_EXPANDED]).toBe(false);
       expect(southGroup?.[GROUP_EXPANDED]).toBe(true);
-      expect(state.items.map(index => state.source[index].name).filter(Boolean)).toEqual([
-        'Dan',
-        'Ben',
-      ]);
+      expect(
+        state.items.map((index) => state.source[index].name).filter(Boolean),
+      ).toEqual(['Ben', 'Dan']);
     });
   });
 
   describe('group renderers', () => {
+    it('does not remap stale filter trims while preparing an incoming source', () => {
+      const { plugin, revogrid, state } = createGroupingPlugin([]);
+      plugin.setGrouping({ props: ['team'], expandedAll: false });
+      state.trimmed = {
+        [FILTER_TRIMMED_TYPE]: { 0: true },
+        custom: { 1: true },
+      };
+
+      revogrid.dispatchEvent(
+        new CustomEvent('beforesourceset', {
+          detail: {
+            type: 'rgRow',
+            source: [
+              { name: 'Alice', team: 'North' },
+              { name: 'Cara', team: 'South' },
+            ],
+          },
+        }),
+      );
+
+      expect(revogrid.addTrimmed).not.toHaveBeenCalledWith(
+        expect.anything(),
+        FILTER_TRIMMED_TYPE,
+      );
+      expect(revogrid.addTrimmed).toHaveBeenCalledWith({ 3: true }, 'custom');
+      expect(revogrid.addTrimmed).toHaveBeenCalledWith(
+        { 1: true, 3: true },
+        TRIMMED_GROUPING,
+      );
+    });
+
     it('stores both legacy row and virtual cell renderers during initial source grouping', () => {
       const { plugin, providers, revogrid, state } = createGroupingPlugin([]);
       const groupLabelTemplate = jest.fn();
@@ -767,8 +1204,12 @@ describe('row grouping', () => {
     it('detects grouping rows and equal group depth', () => {
       expect(isGrouping(groupRow('North', 0))).toBe(true);
       expect(isGrouping({ name: 'Alice' })).toBe(false);
-      expect(measureEqualDepth(['Europe', 'North'], ['Europe', 'South'])).toBe(1);
-      expect(measureEqualDepth(['Europe', 'North'], ['Europe', 'North', 'A'])).toBe(2);
+      expect(measureEqualDepth(['Europe', 'North'], ['Europe', 'South'])).toBe(
+        1,
+      );
+      expect(
+        measureEqualDepth(['Europe', 'North'], ['Europe', 'North', 'A']),
+      ).toBe(2);
     });
   });
 });

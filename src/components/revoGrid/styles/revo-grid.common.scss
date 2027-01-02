@@ -12,9 +12,8 @@
 
       &:not(.group) {
         $shadow-bottom: 0 -1px 0 0 var(--rg-theme-header-border) inset;
-        $shadow-top: 0 -1px 0 0 var(--rg-theme-header-border);
 
-        box-shadow: $shadow-top, $shadow-bottom;
+        box-shadow: $shadow-bottom;
       }
     }
 

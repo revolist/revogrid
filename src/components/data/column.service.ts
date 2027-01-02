@@ -8,8 +8,11 @@ import {
 } from '../../utils';
 import { getRange } from '@store';
 
-import { isGroupingColumn } from '../../plugins/groupingRow/grouping.service';
-import slice from 'lodash/slice';
+import {
+  getGroupingName,
+  isGrouping,
+  isGroupingColumn,
+} from '../../plugins/groupingRow/grouping.service';
 import {
   DimensionCols,
   DimensionRows,
@@ -90,7 +93,7 @@ export default class ColumnService {
     private source: Observable<DSourceState<ColumnRegular, DimensionCols>>,
   ) {
     this.unsubscribe.push(
-      source.onChange('source', s => this.checkGrouping(s)),
+      source.onChange('source', (s) => this.checkGrouping(s)),
     );
     this.checkGrouping(source.get('source'));
     this.type = source.get('type');
@@ -107,7 +110,7 @@ export default class ColumnService {
   }
 
   isReadOnly(r: number, c: number) {
-    const readOnly = this.columns[c]?.readonly;
+    const readOnly = getSourceItem(this.source, c)?.readonly;
     if (typeof readOnly === 'function') {
       const data = this.rowDataModel(r, c);
       return readOnly(data);
@@ -164,7 +167,8 @@ export default class ColumnService {
    * Used to pass data to editor/renderer
    */
   rowDataModel(rowIndex: number, colIndex: number): ColumnDataSchemaModel {
-    const column = this.columns[colIndex];
+    // one column by its visible index: `this.columns` copies the whole list
+    const column = getSourceItem(this.source, colIndex);
     const prop = column?.prop;
     const model = getSourceItem(this.dataStore, rowIndex) || {};
     const type = this.dataStore.get('type');
@@ -254,11 +258,7 @@ export default class ColumnService {
     };
   }
 
-  getTransformedDataToApply({
-    start,
-    data,
-    targetRange,
-  }: DataToApplyOptions): {
+  getTransformedDataToApply({ start, data, targetRange }: DataToApplyOptions): {
     changed: DataLookup;
     range: RangeArea | null;
   } {
@@ -448,8 +448,7 @@ export default class ColumnService {
     range: RangeArea,
     store: Observable<DSourceState<DataType, DimensionRows>>,
   ) {
-    const cols = [...this.columns];
-    const props = slice(cols, range.x, range.x1 + 1).map(v => v.prop);
+    const columns = this.columns.slice(range.x, range.x1 + 1);
     const toCopy: DataFormat[][] = [];
     const mapping: { [rowIndex: number]: { [colProp: ColumnProp]: any } } = {};
 
@@ -459,16 +458,16 @@ export default class ColumnService {
       mapping[i] = {};
 
       // columns indexes
-      for (let prop of props) {
-        const item = getSourceItem(store, i);
-
-        // if no item - skip
-        if (!item) {
-          continue;
+      const item = getSourceItem(store, i);
+      if (item) {
+        for (const column of columns) {
+          let value = item[column.prop];
+          if (value == null && isGroupingColumn(column) && isGrouping(item)) {
+            value = getGroupingName(item);
+          }
+          rgRow.push(value);
+          mapping[i][column.prop] = value;
         }
-        const val = item[prop];
-        rgRow.push(val);
-        mapping[i][prop] = val;
       }
 
       toCopy.push(rgRow);
@@ -480,7 +479,7 @@ export default class ColumnService {
   }
 
   destroy() {
-    this.unsubscribe.forEach(f => f());
+    this.unsubscribe.forEach((f) => f());
   }
 }
 

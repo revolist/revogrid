@@ -1,7 +1,11 @@
 import reduce from 'lodash/reduce';
-import { columnTypes, rowTypes, type ViewportStoreCollection, ViewportStore } from '@store';
+import {
+  columnTypes,
+  rowTypes,
+  type ViewportStoreCollection,
+  ViewportStore,
+} from '@store';
 import type { MultiDimensionType, ViewportState } from '@type';
-
 
 export default class ViewportProvider {
   readonly stores: ViewportStoreCollection;

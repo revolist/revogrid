@@ -97,7 +97,7 @@ export interface ThemeDefinition {
   defaultRowSize?: number;
   tokens?: ThemeTokens;
   /**
-   * Plugin constructors active while this theme or a descendant is selected.
+   * Plugin definitions active while this theme or a descendant is selected.
    * Assign this JavaScript-only value as a property; it cannot be serialized
    * through an HTML attribute or JSON-only bindings.
    */

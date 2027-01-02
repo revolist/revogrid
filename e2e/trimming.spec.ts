@@ -9,7 +9,9 @@ import {
 } from './helpers';
 
 test.describe('trimming', () => {
-  test('hides trimmed rows and restores them when trimming clears', async ({ page }) => {
+  test('hides trimmed rows and restores them when trimming clears', async ({
+    page,
+  }) => {
     await mountGrid(page, {
       columns: basicColumns(['id', 'name', 'role']),
       source: SAMPLE_ROWS.quartet,
@@ -17,7 +19,9 @@ test.describe('trimming', () => {
     });
 
     await expectVisibleColumnValues(page, 1, ['Alice', 'Cara']);
-    await expect.poll(() => getVisibleSource(page).then(rows => rows.length)).toBe(2);
+    await expect
+      .poll(() => getVisibleSource(page).then((rows) => rows.length))
+      .toBe(2);
 
     await page.evaluate(() => {
       const grid = document.querySelector<HTMLRevoGridElement>('revo-grid');
@@ -29,6 +33,8 @@ test.describe('trimming', () => {
     await page.waitForChanges();
 
     await expectVisibleColumnValues(page, 1, ['Alice', 'Ben', 'Cara', 'Dan']);
-    await expect.poll(() => getVisibleSource(page).then(rows => rows.length)).toBe(4);
+    await expect
+      .poll(() => getVisibleSource(page).then((rows) => rows.length))
+      .toBe(4);
   });
 });

@@ -4,6 +4,7 @@ import type {
   ColumnFilterConfig,
   RowDefinition,
   RowHeaders,
+  RowResizeConfig,
   ThemeDefinition,
 } from '../../src';
 
@@ -17,6 +18,7 @@ export type SampleRow = {
 export type GridSetupOptions = {
   columns: ColumnData;
   source: Record<string, unknown>[];
+  accessible?: boolean;
   filter?: boolean | ColumnFilterConfig;
   rowHeaders?: boolean | (Partial<RowHeaders> & { __cellTestIds?: boolean });
   pinnedTopSource?: Record<string, unknown>[];
@@ -24,8 +26,10 @@ export type GridSetupOptions = {
   range?: boolean;
   useClipboard?: boolean | ClipboardConfig;
   resize?: boolean;
+  resizeRow?: boolean | RowResizeConfig;
   readonly?: boolean;
   canMoveColumns?: boolean;
+  autoSizeColumn?: boolean;
   grouping?: Record<string, unknown>;
   trimmedRows?: Record<number, boolean>;
   rtl?: boolean;

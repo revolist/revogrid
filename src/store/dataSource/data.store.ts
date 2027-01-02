@@ -2,9 +2,10 @@ import findIndex from 'lodash/findIndex';
 import range from 'lodash/range';
 import { createStore } from '@stencil/store';
 
-import { gatherTrimmedItems, Trimmed, trimmedPlugin } from './trimmed.plugin';
+import { getVisibleItems, Trimmed, trimmedPlugin } from './trimmed.plugin';
 import { setStore, Observable } from '../../utils';
 import { proxyPlugin } from './data.proxy';
+import { pendingItemsPlugin } from './data.pending.plugin';
 import type {
   GroupCellTemplateFunc,
   GroupLabelTemplateFunc,
@@ -29,6 +30,7 @@ export interface Group extends ColumnProperties {
 export type Groups = Record<number, Group[]>;
 export type GDataType = DataType | ColumnRegular;
 export type GDimension = DimensionRows | DimensionCols;
+type ProxyOrderChange = 'reorder' | 'projection' | 'reindex' | 'source';
 export type DSourceState<
   T1 extends GDataType,
   T2 extends GDimension,
@@ -43,6 +45,12 @@ export type DSourceState<
  */
 export class DataStore<T extends GDataType, ST extends GDimension> {
   private readonly dataStore: Observable<DSourceState<T, ST>>;
+  private proxyOrderChange?: ProxyOrderChange;
+  /**
+   * The source, proxy order, and trims may continue changing,
+   * but visible items must remain empty until the operation finishes.
+   */
+  private itemsPending = false;
   get store(): Observable<DSourceState<T, ST>> {
     return this.dataStore;
   }
@@ -61,6 +69,47 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     }));
     store.use(proxyPlugin(store));
     store.use(trimmedPlugin(store));
+    store.use(pendingItemsPlugin(store, () => this.itemsPending));
+  }
+
+  onProxyOrderChange(
+    callback: (order: number[], change: ProxyOrderChange) => void,
+  ) {
+    let previousSource = this.store.get('source');
+    let sourceOrderChanged = false;
+    const unsubscribeSource = this.store.onChange('source', (source) => {
+      // Refresh can publish a new array without changing any physical indexes.
+      if (!sourceOrderChanged && this.proxyOrderChange !== 'source') {
+        sourceOrderChanged =
+          source.length !== previousSource.length ||
+          source.some((row, index) => row !== previousSource[index]);
+      }
+      previousSource = source;
+    });
+    const unsubscribeProxy = this.store.onChange('proxyItems', (order) => {
+      // Direct source and proxy writes can renumber an existing row layout.
+      const change =
+        this.proxyOrderChange ?? (sourceOrderChanged ? 'reindex' : 'reorder');
+      sourceOrderChanged = false;
+      callback(order, change);
+    });
+    return () => {
+      unsubscribeSource();
+      unsubscribeProxy();
+    };
+  }
+
+  private writeData(
+    data: Partial<DSourceState<T, ST>>,
+    change: ProxyOrderChange,
+  ) {
+    const previousChange = this.proxyOrderChange;
+    this.proxyOrderChange = change;
+    try {
+      setStore(this.store, data);
+    } finally {
+      this.proxyOrderChange = previousChange;
+    }
   }
 
   /**
@@ -87,8 +136,7 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     preserveTrimmed = false,
   ) {
     const trimmed = this.store.get('trimmed');
-    const trimmedItems =
-      silent && preserveTrimmed ? gatherTrimmedItems(trimmed) : null;
+    const preserveCurrentTrimmed = silent && preserveTrimmed;
     // during full update we do drop trim
     if (!silent) {
       this.store.set('trimmed', {});
@@ -98,15 +146,18 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     const items = range(0, source?.length || 0);
 
     // set proxy first
-    setStore(this.store, {
-      source,
-      proxyItems: [...items],
-    });
+    this.writeData(
+      {
+        source,
+        proxyItems: [...items],
+      },
+      'source',
+    );
     // Explicit trim preservation is opt-in because physical indexes may change
     // across full data refreshes.
     this.store.set(
       'items',
-      trimmedItems ? items.filter(i => !trimmedItems[i]) : items,
+      preserveCurrentTrimmed ? getVisibleItems(items, trimmed) : items,
     );
     // apply grouping if present
     if (grouping) {
@@ -126,6 +177,26 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     setStore(this.store, { trimmed });
   }
 
+  /**
+   * Keeps visible items empty while an asynchronous source operation is pending.
+   * Releasing the state restores the current proxy order with all trims applied.
+   */
+  setItemsPending(pending: boolean) {
+    if (this.itemsPending === pending) {
+      return;
+    }
+    this.itemsPending = pending;
+    if (pending) {
+      this.store.set('items', []);
+      return;
+    }
+
+    this.store.set(
+      'items',
+      getVisibleItems(this.store.get('proxyItems'), this.store.get('trimmed')),
+    );
+  }
+
   setSourceData(items: Record<number, any>, mutate = true) {
     setSourceByVirtualIndex(this.store, items, mutate);
   }
@@ -135,7 +206,10 @@ export class DataStore<T extends GDataType, ST extends GDimension> {
     const data: Partial<DSourceState<T, ST>> = {
       ...input,
     };
-    setStore(this.store, data);
+    this.writeData(
+      data,
+      data.items && data.proxyItems ? 'projection' : 'reorder',
+    );
   }
 
   refresh() {
@@ -163,7 +237,7 @@ export function getVisibleSourceItem(
   store: Observable<DSourceState<any, any>>,
 ) {
   const source = store.get('source');
-  return store.get('items').map(v => source[v]);
+  return store.get('items').map((v) => source[v]);
 }
 
 /**
@@ -181,7 +255,10 @@ export const getSourceItem = <T1 extends GDataType, T2 extends GDimension>(
 /**
  * Get physical index from virtual index
  */
-export const getSourcePhysicalIndex = <T1 extends GDataType, T2 extends GDimension>(
+export const getSourcePhysicalIndex = <
+  T1 extends GDataType,
+  T2 extends GDimension,
+>(
   store: Observable<DSourceState<T1, T2>>,
   virtualIndex: number,
 ) => {
