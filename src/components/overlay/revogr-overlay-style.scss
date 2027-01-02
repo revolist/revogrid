@@ -1,5 +1,4 @@
 @use '../../global/_mixins.scss' as *;
-@use '../../global/_colors.scss' as *;
 
 @mixin autofill-handle($handler-size: 14px, $icon-size: 10px) {
   .autofill-handle {
@@ -18,8 +17,8 @@
       bottom: 0;
       width: $icon-size;
       height: $icon-size;
-      background: $selection-border;
-      border: 1px solid white;
+      background: var(--rg-theme-autofill-handle-bg);
+      border: 1px solid var(--rg-theme-autofill-handle-border);
       box-sizing: border-box;
     }
   }
@@ -29,7 +28,6 @@ revogr-overlay-selection {
   display: block;
   position: relative;
   width: 100%;
-
 
   @include autofill-handle;
 
@@ -41,6 +39,7 @@ revogr-overlay-selection {
     position: absolute;
     pointer-events: none;
     z-index: 9;
+    background-color: var(--rg-theme-selection-bg);
 
     .range-handlers {
       height: 100%;
@@ -55,7 +54,7 @@ revogr-overlay-selection {
       $btn-size: 20px;
       $handler-w: 15px;
       $handler-h: 5px;
-      
+
       > span {
         pointer-events: auto;
         height: $btn-size;
@@ -64,26 +63,26 @@ revogr-overlay-selection {
         left: 50%;
         transform: translateX(-50%);
 
-
-        &:before, &:after {
+        &:before,
+        &:after {
           position: absolute;
           border-radius: 5px;
           width: $handler-w;
           height: $handler-h;
           left: 50%;
           transform: translateX(-50%);
-          background-color: rgba(black, 20%);
+          background-color: var(--rg-theme-range-handle-bg);
         }
         &:first-child {
           top: -($handler-h + 2px);
-          &:before{
+          &:before {
             content: '';
             top: 0;
           }
         }
         &:last-child {
           bottom: -($handler-h + 2px);
-          &:after{
+          &:after {
             content: '';
             bottom: 0;
           }

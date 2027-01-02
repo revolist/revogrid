@@ -12,18 +12,23 @@ export const TRIMMED_GROUPING = 'grouping';
  * against the grouped physical source can still be remapped. If neither path
  * resolves to a number, the caller drops the stale trim entry.
  */
-function convertTrimmedIndex(
-  initialIndex: string,
+export function convertGroupingIndex(
+  initialIndex: string | number,
   firstLevelMap: Record<number, number>,
   secondLevelMap?: Record<number, number>,
 ) {
-  const sourceIndex = Number.parseInt(initialIndex, 10);
+  const sourceIndex =
+    typeof initialIndex === 'number'
+      ? initialIndex
+      : Number.parseInt(initialIndex, 10);
   const firstConversionIndex = firstLevelMap[sourceIndex];
   if (!secondLevelMap) {
     return firstConversionIndex;
   }
   const secondConversionKey =
-    typeof firstConversionIndex === 'number' ? firstConversionIndex : sourceIndex;
+    typeof firstConversionIndex === 'number'
+      ? firstConversionIndex
+      : sourceIndex;
   return secondLevelMap[secondConversionKey];
 }
 
@@ -33,7 +38,11 @@ function convertTrimmedIndex(
  * @param firstLevelMap
  * @param secondLevelMap
  */
-export function processDoubleConversionTrimmed(initiallyTrimed: Trimmed, firstLevelMap: Record<number, number>, secondLevelMap?: Record<number, number>) {
+export function processDoubleConversionTrimmed(
+  initiallyTrimed: Trimmed,
+  firstLevelMap: Record<number, number>,
+  secondLevelMap?: Record<number, number>,
+) {
   const trimemedOptionsToUpgrade: Trimmed = {};
   /**
    * go through all groups except grouping
@@ -53,7 +62,7 @@ export function processDoubleConversionTrimmed(initiallyTrimed: Trimmed, firstLe
        * if item exists we find it in collection
        * we support 2 level of conversions
        */
-      const newConversionIndex = convertTrimmedIndex(
+      const newConversionIndex = convertGroupingIndex(
         initialIndex,
         firstLevelMap,
         secondLevelMap,
@@ -134,12 +143,17 @@ export function filterOutEmptyGroupRows(
  * @param childrenByGroup - Child row indexes keyed by group row index.
  * @returns Grouping trim map that hides groups without visible children.
  */
-export function filterOutEmptyGroups(allTrimmedGroups: Trimmed, childrenByGroup: Record<number, number[]> = {}) {
+export function filterOutEmptyGroups(
+  allTrimmedGroups: Trimmed,
+  childrenByGroup: Record<number, number[]> = {},
+) {
   const trimmedGroup: TrimmedEntity = {};
   const allTrimmed = gatherTrimmedItems(allTrimmedGroups);
   // find is groups are filled
   for (let groupIndex in childrenByGroup) {
-    const hasChidlren = childrenByGroup[groupIndex].filter(childIndex => !allTrimmed[childIndex]).length > 0;
+    const hasChidlren = childrenByGroup[groupIndex].some(
+      (childIndex) => !allTrimmed[childIndex],
+    );
     if (!hasChidlren) {
       trimmedGroup[groupIndex] = true;
     }

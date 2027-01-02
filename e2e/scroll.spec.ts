@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '@stencil/playwright';
-import { buildRows, mountGrid } from './helpers';
+import { buildRows, mountGrid, SELECTORS } from './helpers';
 
 const SCROLL_COLUMNS = Array.from({ length: 20 }, (_, i) => ({
   prop: `col${i}`,
@@ -23,7 +23,7 @@ test.describe('scroll', () => {
     await mountScrollGrid(page);
 
     // Get the viewport scroll element
-    const viewportScroll = page.locator('revogr-viewport-scroll').first();
+    const viewportScroll = page.locator(SELECTORS.mainViewport);
     await expect(viewportScroll).toBeVisible();
 
     // Record initial scroll positions
@@ -37,7 +37,7 @@ test.describe('scroll', () => {
 
     // Dispatch a Shift+Wheel event (as browsers like Yandex on Windows do:
     // deltaY is set, deltaX is 0, shiftKey is true)
-    await viewportScroll.dispatchEvent('wheel', {
+    await verticalInner.dispatchEvent('wheel', {
       deltaX: 0,
       deltaY: 100,
       shiftKey: true,
@@ -55,14 +55,14 @@ test.describe('scroll', () => {
       (el: HTMLElement) => el.scrollTop,
     );
 
-    expect(newScrollLeft).toBeGreaterThan(initialScrollLeft);
+    await expect.poll(() => viewportScroll.evaluate(el => el.scrollLeft)).toBeGreaterThan(initialScrollLeft);
     expect(newScrollTop).toBe(initialScrollTop);
   });
 
   test('Wheel without Shift scrolls vertically', async ({ page }) => {
     await mountScrollGrid(page);
 
-    const viewportScroll = page.locator('revogr-viewport-scroll').first();
+    const viewportScroll = page.locator(SELECTORS.mainViewport);
     const verticalInner = viewportScroll.locator('.vertical-inner').first();
 
     const initialScrollLeft = await viewportScroll.evaluate(

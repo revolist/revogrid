@@ -10,10 +10,12 @@ type State = DSourceState<any, any>;
 
 /**
  * Proxy plugin for data source.
- * 
+ *
  * This plugin is used keep sortint in the data source, even when trimming is applied sorting has to be preserved.
  */
-export const proxyPlugin = (store: Observable<State>): PluginSubscribe<State> => ({
+export const proxyPlugin = (
+  store: Observable<State>,
+): PluginSubscribe<State> => ({
   /**
    * Set the value of a property in the store.
    * If the key is 'proxyItems' it will filter the items in the data source according to the new value.

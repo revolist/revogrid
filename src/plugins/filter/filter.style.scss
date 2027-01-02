@@ -1,25 +1,31 @@
 @use '../../global/_buttons.scss' as *;
 
 revogr-filter-panel {
-  position: absolute;
   display: block;
+}
+
+revogr-filter-panel .filter-panel-dialog {
+  position: fixed;
   top: 0;
   left: 0;
   z-index: 100;
-  max-height: calc(100% - 80px);
+  max-height: calc(100vh - 16px);
   overflow: auto;
 
   opacity: 1;
   transform: none;
-  background-color: var(--revo-grid-filter-panel-bg, #fff);
-  border: 1px solid var(--revo-grid-filter-panel-border, #cecece);
+  color: var(--rg-theme-filter-panel-text);
+  background-color: var(--rg-theme-filter-panel-bg);
+  border: 1px solid var(--rg-theme-filter-panel-border);
   transform-origin: 62px 0px;
-  box-shadow: 0 5px 18px -2px var(--revo-grid-filter-panel-shadow, rgba(0, 0, 0, 0.15));
+  box-shadow: 0 5px 18px -2px var(--rg-theme-filter-panel-shadow);
+  box-sizing: border-box;
   padding: 10px;
   border-radius: 8px;
-
+  margin: 0;
   min-width: 220px;
   text-align: left;
+  animation: revogr-filter-panel-open 140ms cubic-bezier(0.2, 0, 0, 1);
 
   .filter-holder > div {
     display: flex;
@@ -36,57 +42,117 @@ revogr-filter-panel {
     width: 100%;
   }
 
-  input[type='text'] {
+  input.filter-value-input[type='text'] {
     border: 0;
     min-height: 34px;
     margin: 5px 0;
-    background: var(--revo-grid-filter-panel-input-bg, #f3f3f3);
+    color: var(--rg-theme-filter-panel-text);
+    background: var(--rg-theme-filter-panel-input-bg);
     border-radius: 5px;
     padding: 0 10px;
     box-sizing: border-box;
     width: 100%;
   }
 
-  button {
-    margin-top: 10px;
-    margin-right: 5px;
+  .filter-actions {
+    position: sticky;
+    right: 0;
+    bottom: -10px;
+    left: 0;
+    z-index: 1;
+    text-align: right;
+    margin: 10px -10px -10px;
+    padding: 0 5px 10px 10px;
+    background: var(--rg-theme-filter-panel-bg);
+    border-top: 1px solid var(--rg-theme-filter-panel-divider);
+
+    button {
+      margin-top: 10px;
+      margin-right: 5px;
+    }
+  }
+}
+
+@keyframes revogr-filter-panel-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
   }
 
-  .filter-actions {
-    text-align: right;
-    margin-right: -5px;
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  revogr-filter-panel .filter-panel-dialog {
+    animation: none;
   }
 }
 
 .rgHeaderCell {
-  &:hover .rv-filter {
-    transition:
-      opacity 267ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,
-      transform 178ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
+  $btn-size: 24px;
+
+  &:hover {
+    .rv-filter {
+      transition:
+        opacity 267ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,
+        width 267ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,
+        transform 178ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
+    }
   }
+
+  &:hover:has(.rv-filter),
+  &:focus-within:has(.rv-filter),
+  &:has(.rv-filter.active) {
+    &:not(.asc):not(.desc) .header-content {
+      margin-right: $btn-size;
+    }
+  }
+
   &:hover .rv-filter,
+  &:focus-within .rv-filter,
   .rv-filter.active {
     opacity: 1;
+    width: $btn-size;
+    visibility: visible;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    &:has(.rv-filter) {
+      &:not(.asc):not(.desc) .header-content {
+        margin-right: $btn-size;
+      }
+    }
+
+    .rv-filter {
+      opacity: 1;
+      width: $btn-size;
+    }
   }
 
   .rv-filter {
-    $btn-size: 24px;
     height: $btn-size;
-    width: $btn-size;
+    width: 0;
     background: none;
     border: 0;
     opacity: 0;
     visibility: visible;
     cursor: pointer;
     border-radius: 4px;
+    position: relative;
+    z-index: 1;
+    padding: 0;
 
     &.active {
-      color: #10224a;
+      color: var(--rg-theme-filter-panel-icon-active);
     }
 
     .filter-img {
       $img-size: 11px;
-      color: gray;
+
+      color: var(--rg-theme-filter-panel-icon);
       width: $img-size;
     }
   }
@@ -94,6 +160,7 @@ revogr-filter-panel {
 
 .select-css {
   $gradient: 'data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23007CB2%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E';
+  $disabled-gradient: 'data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22graytext%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E';
 
   display: block;
   font-family: sans-serif;
@@ -103,12 +170,13 @@ revogr-filter-panel {
   max-width: 100%; /* useful when width is set to anything other than 100% */
   box-sizing: border-box;
   margin: 0;
-  border: 1px solid var(--revo-grid-filter-panel-select-border, #d9d9d9);
+  color: var(--rg-theme-filter-panel-text);
+  border: 1px solid var(--rg-theme-filter-panel-select-border);
   box-shadow: transparent;
   border-radius: 0.5em;
   appearance: none;
-  background-color: var(--revo-grid-filter-panel-input-bg, #f3f3f3);
-  background-image: url($gradient);
+  background-color: var(--rg-theme-filter-panel-input-bg);
+  background-image: var(--revo-grid-filter-panel-select-arrow, url($gradient));
   background-repeat: no-repeat, repeat;
   /* arrow icon position (1em from the right, 50% vertical) , then gradient position*/
   background-position:
@@ -125,13 +193,12 @@ revogr-filter-panel {
   }
   /* Hover style */
   &:hover {
-    border-color: var(--revo-grid-filter-panel-select-border, #d9d9d9);
+    border-color: var(--rg-theme-filter-panel-select-border);
   }
   /* Focus style */
   &:focus {
-    border-color: var(--revo-grid-filter-panel-select-border-hover, #d9d9d9);
-    box-shadow: 0 0 1px 3px rgba(59, 153, 252, 0.7);
-    box-shadow: 0 0 0 3px -moz-mac-focusring;
+    border-color: var(--rg-theme-filter-panel-select-border-hover);
+    box-shadow: var(--rg-theme-filter-panel-focus-ring);
     outline: none;
   }
 
@@ -143,14 +210,16 @@ revogr-filter-panel {
   /* Disabled styles */
   &:disabled,
   &[aria-disabled='true'] {
-    color: gray;
-    background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22graytext%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E'),
-      linear-gradient(to bottom, #ffffff 0%, #ffffff 100%);
+    color: var(--rg-theme-filter-panel-muted-text);
+    background-image: var(
+      --revo-grid-filter-panel-select-arrow-disabled,
+      url($disabled-gradient)
+    );
   }
 
   &:disabled:hover,
   &[aria-disabled='true'] {
-    border-color: var(--revo-grid-filter-panel-select-border, #d9d9d9);
+    border-color: var(--rg-theme-filter-panel-select-border);
   }
 }
 
@@ -162,10 +231,49 @@ revogr-filter-panel {
     white-space: nowrap;
   }
 
+  .multi-filter-list-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: relative;
+
+    &.filter-row-dragging {
+      opacity: 0.65;
+    }
+
+    &.filter-row-drag-over::before {
+      content: '';
+      position: absolute;
+      top: -4px;
+      right: 0;
+      left: 0;
+      z-index: 2;
+      height: 2px;
+      background: var(--rg-theme-filter-panel-reorder-accent);
+      border-radius: 999px;
+      box-shadow: 0 0 0 2px var(--rg-theme-filter-panel-bg);
+    }
+
+    &.filter-row-drop-active .filter-row-drop-target {
+      pointer-events: auto;
+    }
+  }
+
+  .filter-row-drop-target {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 0;
+    pointer-events: none;
+    background: transparent;
+    border: 0;
+  }
+
   .multi-filter-list-action {
     display: flex;
-
-    justify-content: space-between;
+    align-self: stretch;
+    flex: 0 0 auto;
+    justify-content: flex-end;
     align-items: center;
   }
 
@@ -177,6 +285,10 @@ revogr-filter-panel {
   .trash-button {
     $btn-remove-size: 22px;
     margin: 0 0 -2px 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
     cursor: pointer;
 
     width: $btn-remove-size;
@@ -187,18 +299,70 @@ revogr-filter-panel {
       width: 1em;
     }
   }
+
+  .reorder-button {
+    border: 0;
+    background: transparent;
+    color: var(--rg-theme-filter-panel-reorder-color);
+    cursor: grab;
+    font-family: monospace;
+    font-size: 12px;
+    letter-spacing: 0;
+    line-height: 1;
+    padding: 6px 2px;
+    transform: scaleX(0.8);
+    width: 16px;
+
+    &.filter-row-drag-over {
+      color: var(--rg-theme-filter-panel-reorder-accent);
+    }
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+}
+
+revogr-filter-panel .filter-panel-dialog .multi-filter-list-container {
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .add-filter-divider {
   display: block;
   margin: 0 -10px 10px -10px;
-
-  border-bottom: 1px solid var(--revo-grid-filter-panel-divider, #d9d9d9);
+  border-bottom: 1px solid var(--rg-theme-filter-panel-divider);
   height: 10px;
 }
 
 .select-input {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+
+  .select-filter,
+  .filter-extra {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .select-filter {
+    width: auto;
+  }
+
+  .filter-extra {
+    display: flex;
+
+    > * {
+      width: 100%;
+    }
+  }
+
+  input[type='text'],
+  input[type='date'] {
+    margin: 0;
+  }
 }

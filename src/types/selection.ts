@@ -2,8 +2,8 @@ import { type VNode } from '@stencil/core';
 import type { DimensionRows, DimensionCols } from './dimension';
 import type {
   ColumnProp,
+  ColumnRegular,
   DataType,
-  DataLookup,
   HyperFunc,
   ColumnDataSchemaModel,
   PositionItem,
@@ -61,7 +61,8 @@ export type TempRange = {
 };
 export type OldNewRangeMapping = {
   [newRowIndex: number]: {
-    [T in ColumnProp]: { // new column prop
+    [T in ColumnProp]: {
+      // new column prop
       rowIndex: number; // Virtual index of original row
       colIndex: number; // Virtual index of original col
       colProp: ColumnProp; // original column prop
@@ -77,6 +78,20 @@ export type ChangedRange = {
   newData: {
     [newRowIndex: number]: DataType;
   };
+};
+
+/**
+ * Logical focus marker captured before column viewport ownership changes.
+ * Used when a selected column is pinned/unpinned so focus can be restored by
+ * column prop after the column moves between rgCol, colPinStart, or colPinEnd.
+ */
+export type PendingColumnFocusRestore = {
+  prop: ColumnProp;
+  colType: DimensionCols;
+  colIndex: ColIndex;
+  prevStoreX: ColIndex;
+  rowType: DimensionRows;
+  rowIndex: RowIndex;
 };
 
 /**
@@ -98,7 +113,7 @@ export type RangeAreaCss = {
 };
 
 export type SaveDataDetails = {
-  rgRow: RowIndex;  // Virtual index of row
+  rgRow: RowIndex; // Virtual index of row
   rgCol: ColIndex; // Virtual index of column
   type: DimensionRows;
   prop: ColumnProp;
@@ -108,31 +123,40 @@ export type SaveDataDetails = {
 
 export type BeforeEdit = BeforeSaveDataDetails;
 
-export type RowDragStartDetails = {
+export type RowDragStartDetails<TModel extends DataType = DataType> = {
   cell: Cell;
   text: string;
   pos: PositionItem;
   event: MouseEvent;
   rowType: DimensionRows;
-  model: any;
+  model: TModel;
 };
 
-export interface BeforeSaveDataDetails extends ColumnDataSchemaModel {
+export interface BeforeSaveDataDetails<
+  TModel extends DataType = DataType,
+  TColumn extends ColumnRegular = ColumnRegular,
+> extends ColumnDataSchemaModel<TModel, TColumn> {
   /**
    * Value from editor to save, not part of the model value yet
    */
   val?: any;
+  /**
+   * Original user input event that initiated the save/focus flow, when available.
+   */
+  originalEvent?: MouseEvent | TouchEvent | KeyboardEvent;
 }
 
-export type BeforeRangeSaveDataDetails = {
-  data: DataLookup;
-  models: Partial<DataLookup>;
+export type BeforeRangeSaveDataDetails<TModel extends DataType = DataType> = {
+  data: { [rowIndex: number]: TModel };
+  models: { [rowIndex: number]: TModel | undefined };
   type: DimensionRows;
   newRange: RangeArea | null;
   oldRange: RangeArea | null;
 };
 
-export type AfterEditEvent = BeforeRangeSaveDataDetails | BeforeSaveDataDetails;
+export type AfterEditEvent<TModel extends DataType = DataType> =
+  | BeforeRangeSaveDataDetails<TModel>
+  | BeforeSaveDataDetails<TModel>;
 
 /**
  * Edit cell info for store
@@ -155,8 +179,10 @@ export type Editors = {
 /**
  * Editor component
  */
-export type EditorCtr = EditorCtrCallable | EditorCtrConstructible;
-
+export type EditorCtr = (EditorCtrCallable | EditorCtrConstructible) & {
+  /** Mount the editor when its editable cell receives focus. */
+  prepareOnFocus?: boolean;
+};
 
 /**
  * Editor component callable function
@@ -167,7 +193,7 @@ export type EditorCtrCallable = {
     save: (value?: any, preventFocus?: boolean) => void,
     close: (focusNext?: boolean) => void,
   ): EditorBase;
-}
+};
 /**
  * Editor component constructible class
  */
@@ -185,6 +211,13 @@ export interface EditorCtrConstructible {
 export interface EditorBase {
   element?: Element | null;
   editCell?: EditCell;
+  /** Prepare for native input, or begin an active edit when no callback is supplied. */
+  prepareForEdit?(requestEdit?: () => boolean): void;
+  /**
+   * Consume printable input that reached the grid while the editor mounted.
+   * Return true when the editor handled the value.
+   */
+  appendPendingInput?(value: string): boolean;
   /**
    * Autosave usage when you want to return value for models.
    */

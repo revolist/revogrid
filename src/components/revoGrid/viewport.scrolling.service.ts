@@ -9,29 +9,28 @@ import {
 
 export default class GridScrollingService {
   private elements: ElementsScroll = {};
-  constructor(private setViewport: (e: ViewPortScrollEvent<MultiDimensionType>) => void) {}
+  constructor(
+    private readonly setViewport: (
+      e: ViewPortScrollEvent<MultiDimensionType>,
+    ) => void,
+  ) {}
 
-  async proxyScroll(e: ViewPortScrollEvent, key?: DimensionColPin | string, skipEvent?: boolean) {
+  async proxyScroll(e: ViewPortScrollEvent, key?: string, skipEvent?: boolean) {
     let newEventPromise: Promise<ViewPortScrollEvent | undefined> | undefined;
     let event = e;
-    for (let elKey in (skipEvent ? {} : this.elements)) {
+    for (const elKey in skipEvent ? {} : this.elements) {
       // skip
       if (e.dimension === 'rgCol' && elKey === 'headerRow') {
         continue;
         // pinned column only
-      } else if (this.isPinnedColumn(key) && e.dimension === 'rgCol') {
-        if (elKey === key || !e.delta) {
-          continue;
-        }
-        for (let el of this.elements[elKey]) {
-          if (el.changeScroll) {
-            newEventPromise = el.changeScroll(e);
-          }
+      }
+      if (this.isPinnedColumn(key) && e.dimension === 'rgCol') {
+        const changedEvent = this.changePinnedScroll(elKey, e, key);
+        if (changedEvent) {
+          newEventPromise = changedEvent;
         }
       } else {
-        for (let el of this.elements[elKey]) {
-          await el.setScroll?.(e);
-        }
+        await this.setScroll(this.elements[elKey], e);
       }
     }
     const newEvent = await newEventPromise;
@@ -45,14 +44,38 @@ export default class GridScrollingService {
     );
   }
 
+  private changePinnedScroll(
+    elKey: string,
+    e: ViewPortScrollEvent,
+    key: DimensionColPin,
+  ) {
+    if (elKey === key || !e.delta) {
+      return;
+    }
+    return this.changeScroll(this.elements[elKey], e);
+  }
+
+  private changeScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
+    let changedEvent: Promise<ViewPortScrollEvent | undefined> | undefined;
+    for (const element of elements) {
+      if (element.changeScroll) {
+        changedEvent = element.changeScroll(e);
+      }
+    }
+    return changedEvent;
+  }
+
+  private async setScroll(elements: ElementScroll[], e: ViewPortScrollEvent) {
+    for (const element of elements) {
+      await element.setScroll?.(e);
+    }
+  }
+
   /**
    * Silent scroll update for mobile devices when we have negative scroll top
    */
-  async scrollSilentService(
-    e: ViewPortScrollEvent,
-    key?: DimensionColPin | string,
-  ) {
-    for (let elKey in this.elements) {
+  async scrollSilentService(e: ViewPortScrollEvent, key?: string) {
+    for (const elKey in this.elements) {
       // skip same element update
       if (elKey === key) {
         continue;
@@ -62,7 +85,7 @@ export default class GridScrollingService {
         (elKey === 'headerRow' ||
           columnTypes.includes(elKey as DimensionColPin))
       ) {
-        for (let el of this.elements[elKey]) {
+        for (const el of this.elements[elKey]) {
           await el.changeScroll?.(e, true);
         }
         continue;
@@ -70,10 +93,8 @@ export default class GridScrollingService {
     }
   }
 
-  private isPinnedColumn(
-    key?: DimensionColPin | string,
-  ): key is DimensionColPin {
-    return !!key && ['colPinStart', 'colPinEnd'].indexOf(key) > -1;
+  private isPinnedColumn(key?: string): key is DimensionColPin {
+    return !!key && ['colPinStart', 'colPinEnd'].includes(key);
   }
 
   registerElements(els: ElementsScroll) {
