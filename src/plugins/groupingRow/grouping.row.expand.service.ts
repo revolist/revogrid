@@ -1,7 +1,6 @@
 import { DataType } from '@type';
 import {
   PSEUDO_GROUP_ITEM_ID,
-  PSEUDO_GROUP_ITEM_VALUE,
   GROUP_EXPANDED,
   GROUP_DEPTH,
 } from './grouping.const';
@@ -10,18 +9,14 @@ import { isGrouping, getParsedGroup, isSameGroup } from './grouping.service';
 // provide collapse data
 export function doCollapse(pIndex: number, source: DataType[]) {
   const model = source[pIndex];
-  const collapseValue = model[PSEUDO_GROUP_ITEM_VALUE];
+  const depth = model[GROUP_DEPTH];
   const trimmed: Record<number, boolean> = {};
   let i = pIndex + 1;
   const total = source.length;
   while (i < total) {
     const currentModel = source[i];
     if (isGrouping(currentModel)) {
-      const currentValue = currentModel[PSEUDO_GROUP_ITEM_VALUE];
-      if (
-        !currentValue.length ||
-        !currentValue.startsWith(collapseValue + ',')
-      ) {
+      if (currentModel[GROUP_DEPTH] <= depth) {
         break;
       }
       currentModel[GROUP_EXPANDED] = false;

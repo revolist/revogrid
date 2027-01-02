@@ -8,6 +8,7 @@ import {
 } from '../../utils';
 
 import { isRowDragService } from './column.service';
+import { CELL_REDRAW, type CellVNode } from './cell-redraw';
 
 interface RenderProps {
   schemaModel: CellTemplateProp;
@@ -68,9 +69,7 @@ export const CellRenderer = ({
   cellProps: any;
 }): VNode => {
   const render = renderCell.bind(null, renderProps);
-  return (
-    <div {...cellProps} redraw={render}>
-      {render()}
-    </div>
-  );
+  const cell: CellVNode = <div {...cellProps}>{render()}</div>;
+  cell[CELL_REDRAW] = render as () => VNode[];
+  return cell;
 };
