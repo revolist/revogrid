@@ -41,9 +41,7 @@ export class PluginService implements PluginServiceBase {
 
     // Step 1: Identify plugins to remove, compare new and old plugins
     const pluginsToRemove =
-      prevPlugins?.filter(
-        prevPlugin => !plugins.some(userPlugin => userPlugin === prevPlugin),
-      ) || [];
+      prevPlugins?.filter(prevPlugin => !plugins.includes(prevPlugin)) || [];
 
     // Step 2: Remove old plugins
     pluginsToRemove.forEach(plugin => {
@@ -59,10 +57,10 @@ export class PluginService implements PluginServiceBase {
     // Step 3: Register user plugins
     plugins?.forEach(userPlugin => {
       // check if plugin already exists, if so, skip
-      const existingPlugin = this.internalPlugins.find(
+      const exists = this.internalPlugins.some(
         createdPlugin => createdPlugin instanceof userPlugin,
       );
-      if (existingPlugin) {
+      if (exists) {
         return;
       }
       this.add(new userPlugin(element, pluginData));

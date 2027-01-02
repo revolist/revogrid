@@ -103,9 +103,7 @@ export class WCAGPlugin extends BasePlugin {
     // focuscell
     this.addEventListener(
       'afterfocus',
-      async (
-        e: CustomEvent<HTMLRevogrFocusElementEventMap['afterfocus']>,
-      ) => {
+      (e: CustomEvent<HTMLRevogrFocusElementEventMap['afterfocus']>) => {
         if (e.defaultPrevented) {
           return;
         }

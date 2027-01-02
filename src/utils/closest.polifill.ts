@@ -1,11 +1,11 @@
 (function closest() {
   if (!Element.prototype.matches) {
+    const legacy = Element.prototype as unknown as {
+      msMatchesSelector: Element['matches'];
+      webkitMatchesSelector: Element['matches'];
+    };
     Element.prototype.matches =
-      (
-        Element.prototype as unknown as {
-          msMatchesSelector: Element['matches'];
-        }
-      ).msMatchesSelector || Element.prototype.webkitMatchesSelector;
+      legacy.msMatchesSelector || legacy.webkitMatchesSelector;
   }
 
   if (!Element.prototype.closest) {
